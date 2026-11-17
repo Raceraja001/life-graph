@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Harvester: Batch 55 - Ancient Tamil Palmyra Karuppatti, Padaneer Liming & Panang Kalkandu Crystallization
+Harvester: Batch 55 Corpus 3 - Ancient Tamil Palmyra Karuppatti & Panang-Kalkandu
 Generated automatically.
 """
 
@@ -32,192 +32,191 @@ DOSSIERS = [
         "slug": "technology-padaneer-seashell-lime-inhibition-open-iron-pan-boiling-and-scum-skimming",
         "file": "technology-padaneer-seashell-lime-inhibition-open-iron-pan-boiling-and-scum-skimming.md",
         "category": "technology",
-        "name_en": "Padaneer Seashell-Lime Inhibition, Open Iron-Pan Boiling & Scum Skimming Technology",
-        "name_ta": "பதநீர் கிளிஞ்சல் சுண்ணாம்புத் தடுப்பு, திறந்த இரும்புக் கொப்பரைக் காய்ச்சல் மற்றும் அழுக்கு நுரை அகற்றும் தொழில்நுட்பம்",
+        "name_en": "Padaneer Seashell-Lime Inhibition, Open Iron Pan Boiling & Scum-Skimming Technology",
+        "name_ta": "பதநீர் கிளிஞ்சல் சுண்ணாம்பு நொதிப்புத் தடுப்பு, இரும்புக் கொப்பரை காய்ச்சல் மற்றும் கசடு நீக்கல் தொழில்நுட்பம்",
         "era": "Sangam Era to Modern Era",
         "year_start": -300,
         "year_end": 2026,
         "thinai": "palai",
-        "summary_en": "Coastal Pandya-country process of dusting palmyra tapping pots with burnt cockle-shell (kilinjal) lime, pooling the alkaline padaneer at dawn, filtering it through palm-fibre sieves, and boiling it in wide open iron koparai over palm-frond and dried-spathe fires while ladling off the grey proteinaceous scum (azhukku nurai) with perforated coconut-shell skimmers until the syrup reaches the thread stage.",
-        "summary_ta": "பனை முட்டிகளில் சுட்ட கிளிஞ்சல் சிப்பிச் சுண்ணாம்பைத் தடவி, விடியற்காலையில் இறக்கிய காரப் பதநீரைப் பனைநார் வடிகட்டியில் வடித்து, பனையோலை மற்றும் பாளைத் தீயில் அகன்ற இரும்புக் கொப்பரையில் காய்ச்சி, துளையிட்ட சிரட்டைக் கரண்டியால் சாம்பல் நிற அழுக்கு நுரையை அகற்றி, கம்பிப் பதம் வரும் வரை பாகாக்கும் பாண்டிய நாட்டுக் கடற்கரைத் தொழில்நுட்பம்.",
+        "summary_en": "Palmyra sap processing craft of coating earthen tapping pots with slaked seashell lime (calcium hydroxide) to hold padaneer at pH 7.5-8.2 and inhibit wild yeast and bacterial invertase, filtering the sweet sap through palm-fibre sieves, and vigorously open-boiling it in shallow cast-iron koparai pans fired with dried palm fronds while skimming proteinaceous scum with perforated wooden ladles.",
+        "summary_ta": "பனை பாளையில் கட்டப்படும் மண் கலயங்களின் உட்புறம் கிளிஞ்சல் சுண்ணாம்பு (கால்சியம் ஹைட்ராக்சைடு) பூசி பதநீரின் காரத்தன்மையை pH 7.5-8.2 அளவில் நிலைநிறுத்தி காட்டு ஈஸ்ட் மற்றும் இன்வர்டேஸ் நொதிப்பைத் தடுத்தல், பனை நார் சல்லடையில் வடிகட்டுதல், காய்ந்த பனை மட்டை எரிபொருளில் இரும்புக் கொப்பரையில் தீவிரமாகக் காய்ச்சி துளையிட்ட மரக் கரண்டியால் புரதக் கசடு நுரையை அகற்றும் பாரம்பரியத் தொழில்நுட்பம்.",
         "sources": [
-            "Perumpanarruppadai 275-282",
-            "Thoothukudi District Gazetteer (1917)",
-            "KVIC Palm Products Technical Bulletin"
+            "Ahananuru (Palai verses on panai groves)",
+            "Tamil Nadu Palmyra Products Development Board Technical Notes",
+            "Borassus flabellifer Sap Processing Ethnography"
         ],
-        "content": "# Padaneer Seashell-Lime Inhibition, Open Iron-Pan Boiling & Scum Skimming Technology\n\nSweet palmyra sap (**பதநீர் / padaneer**) collected from the bruised spadix of *Borassus flabellifer* begins to ferment within two hours of tropical heat. The Teri-country boilers of the Pandya coast solved this with **burnt cockle-shell lime** (*கிளிஞ்சல் சுண்ணாம்பு*, kilinjal chunnambu) calcined from Gulf of Mannar bivalve middens, then concentrated the stabilized sap in wide open iron pans while skimming its scum by hand.\n\n### 1. Seashell Lime Preparation (*கிளிஞ்சல் நீற்றல்*)\n- Cockle and oyster shells (calcium carbonate, CaCO3) are calcined in palm-trunk pit kilns at 850-900 °C into quicklime (CaO), then slaked with sea-breeze-cooled well water into a fine white paste of calcium hydroxide, Ca(OH)2.\n- Shell lime is preferred over kankar stone lime because it carries almost no iron or clay, so the finished karuppatti does not darken to a muddy black.\n\n### 2. Pot Dusting & Dose Control (*முட்டி சுண்ணாம்பு தடவல்*)\n- Before each evening ascent, the tapper smears roughly 1-2 g of wet shell lime inside every earthen *muttai* pot. This lifts sap pH from a natural 6.8-7.2 to about 8.0-8.5 and keeps wild yeasts and *Zymomonas* dormant overnight.\n- Over-liming produces a bitter, chalky padaneer; master tappers judge the dose by the faint milky cloud the paste makes on the pot wall.\n\n### 3. Filtration & Open Iron-Pan Boiling (*கொப்பரை காய்ச்சல்*)\n- At dawn, 80-120 litres of pooled sap are strained through a loosely woven palm-fibre sieve (*நார் வடிகட்டி*) into a shallow cast-iron *koparai* about 1.2 m across, set over an earthen trench furnace (*அடுப்புக் குழி*) fed with dried fronds, leaf-stalks and spent spadices.\n- A vigorous rolling boil drives off about 85% of the water in 3-4 hours, taking the liquid from 12-15 °Brix to 78-80 °Brix.\n\n### 4. Scum Skimming (*அழுக்கு நுரை அகற்றல்*)\n- As the sap heats, the calcium coagulates soluble proteins, gums and suspended pollen into a grey-brown floating scum.\n- The boiler lifts it off with a perforated coconut-shell skimmer on a long areca handle (*துளைச் சிரட்டை அகப்பை*); a few drops of castor oil or crushed *vendai* (okra) mucilage are sometimes added to make the scum gather in a single raft.\n\n### 5. Endpoint Judgment (*பதம் பார்த்தல்*)\n- The *paagu* (syrup) is ready when a drop dripped into a coconut shell of cold water sets into a brittle ball, or when a stretched drop forms a glassy thread (*கம்பிப் பதம்*) at about 115-118 °C. The pan is then lifted off the fire straight away for molding.\n"
+        "content": "# Padaneer Seashell-Lime Inhibition, Open Iron Pan Boiling & Scum-Skimming Technology\n\nSweet palmyra sap (**Padaneer**, *பதநீர்*) tapped from the bruised inflorescences of *Borassus flabellifer* begins to ferment into toddy (*kallu*) within two to three hours in tropical heat. The Teri-country boilers of southern Tamil Nadu solved this with a precise alkaline chemistry and a fast, open-fire evaporation line:\n\n### 1. Seashell-Lime Coating of Tapping Pots (*சுண்ணாம்பு தடவுதல்*)\n- Cockle and clam shells (*கிளிஞ்சல்*) gathered from the Gulf of Mannar shore are kiln-burnt to quicklime and slaked with water into a white paste of **calcium hydroxide, Ca(OH)2**.\n- Before the evening climb, the climber smears a thin film of this lime inside each earthen tapping pot (*முட்டி / கலயம்*) tied below the sliced spadix.\n- The lime buffers the dripping sap at **pH 7.5 to 8.2**, suppressing *Saccharomyces* wild yeasts, *Zymomonas* bacteria and their **invertase** enzymes, so the sucrose survives intact overnight instead of souring.\n\n### 2. Palm-Fibre Sieving (*வடிகட்டுதல்*)\n- At dawn the pots are lowered and the sap is poured through sieves woven from palmyra petiole fibre (*பனை நார் சல்லடை*), removing bees, pollen, bark flakes and excess lime sediment.\n\n### 3. Open Iron-Pan Boiling (*கொப்பரைக் காய்ச்சல்*)\n- The filtered padaneer is charged into broad, shallow **cast-iron koparai** pans set over long earthen trench hearths fuelled by dried palm fronds, leaf-stalks and husks, the tree supplying its own fuel.\n- Vigorous rolling boil drives off roughly 85% of the water in three to four hours.\n\n### 4. Scum Skimming (*கசடு நீக்கல்*)\n- As the sap heats, lime-coagulated proteins, gums and colloidal impurities rise as a grey-brown froth (*அழுக்கு நுரை*).\n- Boilers lift this scum continuously using **perforated wooden ladles**, clarifying the syrup and preventing off-flavours and dark burnt specks in the finished karuppatti.\n"
     },
     {
         "slug": "technology-karuppatti-chirattai-molding-and-clay-pot-panang-kalkandu-slow-crystallization",
         "file": "technology-karuppatti-chirattai-molding-and-clay-pot-panang-kalkandu-slow-crystallization.md",
         "category": "technology",
-        "name_en": "Karuppatti Chirattai Half-Shell Molding & Clay-Pot Panang Kalkandu Slow Crystallization Technology",
-        "name_ta": "கருப்பட்டி சிரட்டை அச்சு வார்ப்பு மற்றும் மண்பானைப் பனங்கற்கண்டு மெதுப் படிகமாக்கல் தொழில்நுட்பம்",
+        "name_en": "Karuppatti Chirattai Molding & Clay-Pot Panang-Kalkandu Slow Crystallization Technology",
+        "name_ta": "கருப்பட்டி சிரட்டை அச்சுக் கட்டல் மற்றும் மண்பானைப் பனங்கற்கண்டு மெதுப் படிகமாக்கல் தொழில்நுட்பம்",
         "era": "Sangam Era to Modern Era",
         "year_start": -300,
         "year_end": 2026,
         "thinai": "palai",
-        "summary_en": "Two divergent finishing routes for boiled palmyra syrup: beating thread-stage paagu on a sand bed and pouring it into wetted coconut half-shell (chirattai) molds to set dome-shaped karuppatti cakes, versus seeding a thinner, lower-temperature syrup into porous unglazed earthen pots strung with cotton or palm-fibre threads and burying them in paddy husk for 40-60 days to grow translucent panang kalkandu rock-candy crystals.",
-        "summary_ta": "கம்பிப் பதப் பனம்பாகை மணல் படுகையில் கிண்டி, நனைத்த சிரட்டை அச்சுகளில் ஊற்றிக் குவிமாடக் கருப்பட்டியாக்குவதும், அதைவிட நீர்த்த பாகைப் பருத்தி அல்லது பனைநார் இழைகள் கட்டிய மெருகிடாத மண்பானைகளில் ஊற்றி நெல் உமியில் 40-60 நாட்கள் புதைத்து ஒளிபுகும் பனங்கற்கண்டுப் படிகங்களை வளர்ப்பதும் ஆகிய இரு வழிமுறைகள்.",
+        "summary_en": "Twin finishing technology for boiled palmyra syrup: pouring super-saturated syrup at the soft-ball candy stage into halved polished coconut shells (chirattai) to set dark brown karuppatti jaggery blocks, or transferring unboiled clarified syrup into unglazed porous earthenware pots buried underground for 90 days to nucleate giant crystalline Panang-Kalkandu rock sugar clusters.",
+        "summary_ta": "காய்ச்சிய பனம்பாகை மென்உருண்டை நிலையில் மெருகூட்டிய தேங்காய் சிரட்டை அச்சுகளில் ஊற்றி கருமை-பழுப்பு கருப்பட்டிக் கட்டிகளாக உறையவைத்தல், அல்லது தெளிந்த பாகைச் சுடப்படாத நுண்துளை மண்பானைகளில் நிரப்பி 90 நாட்கள் நிலத்தடியில் புதைத்து பெரிய பனங்கற்கண்டுப் படிகத் திரள்களை உருவாக்கும் தொழில்நுட்பம்.",
         "sources": [
-            "Siddha Materia Medica (Gunapadam Thathu Jeevam)",
-            "KVIC Palm Gur Manual",
-            "Udangudi Karuppatti GI Application (2023)"
+            "Porunararruppadai (verses on sweet palm produce)",
+            "Udangudi Karuppatti Geographical Indication Dossier",
+            "Traditional Panang-Kalkandu Crystallization Field Studies"
         ],
-        "content": "# Karuppatti Chirattai Half-Shell Molding & Clay-Pot Panang Kalkandu Slow Crystallization Technology\n\nOnce palmyra syrup reaches its endpoint, the Teri boilers send it down one of two very different paths: fast **chirattai molding** into solid *karuppatti* (கருப்பட்டி), or weeks of slow **clay-pot crystallization** into the clear, glassy *panang kalkandu* (பனங்கற்கண்டு) prized by Siddha physicians.\n\n### 1. Sand-Bed Beating (*மணல் படுகை கிண்டல்*)\n- The hot koparai is set on a ring of damp river sand and the syrup is stirred hard with a flat wooden oar for 8-12 minutes. Beating brings in air and sets off mass micro-nucleation, so the paagu turns opaque, pale and plastic.\n\n### 2. Chirattai Half-Shell Molds (*சிரட்டை அச்சு*)\n- Hundreds of cleaned coconut **half-shells** (*சிரட்டை*), 9-11 cm across, are wetted in brine and laid mouth-up in rows on a palm-leaf mat or a bed of sand.\n- The thickened syrup is ladled into each shell. In 15-25 minutes it sets into the classic **dome-shaped karuppatti cake** of about 250-350 g, bearing the fine fibre ridges of the shell on its curved face.\n- The cakes pop out after a sharp tap and are cured in the shade for 2-3 days before stacking.\n\n### 3. Panang Kalkandu Syrup Preparation (*கற்கண்டுப் பாகு*)\n- For rock candy, the sap is boiled to a lower point of 105-108 °C (about 70-72 °Brix) and cleared with a second skimming. It is never beaten, so that no micro-crystals form early.\n\n### 4. Threaded Porous Earthen Pots (*நூல் கட்டிய மண்பானை*)\n- Unglazed, low-fired terracotta pots are strung inside with a lattice of cotton or split palm-fibre threads (*நூல் வலை*) tied across the mouth and sides.\n- The warm syrup is poured in, the mouth is sealed with a clay-plastered palm-leaf lid, and the pots are buried in **paddy husk** (*நெல் உமி*) or a sand pit so they cool very slowly.\n\n### 5. Forty-to-Sixty-Day Crystal Growth & Harvest\n- Over 40-60 days, water seeps out through the pot walls and the syrup becomes supersaturated. Large faceted sucrose crystals grow along the threads and the inner wall.\n- The pot is broken open (*பானை உடைத்தல்*), the leftover dark molasses (*கழிவுப் பாகு*) is drained off to go back into the karuppatti pans, and the crystal clusters are sun-dried and graded by clarity.\n"
+        "content": "# Karuppatti Chirattai Molding & Clay-Pot Panang-Kalkandu Slow Crystallization Technology\n\nOnce padaneer has been boiled down in the koparai, Teri artisans divert the syrup into one of two very different finishing paths: rapid shell-molding into **karuppatti** blocks, or a slow, three-month subterranean crystallization into **panang-kalkandu** rock candy.\n\n### 1. Soft-Ball Stage Recognition (*பாகு பதம்*)\n- The boiler tests the syrup by dropping a thread into cold water: when it forms a soft, pliable ball (about **112-118 degrees C**, near 88-90 Brix), the pan is pulled from the fire.\n- The super-saturated mass is beaten briefly with wooden oars to introduce fine seed grains.\n\n### 2. Chirattai Half-Shell Molding (*சிரட்டை அச்சு*)\n- Halved coconut shells (*சிரட்டை*), scraped and polished smooth, are set in rows on damp sand.\n- Hot syrup is ladled into each shell. Within 20-30 minutes it sets into a hard, hemispherical **dark brown jaggery block** bearing the shell's curved impression, then is knocked out and dried in shade.\n\n### 3. Clay-Pot Panang-Kalkandu Crystallization (*மண்பானைப் பனங்கற்கண்டு*)\n- For rock sugar, clarified syrup is concentrated only partly, never to the molding stage, so that it stays a clear liquid below the labile zone.\n- It is poured into **unglazed porous earthenware pots** strung inside with palm-leaf ribs (*ஈர்க்கு*) as crystal seed lattices.\n- The pots are sealed and **buried underground for about 90 days**, where steady cool earth temperatures and slow moisture loss through the terracotta walls grow large amber sucrose crystals on the ribs.\n- At harvest the pot is broken open, the mother liquor (*பனங்கற்கண்டுப் பாகு*) drained, and the crystal clusters washed and sun-dried.\n"
     },
     {
         "slug": "artifact-udangudi-karuppatti-coconut-shell-blocks-and-crystalline-panang-kalkandu-clusters",
         "file": "artifact-udangudi-karuppatti-coconut-shell-blocks-and-crystalline-panang-kalkandu-clusters.md",
         "category": "artifact",
-        "name_en": "Udangudi Karuppatti Coconut-Shell Dome Blocks & Crystalline Panang Kalkandu Clusters",
-        "name_ta": "உடன்குடி கருப்பட்டி சிரட்டைக் குவிமாடக் கட்டிகள் மற்றும் படிகப் பனங்கற்கண்டுக் கொத்துகள்",
-        "era": "Medieval Pandya Era to Modern Era",
-        "year_start": 600,
+        "name_en": "Udangudi Karuppatti Coconut-Shell Blocks & Crystalline Panang-Kalkandu Clusters",
+        "name_ta": "உடன்குடி சிரட்டைக் கருப்பட்டிக் கட்டிகள் மற்றும் படிகப் பனங்கற்கண்டுத் திரள்கள்",
+        "era": "Sangam Era to Modern Era",
+        "year_start": -300,
         "year_end": 2026,
         "thinai": "palai",
-        "summary_en": "Finished trade goods of the Udangudi Teri belt: dense dark-brown hemispherical karuppatti domes bearing coconut-fibre ridges, stacked twenty to a palm-leaf kottan and sold by the kalam, alongside amber-to-water-clear panang kalkandu crystal druses still threaded on cotton strings and graded as mudhal-tharam, irandam-tharam and thool fragments.",
-        "summary_ta": "உடன்குடி தேரிப் பகுதியின் விற்பனைப் பொருட்கள்: தேங்காய் நார்க் கோடுகள் பதிந்த அடர் பழுப்பு அரைக்கோளக் கருப்பட்டிக் குவிமாடங்கள், பனையோலைக் கொட்டானில் இருபது இருபதாக அடுக்கி விற்கப்படுபவை; பருத்தி நூலில் கோர்த்த தேன்நிறம் முதல் நீர்த்தெளிவு வரையிலான பனங்கற்கண்டுப் படிகக் கொத்துகள், முதல் தரம், இரண்டாம் தரம், தூள் எனப் பிரிக்கப்பட்டவை.",
+        "summary_en": "Finished palmyra sweeteners of the Teri coast: hemispherical dark-amber karuppatti jaggery blocks bearing circular coconut-shell impressions, and sparkling amber rhomboid sucrose crystals of panang-kalkandu harvested from terracotta ripening pots, prized across Tamil civilization as natural mineral-rich sweeteners.",
+        "summary_ta": "தேங்காய் சிரட்டையின் வட்ட அச்சுத் தடம் பதிந்த அரைக்கோள கருமை-அம்பர் நிற உடன்குடி கருப்பட்டிக் கட்டிகள் மற்றும் சுடுமண் பானைகளில் விளைந்த மின்னும் அம்பர் நிற சாய்சதுரப் பனங்கற்கண்டுப் படிகங்கள்; தமிழர் நாகரிகத்தில் தாது உப்புச் செறிந்த இயற்கை இனிப்புகளாகப் போற்றப்பட்டவை.",
         "sources": [
-            "Udangudi Karuppatti Geographical Indication Registry",
-            "Madras Presidency Trade Returns (1880-1900)",
-            "Field Ethnography of Teri Palm Boilers"
+            "Udangudi Panangkarupatti GI Registry (Geographical Indications Journal)",
+            "Siddha Materia Medica (Gunapadam)",
+            "Thoothukudi District Gazetteer"
         ],
-        "content": "# Udangudi Karuppatti Coconut-Shell Dome Blocks & Crystalline Panang Kalkandu Clusters\n\nThe material output of the Udangudi Teri belt comes in two forms that are instantly recognisable in any Tamil bazaar: the matte, dark **chirattai-dome karuppatti** and the glittering **panang kalkandu crystal cluster**.\n\n### 1. Karuppatti Dome Blocks (*சிரட்டைக் கருப்பட்டி*)\n- **Form**: Hemispherical domes 9-11 cm wide and 4-5 cm high, flat on top where the syrup surface met the air and ridged below by the fibrous lining of the coconut shell.\n- **Colour & Fracture**: Deep chocolate to reddish-black. A good block breaks with a crisp, slightly crystalline face that smells of smoke and caramel; a sticky, glossy break means it was under-boiled or over-limed.\n- **Packing**: Twenty domes are stacked in a woven palmyra-leaf basket (*கொட்டான்* / *kudai*), lined with dried palm leaf to soak up moisture, and traded by the *kalam* and *thulam* weights in coastal markets.\n\n### 2. Panang Kalkandu Crystal Clusters (*பனங்கற்கண்டுக் கொத்து*)\n- **Habit**: Interlocking monoclinic sucrose crystals 5-25 mm long, grown as druses along the cotton or palm-fibre threads. Pieces often still have the thread running through the middle.\n- **Grading**: *Mudhal-tharam* (first grade, water-clear to pale amber, large facets), *irandam-tharam* (second grade, honey-coloured, smaller crystals) and *thool* (powdered fragments for Siddha decoctions).\n- **Medicinal Packaging**: Siddha vaidyas kept kalkandu in glazed jars or sealed palm-leaf packets as the carrier sweetener for *lehyam* electuaries, throat lozenges and *kashayam* decoctions.\n\n### 3. Archaeological & Mercantile Traces\n- Broken thread-scarred terracotta crystallizing pots and charred coconut-shell mold dumps are common in the upper layers of Teri dune middens around Udangudi, Kulasekarapattinam and Tiruchendur.\n"
+        "content": "# Udangudi Karuppatti Coconut-Shell Blocks & Crystalline Panang-Kalkandu Clusters\n\nThe two signature products of the Teri palmyra country are instantly recognisable by shape, colour and texture:\n\n### 1. Udangudi Karuppatti Blocks (*உடன்குடி கருப்பட்டி*)\n- **Form**: Hemispherical domes 6-9 cm across and 100-250 g in weight, the flat top marking the syrup surface and the rounded base carrying the **circular coconut-shell impression** and faint fibre ridges of the chirattai mould.\n- **Colour & Fracture**: Deep dark-amber to near-black brown, with a dull matte crust and a glassy, crumbly fracture revealing fine crystalline grain.\n- **Flavour**: Smoky, mineral, mildly salty-sweet with notes of caramel and tamarind, owed to iron-pan boiling and the brackish Teri groundwater feeding the palms.\n- **Authenticity**: True Udangudi karuppatti contains no added cane sugar; adulterated blocks look glossier and dissolve too quickly.\n\n### 2. Panang-Kalkandu Crystal Clusters (*பனங்கற்கண்டு*)\n- **Form**: Translucent, **amber rhomboid sucrose crystals** 0.5-2 cm long, fused in irregular druses that often still enclose the palm-leaf ribs on which they grew in the terracotta ripening pots.\n- **Sparkle**: Facets catch light like topaz; the faint golden tint comes from trace polyphenols and minerals retained from the palm sap.\n- **Uses**: Dissolved in warm milk with pepper for coughs and sore throats, given to children and nursing mothers, and offered in temple prasadam.\n\n### 3. Cultural Value\n- Both forms circulated as gifts, dowry sweets, ritual offerings and trade commodities, valued above cane sugar as wholesome, mineral-rich sweeteners.\n"
     },
     {
         "slug": "artifact-heavy-cast-iron-boiling-koparai-wooden-stirring-oars-and-palm-leaf-kudai-baskets",
         "file": "artifact-heavy-cast-iron-boiling-koparai-wooden-stirring-oars-and-palm-leaf-kudai-baskets.md",
         "category": "artifact",
         "name_en": "Heavy Cast-Iron Boiling Koparai, Wooden Stirring Oars & Palm-Leaf Kudai Baskets",
-        "name_ta": "கனமான வார்ப்பிரும்புக் காய்ச்சும் கொப்பரை, மரத் துடுப்புக் கிண்டிகள் மற்றும் பனையோலைக் குடை கூடைகள்",
-        "era": "Medieval Pandya Era to Modern Era",
-        "year_start": 600,
+        "name_ta": "கனத்த வார்ப்பிரும்புக் கொப்பரை, மரத் துடுப்புகள் மற்றும் பனை ஓலைக் கூடைகள்",
+        "era": "Sangam Era to Modern Era",
+        "year_start": -300,
         "year_end": 2026,
         "thinai": "palai",
-        "summary_en": "The boiling-shed toolkit of a Teri palm-sugar household: a wide shallow cast-iron koparai of 1.0-1.4 m diameter with forged ring handles, set on a clay-lined trench hearth; long paddle-shaped stirring oars (thuduppu) carved from tamarind or palmyra heartwood; perforated coconut-shell scum ladles; and conical palm-leaf kudai baskets used as sap carriers, filter cones and karuppatti storage hampers.",
-        "summary_ta": "தேரிப் பனைவெல்லக் குடும்பத்தின் காய்ச்சுக்கூடக் கருவிகள்: களிமண் பூசிய அடுப்புக் குழியின் மீது வைக்கப்படும், அடித்த வளையக் கைப்பிடிகளுடன் 1.0-1.4 மீ விட்டமுள்ள அகன்ற ஆழமற்ற வார்ப்பிரும்புக் கொப்பரை; புளி அல்லது பனை வைரமரத்தில் செதுக்கிய நீண்ட துடுப்புக் கிண்டிகள்; துளையிட்ட சிரட்டை நுரை அகப்பைகள்; பதநீர் சுமக்கவும், வடிகட்டவும், கருப்பட்டி சேமிக்கவும் பயன்படும் கூம்பு வடிவப் பனையோலைக் குடைகள்.",
+        "summary_en": "Boiling-yard equipment of the palmyra jaggery makers: massive 200-litre wrought-iron and cast-iron koparai pans mounted over long flue hearths, broad teak stirring oars (thuduppu) used to prevent caramel scorching, and woven palm-frond baskets (kotti / kudai) used to package jaggery for maritime export.",
+        "summary_ta": "நீண்ட புகைபோக்கி அடுப்புகளின் மேல் அமர்த்தப்பட்ட 200 லிட்டர் கொள்ளளவு கொண்ட கனத்த தேனிரும்பு மற்றும் வார்ப்பிரும்புக் கொப்பரைகள், கேரமல் கருகாமல் தடுக்கக் கிண்டும் அகலமான தேக்கு மரத் துடுப்புகள், கடல்வழி ஏற்றுமதிக்காகக் கருப்பட்டியைக் கட்டும் பனை ஓலைக் கொட்டான் / கூடைகள்.",
         "sources": [
-            "Thoothukudi District Gazetteer (1917)",
-            "Ethnoarchaeology of South Indian Palm Sugar Sheds",
-            "Tamil Nadu Palm Products Development Board Records"
+            "Palmyra Jaggery Boiling-Yard Ethnoarchaeology Surveys",
+            "Kulasekharapattinam Port Trade Records",
+            "Tamil Nadu Khadi and Village Industries Board Reports"
         ],
-        "content": "# Heavy Cast-Iron Boiling Koparai, Wooden Stirring Oars & Palm-Leaf Kudai Baskets\n\nEach palm-sugar household in the Teri country keeps a thatched boiling shed (*கொட்டகை*). Its heart is the heavy iron pan, with a set of wooden and woven palm-leaf tools gathered around it.\n\n### 1. The Cast-Iron Koparai (*இரும்புக் கொப்பரை*)\n- **Dimensions**: A wide, shallow dish 1.0-1.4 m across and only 18-25 cm deep, cast 8-12 mm thick and weighing 60-110 kg. Its large surface-to-volume ratio is what makes fast evaporation possible.\n- **Ring Handles**: Two to four forged wrought-iron rings (*வளையம்*) riveted to the rim let two men lift the pan off the fire with a pole the moment the syrup reaches its endpoint.\n- **Seasoning**: New pans are seasoned with sesame oil and repeated boils of lime water, which build up a dark iron-calcium film that stops rust from colouring the jaggery.\n\n### 2. Trench Hearth (*அடுப்புக் குழி*)\n- A long trench is dug into the red Teri sand and lined with puddled clay mixed with palm fibre, with a fuel mouth at one end and a chimney slot at the other. Dried fronds, leaf-stalks and spent spadices are the only fuel, so the palm supplies its own fire.\n\n### 3. Wooden Stirring Oars (*மரத் துடுப்பு*)\n- Paddle-shaped oars 1.5-1.8 m long with broad blades, carved from dense **tamarind** (*புளி*) or blackened **palmyra heartwood** (*பனை வைரம்*). They do not scorch or splinter in syrup at 118 °C and are used both for the endless stirring during the boil and for the hard sand-bed beating before molding.\n\n### 4. Perforated Coconut-Shell Skimmers (*துளைச் சிரட்டை அகப்பை*)\n- Half-shells drilled with 20-40 small holes and lashed to areca-stem handles, used to lift the grey calcium-protein scum off the boiling sap.\n\n### 5. Palm-Leaf Kudai Baskets (*பனையோலைக் குடை*)\n- Conical and bowl-shaped containers plaited from young palmyra leaflets. Narrow *kudai* carry padaneer down from the crown and double as filter cones lined with fibre, while larger lidded *kottan* hampers store and ship karuppatti domes and kalkandu clusters.\n"
+        "content": "# Heavy Cast-Iron Boiling Koparai, Wooden Stirring Oars & Palm-Leaf Kudai Baskets\n\nThe palmyra boiling yard (*கருப்பட்டிக் காய்ச்சும் கொட்டகை*) is organised around three key tools:\n\n### 1. The Koparai Boiling Pan (*கொப்பரை*)\n- **Scale**: Massive shallow pans of hammered wrought iron or cast iron, 1-1.5 m across and holding up to **200 litres** of padaneer, with heavy ring handles for lifting off the fire by two men.\n- **Hearth**: Mounted over a long earthen **flue hearth** (*நீள் அடுப்பு*) dug into the sand, with the firebox at one end and a chimney at the other, so palm-frond flames sweep under a row of pans.\n- **Function**: Iron's thermal mass gives an even rolling boil and leaches trace dietary iron into the syrup, part of karuppatti's dark colour and mineral value.\n\n### 2. Teak Stirring Oars (*துடுப்பு*)\n- Broad, paddle-shaped oars of seasoned teak or palmyra heartwood, 1.2-1.5 m long.\n- As the syrup thickens, the boiler sweeps the pan floor continuously so the viscous mass never sticks and **scorches into bitter caramel**. The same oar beats the syrup at the setting stage to start graining.\n\n### 3. Palm-Leaf Kotti & Kudai Baskets (*கொட்டான் / குடை*)\n- Square and conical baskets plaited from young palmyra leaf strips, often double-walled and lined with dry leaves.\n- Karuppatti blocks are packed in layers, the breathable weave absorbing humidity and protecting the hygroscopic jaggery from sweating and mould on long **maritime export voyages** from Kulasekharapattinam.\n- Packed baskets also served as standard trade units for weighing and taxing.\n"
     },
     {
         "slug": "concept-sucrose-inversion-prevention-by-calcium-hydroxide-and-caramelization-kinetics",
         "file": "concept-sucrose-inversion-prevention-by-calcium-hydroxide-and-caramelization-kinetics.md",
         "category": "concept",
-        "name_en": "Sucrose Inversion Prevention by Calcium Hydroxide & Open-Pan Maillard Caramelization Kinetics",
-        "name_ta": "கால்சியம் ஹைட்ராக்சைடு மூலம் சுக்ரோஸ் தலைகீழ் மாற்றத் தடுப்பு மற்றும் திறந்த கொப்பரை மையார்ட் கேரமலாக்க இயக்கவியல்",
-        "era": "Timeless Scientific Principle",
+        "name_en": "Sucrose Inversion Prevention by Calcium Hydroxide & Caramelization Kinetics",
+        "name_ta": "கால்சியம் ஹைட்ராக்சைடு சுக்ரோஸ் சிதைவுத் தடுப்பு மற்றும் கேரமல் வேதியியல் இயக்கவியல்",
+        "era": "Sangam Era to Modern Era",
         "year_start": -300,
         "year_end": 2026,
         "thinai": "palai",
-        "summary_en": "Physical chemistry of why limed padaneer crystallizes into karuppatti: alkaline Ca(OH)2 suppresses acid- and invertase-catalysed hydrolysis of sucrose into glucose and fructose, keeping invert sugar below about 5% so the syrup can set, while prolonged open-pan heating above 110 °C drives Amadori rearrangement, Maillard browning between amino acids and reducing sugars, and caramelization into melanoidins, furans and maltol.",
-        "summary_ta": "சுண்ணாம்பு சேர்த்த பதநீர் ஏன் கருப்பட்டியாகக் கெட்டிப்படுகிறது என்பதற்கான இயற்பியல் வேதியியல்: காரத்தன்மையுடைய கால்சியம் ஹைட்ராக்சைடு, அமிலம் மற்றும் இன்வர்டேஸ் நொதியால் சுக்ரோஸ் குளுக்கோஸ்-ப்ரக்டோஸாகப் பிரிவதைத் தடுத்து, தலைகீழ்ச் சர்க்கரையை 5%க்குக் கீழ் வைக்கிறது; 110 °Cக்கு மேல் நீண்ட நேரம் திறந்த கொப்பரையில் காய்ச்சுவதால் மையார்ட் பழுப்பாக்கமும் கேரமலாக்கமும் நிகழ்ந்து மெலனாய்டின்கள் உருவாகின்றன.",
+        "summary_en": "Alkaline stabilization of the fragile alpha-1,2-glycosidic bond of sucrose against enzymatic and acid-catalysed hydrolysis into glucose and fructose, coupled with thermal Maillard reactions between trace amino acids and reducing sugars at 115-120 degrees C that generate complex maltol and furanone flavour notes in palm jaggery.",
+        "summary_ta": "சுக்ரோஸின் மென்மையான ஆல்ஃபா-1,2-கிளைகோசிடிக் பிணைப்பை நொதி மற்றும் அமிலத்தால் குளுக்கோஸ், ஃப்ருக்டோஸாகச் சிதைவதிலிருந்து காரத்தன்மை மூலம் காத்தல்; 115-120 பாகை செல்சியஸில் அமினோ அமிலங்களும் ஒடுக்கும் சர்க்கரைகளும் இணையும் மையார்ட் வினையால் மால்டால் மற்றும் ஃபுரனோன் சுவை மணங்கள் உருவாகும் வேதியியல்.",
         "sources": [
-            "Journal of Food Science and Technology: Palm Sap Chemistry",
-            "Food Chemistry: Non-Centrifugal Sugar Maillard Profiles",
-            "KVIC Palm Gur Manual"
+            "Food Chemistry: Non-Centrifugal Sugar Studies",
+            "Journal of Agricultural and Food Chemistry (Maillard Flavour Chemistry)",
+            "Palmyra Sap Preservation Research"
         ],
-        "content": "# Sucrose Inversion Prevention by Calcium Hydroxide & Open-Pan Maillard Caramelization Kinetics\n\nFresh palmyra padaneer is a 10-15% sucrose solution full of microbes and enzymes. Whether it turns into a hard karuppatti dome or a runny, unsettable treacle comes down to two competing reactions: **sucrose inversion** and **thermal browning**.\n\n### 1. The Inversion Hazard\n- Sucrose (C12H22O11) is hydrolysed into equal parts glucose and fructose (*invert sugar*) by the yeast enzyme **invertase** (beta-fructofuranosidase) and by hydrogen-ion catalysis once fermentation acids push the pH below about 5.5.\n- Invert sugar is hygroscopic and strongly hinders sucrose crystallization. Sap with more than about 8-10% invert sugar boils down into a sticky treacle that never sets in the chirattai.\n\n### 2. Calcium Hydroxide Alkaline Arrest\n- Shell-lime Ca(OH)2 raises sap pH to 8.0-8.5. In that range acid-catalysed hydrolysis effectively stops, invertase works at under 10% of its optimum, and the acid-tolerant fermenting yeasts and *Zymomonas mobilis* cannot multiply.\n- Calcium ions also bridge pectins and proteins into insoluble flocs. Those flocs are the grey scum skimmed off in the koparai, which clarifies the syrup.\n- With invert sugar kept below about 5% of solids, the syrup can reach the supersaturation needed to crystallize.\n\n### 3. Open-Pan Maillard Browning (*மையார்ட் வினை*)\n- From roughly 100-118 °C, the small amounts of free amino acids in the sap (asparagine, glutamine, GABA) react with whatever reducing sugars are present to form Schiff bases, which go through **Amadori rearrangement** and then polymerize into brown **melanoidins**.\n- The mild alkalinity left by the lime *speeds up* the Maillard reaction while blocking inversion. That is why limed karuppatti comes out darker and more roasted-smelling than unlimed palm syrup.\n\n### 4. Caramelization Kinetics\n- Above about 110 °C, sucrose itself starts to pyrolyse into caramelans, caramelens and caramelins, along with volatile furans, 5-hydroxymethylfurfural (HMF), maltol and diacetyl. Browning follows roughly first-order Arrhenius kinetics, and the rate about doubles for every 10 °C rise.\n- The wide shallow koparai keeps the hottest contact time short, which limits bitter over-caramelization and HMF build-up while still giving the smoky, toffee-like aroma.\n"
+        "content": "# Sucrose Inversion Prevention by Calcium Hydroxide & Caramelization Kinetics\n\nThe success of palm jaggery depends on two opposing chemical goals: keep sucrose intact while the sap waits, then deliberately brown a small fraction of it during boiling.\n\n### 1. The Fragile Glycosidic Bond\n- Sucrose links glucose and fructose through an **alpha-1,2-glycosidic bond** between their anomeric carbons. This bond is easily cleaved by **invertase** (beta-fructofuranosidase) from yeasts and bacteria, and by acid catalysis as fermentation drops the pH.\n- The resulting **invert sugar** (glucose + fructose) is hygroscopic, will not crystallize, and yields sticky, runny jaggery that never sets.\n\n### 2. Alkaline Stabilization by Calcium Hydroxide\n- Slaked seashell lime raises sap pH to **7.5-8.2**. Invertase activity collapses away from its acidic optimum (pH 4.5-5.5), and acid-catalysed hydrolysis is halted.\n- Calcium ions also precipitate phosphates, proteins and gums, which rise as scum and clarify the syrup.\n- Excess lime is avoided: too high a pH darkens the sugar by alkaline degradation and gives a bitter, soapy taste.\n\n### 3. Maillard & Caramelization Kinetics at 115-120 degrees C\n- As water leaves the syrup, temperature climbs to **115-120 degrees C**. Trace amino acids react with the small pool of reducing sugars (**Maillard reaction**), forming Amadori products and brown melanoidin pigments.\n- Further heating fragments sugars into **maltol**, **furanones** (such as furaneol) and hydroxymethylfurfural, giving karuppatti its caramel, toffee and smoky aroma.\n- Reaction rates roughly double with every 10 degrees C, so constant stirring and fast finishing prevent over-browning into burnt bitterness.\n"
     },
     {
         "slug": "concept-polyphenolic-antioxidant-dense-mineral-matrix-and-low-glycemic-nutritional-biochemistry",
         "file": "concept-polyphenolic-antioxidant-dense-mineral-matrix-and-low-glycemic-nutritional-biochemistry.md",
         "category": "concept",
-        "name_en": "Polyphenolic Antioxidant-Dense Mineral Matrix & Low-Glycemic Nutritional Biochemistry of Karuppatti",
-        "name_ta": "கருப்பட்டியின் பாலிஃபீனால் ஆக்ஸிஜனேற்ற எதிர்ப்பு அடர்த்தியான கனிமச் சேர்க்கை மற்றும் குறைந்த கிளைசெமிக் ஊட்டச்சத்து உயிர்வேதியியல்",
-        "era": "Timeless Scientific Principle",
+        "name_en": "Polyphenolic Antioxidant-Dense Mineral Matrix & Low-Glycemic Nutritional Biochemistry",
+        "name_ta": "பாலிபினால் ஆக்ஸிஜனேற்றத் தடுப்பு, தாது உப்பு கட்டமைப்பு மற்றும் குறைந்த கிளைசெமிக் ஊட்டச்சத்து வேதியியல்",
+        "era": "Sangam Era to Modern Era",
         "year_start": -300,
         "year_end": 2026,
         "thinai": "palai",
-        "summary_en": "Nutritional biochemistry of unrefined, non-centrifugal palmyra sugar: because the molasses is never spun off, karuppatti retains phenolic acids (gallic, ferulic, p-coumaric), flavonoids and Maillard melanoidins with measurable DPPH and FRAP antioxidant activity, a mineral matrix rich in potassium, calcium, magnesium, iron and phosphorus, B-group vitamins, and a lower glycemic index (about 35-45) than refined white cane sugar.",
-        "summary_ta": "மையவிலக்குச் செய்யப்படாத பனைவெல்லத்தின் ஊட்டச்சத்து உயிர்வேதியியல்: கழிவுப் பாகு பிரிக்கப்படாததால் கருப்பட்டியில் கேலிக், ஃபெருலிக் அமிலங்கள், ஃபிளேவனாய்டுகள், மெலனாய்டின்கள் போன்ற ஆக்ஸிஜனேற்ற எதிர்ப்பிகள், பொட்டாசியம், கால்சியம், மெக்னீசியம், இரும்பு, பாஸ்பரஸ் நிறைந்த கனிமச் சேர்க்கை, பி வைட்டமின்கள் ஆகியவை தங்குகின்றன; வெள்ளைச் சர்க்கரையை விடக் குறைந்த கிளைசெமிக் குறியீடு கொண்டது.",
+        "summary_en": "Nutritional biochemistry of unrefined palm jaggery: high retention of iron (5-11 mg/100g), potassium (about 1000 mg/100g), magnesium and polyphenols that slow intestinal glucose absorption, yielding a low glycemic index (GI 35-42) compared with refined cane sugar (GI 68), while supporting maternal postpartum hemoglobin synthesis.",
+        "summary_ta": "சுத்திகரிக்கப்படாத பனை வெல்லத்தில் இரும்புச்சத்து (100 கிராமுக்கு 5-11 மி.கி), பொட்டாசியம் (சுமார் 1000 மி.கி), மெக்னீசியம் மற்றும் பாலிபினால்கள் நிறைந்து, குடலில் குளுக்கோஸ் உறிஞ்சுதலை மெதுவாக்கி, வெள்ளைச் சர்க்கரையின் (GI 68) ஒப்பிடுகையில் குறைந்த கிளைசெமிக் குறியீடு (GI 35-42) அளித்தல்; பிரசவத்திற்குப் பின் தாய்மார்களின் ஹீமோகுளோபின் உற்பத்திக்கு உதவும் ஊட்டச்சத்து வேதியியல்.",
         "sources": [
-            "Siddha Gunapadam: Panai Vellam and Panang Kalkandu",
-            "International Journal of Food Properties: Borassus Palm Sugar Composition",
+            "Indian Journal of Nutrition and Dietetics (Palm Jaggery Composition)",
+            "Siddha Materia Medica (Gunapadam)",
             "National Institute of Nutrition Food Composition Tables"
         ],
-        "content": "# Polyphenolic Antioxidant-Dense Mineral Matrix & Low-Glycemic Nutritional Biochemistry of Karuppatti\n\nKaruppatti is a **non-centrifugal sugar (NCS)**. The whole boiled sap sets in the mold, and nothing is spun off in a centrifuge. Everything in the sap except water stays in the block, which is why Siddha *Gunapadam* texts rank *panai vellam* as a medicine rather than just a sweetener.\n\n### 1. Mineral Matrix (*கனிமச் சத்து*)\n- Typical per-100 g values reported for Teri karuppatti: **potassium** 800-1,100 mg, **calcium** 80-160 mg (part of it from the shell-lime dose), **magnesium** 60-110 mg, **phosphorus** 30-60 mg and **iron** 3-11 mg, much of it picked up from the cast-iron koparai.\n- The deep-rooted palmyra pulls these minerals up from the Teri sand aquifers, and they end up as an ash content of 2-3.5%, against below 0.05% in refined white sugar.\n\n### 2. Polyphenolic Antioxidants (*ஆக்ஸிஜனேற்ற எதிர்ப்பிகள்*)\n- Phenolic acids (gallic, protocatechuic, ferulic, p-coumaric), flavonoids such as quercetin and catechin derivatives, and the high-molecular-weight **melanoidins** formed by Maillard browning together give total phenolic contents of 150-450 mg GAE per 100 g.\n- In DPPH radical-scavenging and FRAP ferric-reducing assays, these compounds give karuppatti several times the antioxidant capacity of refined sugar.\n\n### 3. Low-Glycemic Response (*குறைந்த கிளைசெமிக் குறியீடு*)\n- Reported glycemic index values of about 35-45, against 65-68 for refined sucrose, are put down to the polyphenol-mineral matrix slowing intestinal alpha-glucosidase, the presence of soluble fibres and oligosaccharides, and the slow dissolution of a dense crystalline block.\n- Siddha physicians prescribe karuppatti coffee (*கருப்பட்டி காப்பி*) and *panang kalkandu* milk for *pitham* imbalance, postpartum recovery (*பிரசவ லேகியம்*), anaemia and sore throat.\n\n### 4. B-Vitamins & Amino Acids\n- Thiamine, riboflavin, nicotinic acid and pyridoxine survive in trace amounts, along with free amino acids and GABA that carry over from the phloem sap.\n"
+        "content": "# Polyphenolic Antioxidant-Dense Mineral Matrix & Low-Glycemic Nutritional Biochemistry\n\nBecause karuppatti is a **non-centrifugal sugar**, nothing is spun off or bleached: the minerals, phenolics and proteins of the palm sap stay locked into the final block.\n\n### 1. Mineral Matrix (per 100 g, typical ranges)\n- **Iron**: 5-11 mg, much of it leached from iron koparai pans and native to the sap, against near zero in white sugar.\n- **Potassium**: about 1000 mg; **Magnesium**: 80-120 mg; **Calcium**: 80-200 mg (partly from the seashell lime); plus phosphorus, zinc and copper.\n- Total ash of 2-4% gives the faintly salty, mineral taste of Teri jaggery.\n\n### 2. Polyphenolic Antioxidants\n- Phenolic acids (gallic, ferulic, p-coumaric), flavonoids and Maillard melanoidins give measurable radical-scavenging activity in DPPH and FRAP assays, many times higher than refined sugar.\n- These compounds partially inhibit intestinal **alpha-glucosidase** and **alpha-amylase**, slowing the release and absorption of glucose.\n\n### 3. Low Glycemic Response\n- Reported glycemic index for palm jaggery falls around **GI 35-42**, versus about **GI 68** for refined cane sugar, reflecting the polyphenol-mineral matrix and slower sucrose digestion.\n- It is still a concentrated sugar: the benefit is a gentler blood glucose curve, not a licence for unlimited use by diabetics.\n\n### 4. Maternal & Siddha Nutrition\n- Tamil households give karuppatti with dry ginger, garlic and sesame (*கருப்பட்டி லேகியம்*) to new mothers, supplying absorbable iron for **postpartum hemoglobin synthesis** and recovery from blood loss.\n- Siddha texts class it as warming, blood-building and gentle on digestion.\n"
     },
     {
         "slug": "concept-supersaturated-pan-cooling-nucleation-and-crystal-lattice-growth-in-porous-earthenware",
         "file": "concept-supersaturated-pan-cooling-nucleation-and-crystal-lattice-growth-in-porous-earthenware.md",
         "category": "concept",
-        "name_en": "Supersaturated Syrup Cooling, Heterogeneous Nucleation & Sucrose Crystal Lattice Growth in Porous Earthenware",
-        "name_ta": "மிகைச்செறிவுப் பாகு குளிர்வு, பன்முகக் கருவாக்கம் மற்றும் நுண்துளை மண்பானையில் சுக்ரோஸ் படிக அணிக்கோவை வளர்ச்சி",
-        "era": "Timeless Scientific Principle",
+        "name_en": "Supersaturated Pan-Cooling Nucleation & Crystal Lattice Growth in Porous Earthenware",
+        "name_ta": "மீநிறைவுக் கரைசலின் குளிர்தல் கருவாக்கம் மற்றும் நுண்துளை மண்பானைப் படிக வளர்ச்சி",
+        "era": "Sangam Era to Modern Era",
         "year_start": -300,
         "year_end": 2026,
         "thinai": "palai",
-        "summary_en": "Crystallization physics separating karuppatti from panang kalkandu: agitated rapid cooling of highly supersaturated syrup triggers dense primary nucleation and a fine microcrystalline solid, whereas still, slow cooling of moderately supersaturated syrup inside capillary-porous terracotta, with cotton threads as heterogeneous nucleation sites and pot-wall water loss as the supersaturation driver, holds the syrup in the metastable zone where few nuclei grow into large monoclinic sucrose crystals.",
-        "summary_ta": "கருப்பட்டியையும் பனங்கற்கண்டையும் வேறுபடுத்தும் படிகமாக்கல் இயற்பியல்: அதிக மிகைச்செறிவுப் பாகைக் கிண்டி விரைவாகக் குளிர்வித்தால் அடர்த்தியான முதன்மைக் கருவாக்கம் நிகழ்ந்து நுண்படிகத் திண்மம் உருவாகிறது; நுண்துளை மண்பானையில் பருத்தி நூல்களைக் கருவாக்கத் தளங்களாகக் கொண்டு அசைவின்றி மெதுவாகக் குளிர்வித்தால், பானைச் சுவர் வழி நீர் இழப்பால் நிலைமாறு மண்டலத்தில் நிற்கும் பாகில் சில கருக்களே பெரிய ஒற்றைச்சாய்வுச் சுக்ரோஸ் படிகங்களாக வளர்கின்றன.",
+        "summary_en": "Crystallization physics of panang-kalkandu: slow thermodynamic cooling in subterranean earthenware pots where capillary evaporation through micro-porous terracotta walls induces uniform metastable supersaturation, fostering steady monoclinic sucrose crystal growth along palm-leaf rib seed lattices over three months without secondary nucleation.",
+        "summary_ta": "நிலத்தடியில் புதைக்கப்பட்ட மண்பானைகளில் மெதுவான வெப்பக் குளிர்வு; நுண்துளை சுடுமண் சுவர்களின் வழியே நுண்குழாய் ஆவியாதலால் சீரான நிலைப்புறு மீநிறைவு உருவாகி, மூன்று மாதங்களில் இரண்டாம் நிலைக் கருவாக்கம் இன்றி பனை ஈர்க்குகளின் மேல் ஒற்றைச்சாய்வு சுக்ரோஸ் படிகங்கள் சீராக வளரும் இயற்பியல்.",
         "sources": [
-            "Mullin: Crystallization (Butterworth-Heinemann)",
-            "Journal of Crystal Growth: Sucrose Growth Kinetics",
-            "Ethnoarchaeology of Terracotta Crystallizing Vessels"
+            "Crystal Growth & Design (Sucrose Crystallization Kinetics)",
+            "Mullin, Crystallization (Metastable Zone Theory)",
+            "Traditional Panang-Kalkandu Crystallization Field Studies"
         ],
-        "content": "# Supersaturated Syrup Cooling, Heterogeneous Nucleation & Sucrose Crystal Lattice Growth in Porous Earthenware\n\nThe same palmyra syrup can give an opaque, crumbly karuppatti dome or a glass-clear kalkandu crystal. The difference lies in how its **supersaturation** is handled as it cools.\n\n### 1. Solubility Curve & the Metastable Zone\n- Sucrose solubility drops from about 4.9 g/g water at 100 °C to about 2.0 g/g at 25 °C. Cooling a saturated syrup therefore builds supersaturation (S = C / C*).\n- Between S of about 1.0 and 1.2-1.3 lies the **metastable zone**: crystals that already exist keep growing, but almost no new nuclei form. Above it, the **labile zone** produces sudden, runaway primary nucleation.\n\n### 2. Karuppatti: Labile-Zone Shock Nucleation\n- Thread-stage syrup at 78-80 °Brix is beaten on the sand bed while it cools. The violent shearing pushes it deep into the labile zone and seeds millions of micro-nuclei.\n- Growth gets split among so many crystals that each stays at 10-50 micrometres. The trapped molasses fills the spaces between them, giving the opaque, fine-grained structure of a chirattai dome.\n\n### 3. Kalkandu: Metastable-Zone Slow Growth (*மெதுப் படிகமாக்கல்*)\n- The thinner syrup (70-72 °Brix) is poured without stirring into **porous unglazed terracotta**. A paddy-husk burial slows cooling to well under 1 °C per hour, which keeps the syrup in the metastable zone for weeks.\n- **Heterogeneous nucleation**: Cotton or palm-fibre threads and the rough clay wall lower the free-energy barrier for forming a nucleus. Crystals start only on those surfaces and not throughout the liquid, which is why the finished clusters hang on the threads.\n- **Capillary dehydration**: Water slowly wicks through the open pores of the pot (15-25% porosity) and evaporates from the outer surface. This keeps supersaturation gently topped up as sucrose leaves the solution for the crystals.\n\n### 4. Lattice Growth & Purity\n- Sucrose crystallizes in the **monoclinic P2(1)** space group. Slow, layer-by-layer growth from step edges and screw dislocations pushes impurities (salts, polyphenols, invert sugar) out into the mother liquor, which is why kalkandu is much purer and clearer than karuppatti.\n- Growth rates of only 0.1-0.5 mm per day give the 5-25 mm faceted crystals harvested when the pot is broken at 40-60 days.\n"
+        "content": "# Supersaturated Pan-Cooling Nucleation & Crystal Lattice Growth in Porous Earthenware\n\nWhy does a karuppatti block set as fine-grained brown solid in minutes, while the same syrup in a buried clay pot grows centimetre-sized clear crystals? The answer lies in where the syrup sits relative to its **supersaturation zones**.\n\n### 1. Labile vs Metastable Supersaturation\n- In the **labile zone**, sucrose concentration is so far above saturation that countless nuclei form spontaneously. Fast pan-cooling and beating of molding syrup push it there, giving many tiny crystals bound in amorphous glass: karuppatti.\n- In the **metastable zone**, supersaturation is mild. New nuclei rarely form, but existing crystal surfaces keep growing. Panang-kalkandu syrup is deliberately kept here.\n\n### 2. Capillary Evaporation Through Porous Terracotta\n- Unglazed earthenware has micro-pores of a few micrometres. Water wicks outward through the walls and evaporates at the outer surface, removing solvent **slowly and uniformly**.\n- Buried underground, the pot sits at a near-constant cool soil temperature, avoiding daily heat swings that would dissolve and re-nucleate crystals.\n- The result is a gentle, steady supersaturation that stays inside the metastable band for weeks.\n\n### 3. Seeded Lattice Growth on Palm-Leaf Ribs\n- Palm-leaf ribs (*ஈர்க்கு*) strung through the pot provide rough heterogeneous nucleation sites. Sucrose molecules deposit layer by layer onto these seeds in the **monoclinic (P2_1) lattice** of sucrose, building faceted, rhomboid-looking crystals.\n- Because supersaturation never spikes, **secondary nucleation** is suppressed: few new crystals start, so the existing ones grow large over **about 90 days**.\n- Impurities such as polyphenols are partly excluded from the growing lattice, which is why kalkandu is paler and clearer than karuppatti.\n"
     },
     {
         "slug": "institution-teri-sand-dune-nadar-palm-tappers-guilds-and-coastal-karuppatti-mercantile-trusts",
         "file": "institution-teri-sand-dune-nadar-palm-tappers-guilds-and-coastal-karuppatti-mercantile-trusts.md",
         "category": "institution",
-        "name_en": "Teri Sand-Dune Nadar Palm Tappers' Guilds & Coastal Karuppatti Mercantile Trusts (Mahimai Pettai)",
-        "name_ta": "தேரி மணற்குன்று நாடார் பனையேறிச் சங்கங்கள் மற்றும் கடற்கரைக் கருப்பட்டி வணிக அறக்கட்டளைகள் (மகிமைப் பேட்டை)",
-        "era": "Medieval Pandya Era to Modern Era",
-        "year_start": 900,
+        "name_en": "Teri Sand-Dune Palm-Tappers Guilds & Coastal Karuppatti Mercantile Trusts",
+        "name_ta": "தேரி மணல்மேட்டுப் பனைத் தொழிலாளர் கூட்டமைப்புகள் மற்றும் கடற்கரைக் கருப்பட்டி வணிகக் குழுக்கள்",
+        "era": "Sangam Era to Modern Era",
+        "year_start": -300,
         "year_end": 2026,
         "thinai": "palai",
-        "summary_en": "Social and economic institutions of the southern Teri palm country: hereditary Nadar (Shanar) climbing households holding seasonal palm leases, village boiling-shed cooperatives sharing koparai and fuel, and the mercantile pettai trading towns where karuppatti brokers levied a voluntary mahimai cess on every bag of palm sugar to endow schools, wells, choultries and temple festivals, shipping cargoes from Kulasekarapattinam and Tuticorin to Ceylon, Burma and Malaya.",
-        "summary_ta": "தென் தேரிப் பனை நாட்டின் சமூக-பொருளாதார அமைப்புகள்: பருவக் குத்தகையில் பனைகளை ஏறும் பரம்பரை நாடார் (சாணார்) குடும்பங்கள், கொப்பரையும் எரிபொருளும் பகிரும் கிராமக் காய்ச்சுக்கூடக் கூட்டுறவுகள், ஒவ்வொரு கருப்பட்டி மூட்டைக்கும் மகிமை என்ற தன்னார்வ வரியை வசூலித்துப் பள்ளிகள், கிணறுகள், சத்திரங்கள், கோயில் திருவிழாக்களுக்கு நிதியளித்த பேட்டை வணிக நகரங்கள்; குலசேகரப்பட்டினம், தூத்துக்குடியிலிருந்து இலங்கை, பர்மா, மலாயாவுக்குக் கப்பலேற்றம்.",
+        "summary_en": "Hereditary guilds of palm climbers and boiler collectives (Panaiyerikal / Sanar) inhabiting the red Teri sand dunes of southern Tirunelveli and Thoothukudi, integrated with coastal mercantile associations exporting palm sugar via Kulasekharapatnam to Ceylon, Malacca and Arabia.",
+        "summary_ta": "தென் திருநெல்வேலி மற்றும் தூத்துக்குடியின் செந்தேரி மணல்மேடுகளில் வாழ்ந்த பனையேறிகள் / சாணார் எனும் பரம்பரைப் பனையேறும் மற்றும் காய்ச்சும் கூட்டமைப்புகள்; குலசேகரப்பட்டினம் துறைமுகம் வழியாக இலங்கை, மலாக்கா மற்றும் அரேபியாவுக்குப் பனைவெல்லம் ஏற்றுமதி செய்த கடற்கரை வணிகக் குழுக்கள்.",
         "sources": [
-            "Hardgrave: The Nadars of Tamilnad (1969)",
-            "Pandya Inscriptions on Panai-Eruvar Tenure (SII Vol. XIV)",
-            "Tirunelveli District Gazetteer"
+            "Thoothukudi and Tirunelveli District Gazetteers",
+            "Robert Caldwell, The Tinnevelly Shanars (1849)",
+            "Kulasekharapattinam Port Trade Records"
         ],
-        "content": "# Teri Sand-Dune Nadar Palm Tappers' Guilds & Coastal Karuppatti Mercantile Trusts (Mahimai Pettai)\n\nTurning the Teri palm forests into an export economy took more than skill in the trees. It took a layered system of **climbing households**, **boiling cooperatives** and **mercantile trusts**, run mainly by the Nadar (historically Shanar or Chanar) community of the southern Pandya country.\n\n### 1. Hereditary Climbing Households (*பனையேறிக் குடும்பங்கள்*)\n- A climber works 30-50 palms through the tapping season (*பதநீர்ப் பருவம்*, roughly March to July), climbing each tree twice a day with an ankle loop and back strap.\n- Palms belong to landholding families or temples and are leased to climbers for the season. The climber keeps the sap and pays a share in karuppatti, a custom that Pandya-era palm dues (*panai-irai*) had already formalized.\n\n### 2. Boiling-Shed Cooperatives (*காய்ச்சுக்கூடம்*)\n- Neighbouring households pool their sap at a shared shed. They rotate the use of a single heavy iron koparai and gather frond fuel together, and the women of the household take charge of boiling, skimming and chirattai molding.\n\n### 3. Pettai Trading Towns & the Mahimai Trust (*மகிமை*)\n- Nadar merchants set up fortified trading compounds (*pettai*) at Sivakasi, Virudhunagar, Tiruchendur, Udangudi and Kulasekarapattinam, where they bought karuppatti in bulk from the Teri villages.\n- Every bag weighed at the pettai was charged a small voluntary **mahimai** contribution. This pooled fund paid for community schools, drinking-water wells, travellers' choultries (*சத்திரம்*), relief in bad years and temple festivals, which made it an early form of community trust financed through trade.\n- Councils of elders (*ஊர்ப் பெரியவர்கள்*) set standard weights, settled quality disputes over adulterated or over-limed karuppatti, and enforced repayment of credit.\n\n### 4. Maritime Export\n- From the 18th to the early 20th century, coastal brokers shipped karuppatti and panang kalkandu from Kulasekarapattinam and Tuticorin to Jaffna, Colombo, Rangoon, Penang and Singapore, where it sold to Tamil communities overseas.\n"
+        "content": "# Teri Sand-Dune Palm-Tappers Guilds & Coastal Karuppatti Mercantile Trusts\n\nThe karuppatti economy rested on two linked institutions: the climbing-and-boiling communities of the dunes and the merchant bodies of the coast.\n\n### 1. Panaiyerikal / Sanar Climber Guilds (*பனையேறிகள்*)\n- Hereditary communities of palm climbers settled across the **red Teri sand dunes** of southern Tirunelveli and Thoothukudi, where few crops other than palmyra could thrive.\n- A climber ascended 30-50 palms twice daily using a waist loop (*தளை*) and foot ring, slicing spadices and swapping lime-coated pots.\n- Groves were held by families or leased by season; customary rules fixed shares between grove owner, climber and boiler, and set the tapping calendar from roughly February to July.\n\n### 2. Boiler Collectives (*காய்ச்சும் குழுக்கள்*)\n- Women and elders of the household usually ran the boiling yards, sharing hearths, koparai pans and fuel between neighbouring families.\n- Collectives pooled their karuppatti into standard baskets for sale, building a reputation for consistent village quality.\n\n### 3. Coastal Karuppatti Mercantile Trusts\n- Merchant associations at weekly markets (*பேட்டை*) bought jaggery from the dunes, graded it and shipped it from **Kulasekharapatnam**, Tuticorin and Kayalpatnam.\n- Cargoes reached **Ceylon**, **Malacca** and the **Arabian** ports; jaggery also fed arrack distilleries and lime-mortar construction overseas.\n- Many trading towns levied a small voluntary cess (*மகிமை*) on each bag of palm sugar to fund schools, wells, rest houses and temples, building strong community institutions.\n"
     },
     {
         "slug": "place-udangudi-ancient-teri-panai-karuppatti-and-panang-kalkandu-haven",
         "file": "place-udangudi-ancient-teri-panai-karuppatti-and-panang-kalkandu-haven.md",
         "category": "place",
-        "name_en": "Udangudi: Ancient Teri Panai Karuppatti & Panang Kalkandu Haven",
-        "name_ta": "உடன்குடி: பண்டைய தேரிப் பனை கருப்பட்டி மற்றும் பனங்கற்கண்டு உறைவிடம்",
+        "name_en": "Udangudi: Ancient Teri Red Sand Dune Panai Karuppatti & Panang-Kalkandu Haven",
+        "name_ta": "உடன்குடி - பண்டைய தேரி செம்மணல் பனைக் கருப்பட்டி மற்றும் பனங்கற்கண்டுத் தளம்",
         "era": "Sangam Era to Modern Era",
         "year_start": -300,
         "year_end": 2026,
         "thinai": "palai",
-        "summary_en": "Udangudi in Thoothukudi district, set amid the Kudiraimozhi and Kayamozhi red Teri dunes between Tiruchendur and Kulasekarapattinam, as the hub of GI-registered karuppatti: clusters of thatched boiling sheds, thread-scarred kalkandu pot dumps, the weekly karuppatti santhai market, and palm-sugar caravans feeding the Kulasekarapattinam and Manapad sea-lanes.",
-        "summary_ta": "திருச்செந்தூருக்கும் குலசேகரப்பட்டினத்துக்கும் இடையே குதிரைமொழி, காயாமொழி செந்தேரிக் குன்றுகளுக்கு நடுவே அமைந்த தூத்துக்குடி மாவட்ட உடன்குடி, புவிசார் குறியீடு பெற்ற கருப்பட்டியின் மையம்: ஓலைக் கூரைக் காய்ச்சுக்கூடங்கள், நூல் தடம் பதிந்த கற்கண்டுப் பானைக் குவியல்கள், வாராந்திரக் கருப்பட்டிச் சந்தை, குலசேகரப்பட்டினம் மற்றும் மணப்பாடு கடல்வழிகளுக்குச் செல்லும் பனைவெல்ல வண்டித் தொடர்கள்.",
+        "summary_en": "The red sand dune (Teri) country of southern Tamil Nadu around Udangudi in Thoothukudi district, renowned for GI-tagged Udangudi Karuppatti, mineral-dense groundwater feeding millions of Borassus flabellifer palms, and subterranean clay-pot rock candy crystallization yards.",
+        "summary_ta": "தூத்துக்குடி மாவட்டம் உடன்குடியைச் சுற்றிய தென் தமிழகத்தின் செந்தேரி மணல்மேட்டு நிலம்; புவிசார் குறியீடு பெற்ற உடன்குடி கருப்பட்டி, கோடிக்கணக்கான பனை மரங்களை வளர்க்கும் தாது உப்பு மிக்க நிலத்தடி நீர் மற்றும் நிலத்தடி மண்பானைப் பனங்கற்கண்டு படிகமாக்கும் தளங்களுக்குப் புகழ்பெற்ற இடம்.",
         "sources": [
-            "Udangudi Karuppatti GI Registration (Geographical Indications Registry, Chennai)",
-            "Thoothukudi District Gazetteer (1917)",
-            "Geological Survey of India: Teri Sands of Tirunelveli Coast"
+            "Udangudi Panangkarupatti GI Registry (Geographical Indications Journal)",
+            "Thoothukudi District Gazetteer",
+            "Geological Survey of India: Teri Red Sand Formations"
         ],
-        "content": "# Udangudi: Ancient Teri Panai Karuppatti & Panang Kalkandu Haven\n\n**Udangudi** (*உடன்குடி*, about lat 8.43, lng 78.06) in Thoothukudi district stands where the deep-red **Teri** dune fields of Kudiraimozhi and Kayamozhi meet the coast between the temple town of **Tiruchendur** and the old port of **Kulasekarapattinam**. Its name is a byword across the Tamil world for the finest palm sugar.\n\n### 1. Teri Landscape & the Palmyra Forest\n- The red Teri sands are iron-oxide-stained Pleistocene aeolian dunes, standing up to 60 m high. They hold perched freshwater lenses that let hundreds of thousands of *Borassus flabellifer* palms flourish without irrigation.\n- The groundwater is low in salt and high in potassium and iron, which is what gives Udangudi karuppatti its particular dark colour, crisp break and slightly mineral taste. This was a key argument in its **Geographical Indication** registration.\n\n### 2. Boiling-Shed Villages & Kalkandu Pot Dumps\n- Hamlets such as Pillaiyarpuram, Thandupathu, Meyyur and Kulasekaranpatti each run dozens of thatched boiling sheds through the tapping season. At dawn the smoke from their frond-fuelled koparai fires hangs over the Teri.\n- Heaps of broken, thread-scarred terracotta kalkandu pots and charred chirattai molds lie around the older sheds, the debris of centuries of panang kalkandu making.\n\n### 3. The Karuppatti Santhai & Sea Lanes\n- Udangudi's weekly **karuppatti santhai** brings in brokers from Tirunelveli, Madurai and Kerala. Domes and kalkandu clusters change hands by the palm-leaf *kottan*.\n- Historically, bullock-cart trains hauled palm sugar to the surf ports of Kulasekarapattinam and **Manapad**, where country craft loaded it for Ceylon and Southeast Asia.\n\n### 4. Sacred Geography\n- Palm-sugar offerings go to the Murugan temple at Tiruchendur and to the Mutharamman temple at Kulasekarapattinam during the Dasara festival, linking the palm harvest to the regional ritual calendar.\n"
+        "content": "# Udangudi: Ancient Teri Red Sand Dune Panai Karuppatti & Panang-Kalkandu Haven\n\nCentred at `lat 8.4350, lng 78.0260` in Thoothukudi district, a few kilometres inland from the Gulf of Mannar coast near Tiruchendur and Kulasekharapatnam, **Udangudi** is the heart of the world's most celebrated palmyra jaggery country.\n\n### 1. The Teri Red Sand Dunes (*தேரி*)\n- The landscape is formed of **Teri**: ancient, iron-oxide-stained **red sand dunes** that rise in rolling ridges behind the coast. Their colour comes from weathered ilmenite and garnet-bearing sands coated in iron oxide.\n- The dry, sandy, sparsely vegetated terrain fits the classical *Palai* (arid) landscape, yet it is ideal for *Borassus flabellifer*, whose deep roots tap groundwater far below the dunes.\n\n### 2. Mineral-Dense Groundwater & Palm Forests\n- Rain percolates through the dunes into shallow aquifers rich in dissolved minerals. Palms drawing this water produce sap with a distinctive mineral and faintly saline profile.\n- Millions of palmyra trees stand across the Tiruchendur, Sattankulam and Udangudi blocks, many over a century old.\n\n### 3. GI-Tagged Udangudi Karuppatti\n- **Udangudi Panangkarupatti** holds a **Geographical Indication** tag for its taste, texture and hand-processing, made only from padaneer boiled in iron pans with no added sugar.\n\n### 4. Kalkandu Crystallization Yards\n- Village yards keep rows of **buried earthenware pots** where clarified syrup ripens for about three months into panang-kalkandu, a craft maintained by a handful of families.\n"
     },
     {
         "slug": "text-sangam-and-medieval-pandya-epigraphs-on-panai-padaneer-and-karuppatti-tributes",
         "file": "text-sangam-and-medieval-pandya-epigraphs-on-panai-padaneer-and-karuppatti-tributes.md",
         "category": "text",
-        "name_en": "Sangam Verses & Medieval Pandya Epigraphs on Panai, Padaneer & Karuppatti Tributes",
-        "name_ta": "பனை, பதநீர் மற்றும் கருப்பட்டிக் காணிக்கைகள் குறித்த சங்கப் பாடல்களும் இடைக்காலப் பாண்டியக் கல்வெட்டுகளும்",
-        "era": "Sangam Era to Late Pandya Era",
+        "name_en": "Sangam & Medieval Pandya Epigraphs on Panai, Padaneer & Karuppatti Tributes",
+        "name_ta": "சங்க இலக்கியம் மற்றும் இடைக்காலப் பாண்டியக் கல்வெட்டுகளில் பனை, பதநீர் மற்றும் கருப்பட்டி இறை",
+        "era": "Sangam Era to Medieval Era",
         "year_start": -300,
-        "year_end": 1350,
+        "year_end": 1300,
         "thinai": "palai",
-        "summary_en": "Textual record of the palmyra economy: Sangam references to the panai (Borassus) in Purananuru, Perumpanarruppadai and Kuruntokai, including its leaves, toddy and sweetness, alongside medieval Pandya stone inscriptions at Tiruchendur, Kalugumalai and Tirunelveli that record panai-irai palm dues, grants of karuppatti and padaneer for temple naivedya and perpetual lamps, and rights of palm-climbing communities.",
-        "summary_ta": "பனைப் பொருளாதாரத்தின் எழுத்துப் பதிவுகள்: புறநானூறு, பெரும்பாணாற்றுப்படை, குறுந்தொகை ஆகியவற்றில் பனை மரம், ஓலை, கள், இனிமை பற்றிய சங்கக் குறிப்புகள்; திருச்செந்தூர், கழுகுமலை, திருநெல்வேலி இடைக்காலப் பாண்டியக் கல்வெட்டுகளில் பனையிறை வரி, கோயில் நைவேத்தியம் மற்றும் நந்தா விளக்குக்கான கருப்பட்டி, பதநீர்க் கொடைகள், பனையேறிச் சமூக உரிமைகள் பற்றிய பதிவுகள்.",
+        "summary_en": "Sangam verses in Ahananuru and Kalithogai describing palmyra groves along desert sands, alongside medieval Pandya inscriptions at Tiruchendur and Tenkasi recording royal assessments and temple endowments of palm jaggery (panai-chira / karuppatti-kalan).",
+        "summary_ta": "அகநானூறு மற்றும் கலித்தொகைப் பாடல்களில் பாலை மணல்வெளிகளில் நிற்கும் பனந்தோப்புகள் பற்றிய விவரிப்புகள்; திருச்செந்தூர் மற்றும் தென்காசி பாண்டியக் கல்வெட்டுகளில் பதிவான பனை வரி மற்றும் கோயில்களுக்கு அளிக்கப்பட்ட கருப்பட்டிக் கொடைகள்.",
         "sources": [
-            "Purananuru 22, 375",
-            "Perumpanarruppadai 275-282",
-            "South Indian Inscriptions Vol. XIV (Pandyas)",
-            "Annual Report on Indian Epigraphy: Tiruchendur and Kalugumalai Records"
+            "Ahananuru (Palai verses)",
+            "Kalithogai (Palai Kali)",
+            "South Indian Inscriptions (Pandya series: Tiruchendur and Tenkasi)"
         ],
-        "content": "# Sangam Verses & Medieval Pandya Epigraphs on Panai, Padaneer & Karuppatti Tributes\n\nThe palmyra (*பனை*) appears in Tamil writing more than two thousand years ago. It moves from the images of Sangam poetry to the dry fiscal language of medieval Pandya stone records.\n\n### 1. The Palmyra in Sangam Poetry (*சங்க இலக்கியத்தில் பனை*)\n- **The Chera Emblem**: The *panam-poo* (palmyra flower garland) is named as the emblem of the Chera kings in **Purananuru** and **Pathitruppathu**, showing how highly the tree was regarded early on.\n- **Perumpanarruppadai**: The bardic guide-poem describes settlements fenced with palmyra and travellers offered sweet palm drinks and solid sweets, an early literary trace of palm-sap hospitality.\n- **Kuruntokai & Narrinai**: Palai-landscape poems use the lone, unbending palmyra in the burning wasteland as an image of patience and endurance, and they speak of the tall black trunk and the rustling fan-leaves sounding in the night wind.\n\n### 2. Medieval Pandya Epigraphs (*பாண்டியக் கல்வெட்டுகள்*)\n- **Panai-Irai (*பனையிறை*)**: Pandya inscriptions of the 9th-13th centuries list *panai-irai* or *panai-maram-irai*, a tax on each palm or each tapping season, among the village dues collected by the royal treasury or handed over to temples.\n- **Karuppatti for Temple Naivedya**: Grants at the Tiruchendur Subrahmanya temple and the Kalugumalai Vettuvan Koil precinct set aside fixed measures of *karuppatti* and *padaneer* each day for the god's sweet offerings (*அமுதுபடி*) and for festival *panakam* drinks.\n- **Lamp & Feeding Endowments**: Some records direct palm-sugar revenue from named groves to keep perpetual lamps (*நந்தா விளக்கு*) burning or to feed pilgrims, showing that karuppatti worked as a store of value much as paddy did.\n- **Climbers' Rights**: Inscriptions name the *panai-eruvar* (palm climbers) as a recognised group with set tenure and obligations to pay, which corresponds to the later hereditary guild system of the Teri country.\n\n### 3. Reading the Record\n- Taken together, the poems and the inscriptions show a continuous palm-sugar economy: Sangam sweetness turns into Pandya tribute, which in turn foreshadows the mahimai trade of the colonial-era pettai towns.\n"
+        "content": "# Sangam & Medieval Pandya Epigraphs on Panai, Padaneer & Karuppatti Tributes\n\nThe palmyra (*பனை*) is among the oldest recorded trees in Tamil literature and inscriptions, appearing first as a poetic emblem of the arid tract and later as a taxed and endowed economic asset.\n\n### 1. Sangam Poetry: Palmyras of the Palai Tract\n- In **Ahananuru** and the **Palai Kali** section of **Kalithogai**, tall black-trunked palmyras stand along scorched desert sands and wayside paths, their rustling dry fronds and sparse shade marking the harsh journey of the hero who leaves his beloved.\n- The palm's fan leaves, nuts (*நுங்கு*) and sweet sap are mentioned as relief for weary travellers, and the palmyra flower (*போந்தை*) was the emblem garland of the Chera kings.\n\n### 2. Medieval Pandya Inscriptions: Assessments & Tributes\n- Pandya-era inscriptions at **Tiruchendur** (Subrahmanya temple) and **Tenkasi** (Kasi Viswanathar temple) and surrounding villages list palm-related dues, including levies on climbers and trees (*panai-chira*) and fixed measures of jaggery (*karuppatti-kalan*).\n- Endowment records assign palm groves to temples so that their sap and jaggery would supply daily sweet offerings (*நைவேத்தியம்*), festival rations and lamp-oil exchange.\n\n### 3. Historical Significance\n- Together the poems and epigraphs show a continuous line from ecological description to fiscal organisation: the palmyra moved from landscape symbol to a measured, taxed commodity that underwrote temples and royal revenues in the far south.\n"
     }
 ]
 
@@ -228,16 +227,16 @@ EDGES = [
         "concept-sucrose-inversion-prevention-by-calcium-hydroxide-and-caramelization-kinetics",
         "material_culture",
         "Sangam Era to Modern Era",
-        "Shell-lime dusting and open-pan boiling depend on alkaline arrest of sucrose inversion and controlled Maillard browning",
-        "Chemical Analysis"
+        "Seashell-lime coating halts invertase inversion, and open-pan boiling drives Maillard caramel flavour",
+        "Food Chemistry"
     ],
     [
         "technology-padaneer-seashell-lime-inhibition-open-iron-pan-boiling-and-scum-skimming",
         "utilizes",
         "artifact-heavy-cast-iron-boiling-koparai-wooden-stirring-oars-and-palm-leaf-kudai-baskets",
         "material_culture",
-        "Medieval Pandya Era to Modern Era",
-        "Sap concentration is carried out in the cast-iron koparai with wooden oars, coconut-shell skimmers and kudai filter cones",
+        "Sangam Era to Modern Era",
+        "Padaneer is boiled in cast-iron koparai pans over flue hearths and stirred with teak oars",
         "Ethnoarchaeology"
     ],
     [
@@ -246,7 +245,7 @@ EDGES = [
         "technology-karuppatti-chirattai-molding-and-clay-pot-panang-kalkandu-slow-crystallization",
         "material_culture",
         "Sangam Era to Modern Era",
-        "Thread-stage syrup from the koparai is either beaten and chirattai-molded or diverted into threaded clay pots for kalkandu",
+        "Clarified, concentrated syrup from the koparai is molded in chirattai shells or crystallized in clay pots",
         "Craft Observation"
     ],
     [
@@ -254,8 +253,8 @@ EDGES = [
         "produces",
         "artifact-udangudi-karuppatti-coconut-shell-blocks-and-crystalline-panang-kalkandu-clusters",
         "material_culture",
-        "Medieval Pandya Era to Modern Era",
-        "Chirattai molding yields dome karuppatti blocks while buried porous pots yield threaded kalkandu crystal clusters",
+        "Sangam Era to Modern Era",
+        "Shell molding yields hemispherical karuppatti blocks and buried pots yield panang-kalkandu clusters",
         "Craft Observation"
     ],
     [
@@ -264,7 +263,7 @@ EDGES = [
         "concept-supersaturated-pan-cooling-nucleation-and-crystal-lattice-growth-in-porous-earthenware",
         "material_culture",
         "Sangam Era to Modern Era",
-        "Shock nucleation by sand-bed beating versus metastable-zone growth in porous terracotta governs the two product forms",
+        "Rock candy growth relies on metastable supersaturation and capillary evaporation through porous terracotta",
         "Crystallization Physics"
     ],
     [
@@ -272,8 +271,8 @@ EDGES = [
         "embodies",
         "concept-polyphenolic-antioxidant-dense-mineral-matrix-and-low-glycemic-nutritional-biochemistry",
         "material_culture",
-        "Medieval Pandya Era to Modern Era",
-        "Non-centrifugal karuppatti retains polyphenols, melanoidins and a potassium-iron mineral matrix with low glycemic response",
+        "Sangam Era to Modern Era",
+        "Unrefined karuppatti retains iron, potassium and polyphenols that lower its glycemic index",
         "Nutritional Analysis"
     ],
     [
@@ -281,17 +280,17 @@ EDGES = [
         "administers",
         "technology-padaneer-seashell-lime-inhibition-open-iron-pan-boiling-and-scum-skimming",
         "material_culture",
-        "Medieval Pandya Era to Modern Era",
-        "Nadar climbing households and boiling-shed cooperatives organized seasonal tapping, liming and boiling",
-        "Historical Ethnography"
+        "Sangam Era to Modern Era",
+        "Hereditary climber guilds and boiler collectives organized tapping, liming and boiling",
+        "Ethnographic Records"
     ],
     [
         "institution-teri-sand-dune-nadar-palm-tappers-guilds-and-coastal-karuppatti-mercantile-trusts",
         "operates_in",
         "place-udangudi-ancient-teri-panai-karuppatti-and-panang-kalkandu-haven",
         "material_culture",
-        "Medieval Pandya Era to Modern Era",
-        "Pettai brokers and mahimai trusts traded Udangudi karuppatti through the weekly santhai and coastal ports",
+        "Sangam Era to Modern Era",
+        "Palm tapper guilds and karuppatti merchants worked across the Udangudi Teri dune country",
         "Historical Geography"
     ],
     [
@@ -300,16 +299,16 @@ EDGES = [
         "artifact-udangudi-karuppatti-coconut-shell-blocks-and-crystalline-panang-kalkandu-clusters",
         "material_culture",
         "Sangam Era to Modern Era",
-        "Teri dune palm forests and boiling-shed hamlets of Udangudi produce GI-registered karuppatti and kalkandu",
-        "Geographical Indication Registry"
+        "Mineral-rich Teri groundwater palms supply the sap for GI-tagged Udangudi karuppatti and kalkandu",
+        "Geographical Survey"
     ],
     [
         "text-sangam-and-medieval-pandya-epigraphs-on-panai-padaneer-and-karuppatti-tributes",
         "documents",
         "institution-teri-sand-dune-nadar-palm-tappers-guilds-and-coastal-karuppatti-mercantile-trusts",
         "material_culture",
-        "Sangam Era to Late Pandya Era",
-        "Pandya inscriptions record panai-irai palm dues, karuppatti temple grants and the tenure of panai-eruvar climbers",
+        "Sangam Era to Medieval Era",
+        "Sangam verses and Pandya epigraphs record palm groves, climber levies and karuppatti temple endowments",
         "Epigraphical Records"
     ]
 ]

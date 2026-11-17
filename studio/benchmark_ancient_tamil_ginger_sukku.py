@@ -16,7 +16,7 @@ BENCHMARK_QUERIES = [
     {
         "id": "SKK-01",
         "title": "Bamboo-Splinter Peeling, Chunnambu Lime-Water Steeping & Sun-Curing",
-        "query": "Which ancient Tamil technology scraped fresh ginger periderm with bamboo splinters, steeped the peeled rhizomes in 2 percent calcium hydroxide chunnambu lime-water, and sun-cured them on palm-leaf platforms until they rang hollow when tapped?",
+        "query": "Which ancient Tamil technology scraped fresh Western Ghats ginger skin with bamboo knives to keep the cortical oil cells intact, steeped the rhizomes in 2 percent calcium hydroxide chunnambu thanneer against insect oviposition, and sun-cured them on coir mats for 10 to 15 days into chalky white Sukku?",
         "expected_slugs": [
             "technology-inji-rhizome-peeling-lime-water-steeping-and-sukku-sun-curing"
         ]
@@ -63,10 +63,10 @@ BENCHMARK_QUERIES = [
     },
     {
         "id": "SKK-07",
-        "title": "Kadar, Muthuvan & Paliyar Foragers and Naattu Marundhu Kadai Merchants",
-        "query": "What institution linked Anamalai hill tribes such as the Kadar, Muthuvan and Paliyar foraging wild kaattu inji in punam clearings with naattu marundhu kadai raw-drug merchants, Nanadesi trade guilds and the Tirumukkudal temple athular salai hospital?",
+        "title": "Lime-and-Sea-Salt Inji Appetizer, Agni-Deepana & Kapha-Pitta Balance",
+        "query": "What classical Tamil dietary concept served fresh ginger pickled in lime juice and sea salt before heavy Sangam feasts as an Agni-Deepana digestive stimulant that pacifies Kapha accumulation and regulates Pitta secretions under the Siddha mukkuttram doctrine?",
         "expected_slugs": [
-            "institution-western-ghats-rhizome-foraging-guilds-and-ayurvedic-siddha-marundhu-merchants"
+            "concept-sangam-gastronomy-inji-appetizer-stimulation-and-siddha-pitta-kapha-balance"
         ]
     },
     {
