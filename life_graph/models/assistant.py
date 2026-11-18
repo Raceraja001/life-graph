@@ -237,7 +237,7 @@ class StudyReview(Base):
 
 
 class Invoice(Base):
-    """An invoice the user issues to a client (services/invoices.py).
+    """An invoice the user issues to a client (services/finance/invoices.py).
 
     ``items`` is a list of ``{description, quantity, unit_price}``; the totals
     are computed by the service and stored, so a later edit to the tax rule
@@ -280,7 +280,7 @@ class Invoice(Base):
 
 
 class LlmOffer(Base):
-    """A free LLM model, tier, credit or promotion found (services/llm_offers.py).
+    """A free LLM model, tier, credit or promotion found (services/llm/offers.py).
 
     ``terms`` holds what the reader found out (limits, expires_on, needs_signup,
     needs_card, trains_on_prompts, commercial_use; each may be "unknown");

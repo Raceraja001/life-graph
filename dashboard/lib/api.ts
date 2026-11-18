@@ -346,7 +346,7 @@ export const api = {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload shape matches the rest of this file's untyped API surface.
       request<any>("PATCH", `/memories/${id}`, body),
     pendingCount: () => GET<{ data?: { count?: number } }>(`/memories/pending/count`),
-    // The store's own counts (services/jarvis_memory.py overview); total is null if it failed.
+    // The store's own counts (services/jarvis/memory.py overview); total is null if it failed.
     total: () =>
       GET<{ data?: { counts?: { total?: number | null } } }>("/jarvis/memory/overview").then(
         (r) => r?.data?.counts?.total ?? null,
@@ -526,6 +526,17 @@ export const api = {
   // ── Procedures ──────────────────────────────
   procedures: {
     list: () => listRequest<any>("/procedures/"),
+  },
+
+  // ── Procedural skills (distilled from agent sessions) ──
+  // data is {items, total, limit, offset}, so listRequest's flat-array
+  // unwrap can't see it — read the envelope itself.
+  skills: {
+    list: (params?: { status?: string; tag?: string; project?: string; search?: string; limit?: string; offset?: string }) =>
+      GET<any>("/skills", params).then((res: any) => res?.data ?? { items: [], total: 0 }),
+    get: (id: string) => GET<any>(`/skills/${id}`).then((res: any) => res?.data),
+    approve: (id: string) => POST<any>(`/skills/${id}/approve`, {}).then((res: any) => res?.data),
+    archive: (id: string) => request<any>("DELETE", `/skills/${id}`).then((res: any) => res?.data),
   },
 
   // ── Watchers ──────────────────────────────

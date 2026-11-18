@@ -251,21 +251,21 @@ async def _start_extended_domains(app: FastAPI, report: StartupReport) -> None:
 
     # Startup — wire daily brief -> Web Push delivery
     with startup_step(report, "push_delivery"):
-        from life_graph.services.push_delivery import push_delivery_handler
+        from life_graph.services.notifications.push_delivery import push_delivery_handler
 
         push_delivery_handler.subscribe()
         logger.info("Web push brief delivery enabled")
 
     # Startup — wire daily brief -> Telegram delivery
     with startup_step(report, "telegram_delivery"):
-        from life_graph.services.telegram_delivery import telegram_delivery_handler
+        from life_graph.services.notifications.telegram_delivery import telegram_delivery_handler
 
         telegram_delivery_handler.subscribe()
         logger.info("Telegram brief delivery enabled")
 
     # Startup — wire a filed approval (driver_pr/merge/plan/deploy/...) -> push/Telegram
     with startup_step(report, "approval_notifications"):
-        from life_graph.services.approval_notifications import approval_notification_handler
+        from life_graph.services.notifications.approval import approval_notification_handler
 
         approval_notification_handler.subscribe()
         logger.info("Approval-filed notifications enabled")
@@ -303,9 +303,9 @@ async def _start_extended_domains(app: FastAPI, report: StartupReport) -> None:
         logger.info("Agent drivers registered: %s", [d.name for d in driver_registry.list_all()])
 
     # Free models adopted through a model_adoption approval join the cloud
-    # model list (services/llm_offers.py, compute_router.set_adopted).
+    # model list (services/llm/offers.py, compute_router.set_adopted).
     with startup_step(report, "adopted_models"):
-        from life_graph.services.llm_offers import refresh_adopted
+        from life_graph.services.llm.offers import refresh_adopted
         from life_graph.storage.database import async_session as _session
 
         async with _session() as session:
@@ -318,7 +318,7 @@ async def _start_extended_domains(app: FastAPI, report: StartupReport) -> None:
     # can neither claim queued tasks nor fail the real runner's in-flight one.
     app.state.dev_task_runner_lock = None
     with startup_step(report, "dev_task_runner_lock"):
-        from life_graph.services.dev_tasks import acquire_runner_lock
+        from life_graph.services.dev.tasks import acquire_runner_lock
         from life_graph.storage.database import engine
 
         if settings.dev_task_runner_enabled:
@@ -333,7 +333,7 @@ async def _start_extended_domains(app: FastAPI, report: StartupReport) -> None:
     is_dev_task_runner = app.state.dev_task_runner_lock is not None
 
     with startup_step(report, "dev_tasks_recovery"):
-        from life_graph.services.dev_tasks import fail_interrupted
+        from life_graph.services.dev.tasks import fail_interrupted
 
         if is_dev_task_runner:
             interrupted = await fail_interrupted(async_session)
@@ -341,13 +341,13 @@ async def _start_extended_domains(app: FastAPI, report: StartupReport) -> None:
                 logger.warning("Marked %d interrupted dev task(s) as failed", interrupted)
 
     with startup_step(report, "dev_outcome_recorder"):
-        from life_graph.services.dev_outcomes import dev_outcome_recorder
+        from life_graph.services.dev.outcomes import dev_outcome_recorder
 
         # APPROVAL_RESOLVED is emitted by the approvals API in this process.
         dev_outcome_recorder.subscribe()
 
     with startup_step(report, "trajectory_recorder"):
-        from life_graph.services.trajectories import trajectory_recorder
+        from life_graph.services.dev.trajectories import trajectory_recorder
 
         # driver:steps is emitted by the dispatcher, in whichever process runs
         # the dev task: that is this one, the runner-lock holder.
@@ -357,7 +357,7 @@ async def _start_extended_domains(app: FastAPI, report: StartupReport) -> None:
     with startup_step(report, "dev_task_queue"):
         import asyncio
 
-        from life_graph.services.dev_tasks import run_queue
+        from life_graph.services.dev.tasks import run_queue
 
         # Queued dev tasks (nightly suggestions) run here, where the drivers
         # are registered, one at a time.
@@ -483,7 +483,7 @@ async def lifespan(app: FastAPI):
     if app.state.dev_task_queue is not None:
         app.state.dev_task_queue.cancel()
     if app.state.dev_task_runner_lock is not None:
-        from life_graph.services.dev_tasks import release_runner_lock
+        from life_graph.services.dev.tasks import release_runner_lock
 
         try:
             await release_runner_lock(app.state.dev_task_runner_lock)
@@ -644,6 +644,7 @@ if settings.is_full_profile:
     from life_graph.api import procedures
     from life_graph.api import push as push_api
     from life_graph.api import research as research_api
+    from life_graph.api import skills as skills_api
     from life_graph.api import vault as vault_api
     from life_graph.api import watchers as watchers_api
     from life_graph.api import web_research as web_research_api
@@ -654,6 +655,7 @@ if settings.is_full_profile:
     v1_router.include_router(multimodal_router)
     v1_router.include_router(agent.router)
     v1_router.include_router(procedures.router)
+    v1_router.include_router(skills_api.router)
     v1_router.include_router(kernel_api.router)
     v1_router.include_router(observability_api.router)
     v1_router.include_router(evidence_api.router)

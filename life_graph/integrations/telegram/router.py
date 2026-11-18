@@ -39,7 +39,7 @@ from life_graph.integrations.telegram import media as tg_media
 from life_graph.integrations.telegram.client import TelegramClient, TelegramError
 from life_graph.services import assistant_chat
 from life_graph.services.capture import CaptureService
-from life_graph.services.telegram_binding import PairingError, TelegramBindingService
+from life_graph.services.notifications.telegram_binding import PairingError, TelegramBindingService
 
 logger = logging.getLogger(__name__)
 
@@ -331,8 +331,8 @@ async def _converse(chat_id: int, tenant_id: str, question: str, *, voice: bool 
 
 
 async def _record_transaction(chat_id: int, tenant_id: str, text: str) -> None:
-    """/txn <bank alert text>: record it in money (services/money.py)."""
-    from life_graph.services import money
+    """/txn <bank alert text>: record it in money (services/finance/money.py)."""
+    from life_graph.services.finance import money
     from life_graph.storage.database import async_session
 
     txn = money.parse_alert(text)

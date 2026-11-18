@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-17 08:46 UTC` from `master` @ `79ba031`
+Generated `2026-11-18 03:46 UTC` from `master` @ `3fda5ec`
 
 ---
 
@@ -16,7 +16,7 @@ Generated `2026-11-17 08:46 UTC` from `master` @ `79ba031`
 
 | | |
 |---|---|
-| HTTP operations | **390** across 338 paths, 45 tags |
+| HTTP operations | **394** across 341 paths, 46 tags |
 | Database tables | **88** |
 | Migrations | **59** (head: `059_durable_capabilities_and_standing_rules`) |
 | Event types | **79** |
@@ -24,15 +24,15 @@ Generated `2026-11-17 08:46 UTC` from `master` @ `79ba031`
 | Agent tools | **15** |
 | Scheduled jobs | **34** |
 | Config settings | **296** (prefix `LIFE_GRAPH_`) |
-| Test functions | **4791** in 507 files |
-| Dashboard pages | **22** |
-| Python | 481 files, 133,965 lines |
+| Test functions | **4943** in 514 files |
+| Dashboard pages | **23** |
+| Python | 547 files, 138,023 lines |
 
 ---
 
 ## HTTP API
 
-390 operations, grouped by OpenAPI tag.
+394 operations, grouped by OpenAPI tag.
 
 ### `assistant` — 41
 
@@ -551,6 +551,15 @@ Generated `2026-11-17 08:46 UTC` from `master` @ `79ba031`
 | POST | `/api/v1/search/recall` | Proactive recall at session start |
 | POST | `/api/v1/search/recall/event` | Mid-session event-driven recall |
 
+### `skills` — 4
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/skills/` | List procedural skills |
+| DELETE | `/api/v1/skills/{skill_id}` | Archive a skill |
+| GET | `/api/v1/skills/{skill_id}` | Get one procedural skill |
+| POST | `/api/v1/skills/{skill_id}/approve` | Approve a skill into active recall |
+
 ### `telegram` — 4
 
 | Method | Path | Summary |
@@ -845,7 +854,7 @@ Generated `2026-11-17 08:46 UTC` from `master` @ `79ba031`
 | **code-fixer** — Makes small, focused code changes in a registered project. File tools only — no shell — and every change is verified and offered as a PR for approval. | `claude_code` | `code_change` | `build_ok_diff`, `lint_clean_diff` | 2 |
 | **code-fixer-local** — Code Fixer on a local model: the code never leaves the machine. Set its model to a local model that fits the GPU: ollama_chat/gpt-oss:20b scored best on the driver benchmark (evals/driver_bench/README.md). Same verification and PR approval as Code Fixer. | `local` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `diff_within_scope`, `tests_exercise_code` | 5 |
 | **code-fixer-opencode** — Code Fixer on OpenCode, an open-source coding agent, with a local model: the code never leaves the machine. An alternative engine to code-fixer-local; compare them on the Agent scorecards. | `opencode` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `diff_within_scope`, `tests_exercise_code` | 5 |
-| **code-fixer-cloud** — Code Fixer on a free cloud model, for queued work while the GPU is busy with speech (services/compute_router.py). The code leaves the machine; personal context does not. Free models only, never paid. Its model is the first of dev_cloud_models; change it here. | `cloud` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `diff_within_scope`, `tests_exercise_code` | 5 |
+| **code-fixer-cloud** — Code Fixer on a free cloud model, for queued work while the GPU is busy with speech (services/llm/compute_router.py). The code leaves the machine; personal context does not. Free models only, never paid. Its model is the first of dev_cloud_models; change it here. | `cloud` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `diff_within_scope`, `tests_exercise_code` | 5 |
 | **code-fixer-auto** — Code Fixer that picks its driver per project from the record of merged vs rejected PRs: the free local model unless its work on that project keeps getting rejected, then Claude Code. | `auto` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `diff_within_scope`, `tests_exercise_code` | 4 |
 | **tutor** — Tracks what you're learning, guides you, and checks understanding. | `—` | — | — | 3 |
 | **scout** — Ambiently researches topics useful to the user and surfaces findings. | `—` | — | — | 4 |
@@ -926,7 +935,7 @@ Generated `2026-11-17 08:46 UTC` from `master` @ `79ba031`
 
 ## Dashboard
 
-22 pages.
+23 pages.
 
 | Route | File |
 |---|---|
@@ -951,6 +960,7 @@ Generated `2026-11-17 08:46 UTC` from `master` @ `79ba031`
 | `/memories` | `dashboard/app/memories/page.tsx` |
 | `/` | `dashboard/app/page.tsx` |
 | `/settings` | `dashboard/app/settings/page.tsx` |
+| `/skills` | `dashboard/app/skills/page.tsx` |
 | `/tasks` | `dashboard/app/tasks/page.tsx` |
 
 ---
@@ -1017,10 +1027,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 390 | 3942 |
+| `tests/unit/` | 397 | 4094 |
 | `tests/integration/` | 116 | 837 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **507** | **4791** |
+| **total** | **514** | **4943** |
 
 ---
 
