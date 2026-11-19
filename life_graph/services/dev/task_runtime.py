@@ -45,12 +45,15 @@ hosts with it. See the ADR's residual-risk section.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import hashlib
+import ipaddress
 import logging
 import os
 import shutil
 import time
 import uuid
-from collections.abc import Callable  # noqa: TC003
+from collections.abc import AsyncIterator, Callable, Sequence  # noqa: TC003
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -73,7 +76,10 @@ logger = logging.getLogger(__name__)
 # Bumped whenever what a runtime container is allowed changes, so a task's
 # recorded metadata says which rules it ran under.
 # 2026-11-19.1: the project's cached verifier env may be mounted read-only.
-POLICY_VERSION = "2026-11-19.1"
+# 2026-11-19.2: the internal network gets an explicit subnet from
+#   driver_runtime_subnet_pool (same internal + isolated-gateway network; only
+#   where its addresses come from changed).
+POLICY_VERSION = "2026-11-19.2"
 
 OUTBOUND_NETWORK = "lg-rt-outbound"
 EGRESS_PORT = 8080
@@ -82,6 +88,11 @@ DEADLINE_BIN = "/usr/bin/timeout"
 # to a task claimed after the sweep read which tasks are running.
 PERIODIC_MIN_AGE_SECONDS = 300
 _SHARED_LABEL = f"{RUNTIME_LABEL}.shared"
+# Verifier setups (sandbox.prepare_*) borrow this runtime's network and proxy
+# (setup_egress). No task row tracks them, so the sweep removes a setup's
+# leftovers only once they are older than any setup may run.
+SETUP_TASK_LABEL = "verifier-setup"
+SETUP_MAX_AGE_SECONDS = sandbox.SETUP_TIMEOUT + 300
 
 
 class DockerRunner(Protocol):
@@ -142,6 +153,22 @@ class RuntimeRequest:
     on_stdout_line: Callable[[str], None] | None = field(default=None, compare=False)
 
 
+@dataclass(frozen=True)
+class SetupEgress:
+    """Where one verifier setup runs: its network, its proxy, its container name."""
+
+    # The name the setup container must run under (teardown removes it too).
+    container: str
+    network: str
+    proxy_host: str
+    proxy_port: int
+    labels: dict[str, str]
+
+    @property
+    def proxy_url(self) -> str:
+        return f"http://{self.proxy_host}:{self.proxy_port}"
+
+
 @dataclass
 class RuntimeOutcome:
     returncode: int
@@ -160,6 +187,53 @@ _ISOLATED_GATEWAY_OPTS = (
     "com.docker.network.bridge.gateway_mode_ipv4",
     "com.docker.network.bridge.gateway_mode_ipv6",
 )
+
+# How many subnets one runtime tries before it fails closed.
+SUBNET_ATTEMPTS = 8
+
+
+def _subnet_candidates(rid: str, pool: str, prefix: int) -> list[str]:
+    """Up to SUBNET_ATTEMPTS distinct /``prefix`` subnets of ``pool`` for ``rid``.
+
+    Derived from the runtime id, so concurrent runtimes spread over the pool
+    (a collision costs one retry) and a run is reproducible in tests.
+
+    Raises:
+        SandboxUnavailableError: the pool is not a private network, or the
+            prefix does not fit inside it.
+    """
+    try:
+        net = ipaddress.ip_network(pool.strip(), strict=True)
+    except ValueError as exc:
+        raise SandboxUnavailableError(
+            f"driver_runtime_subnet_pool {pool!r} is not a network: {exc}"
+        ) from exc
+    if net.version != 4 or not net.is_private:
+        raise SandboxUnavailableError(
+            f"driver_runtime_subnet_pool {pool!r} must be a private IPv4 range"
+        )
+    # /29 is the smallest that holds the gateway reservation, proxy and driver.
+    if not net.prefixlen <= prefix <= 29:
+        raise SandboxUnavailableError(
+            f"driver_runtime_subnet_prefix /{prefix} does not fit in {pool}"
+            f" (allowed: /{net.prefixlen} to /29)"
+        )
+    slots = 2 ** (prefix - net.prefixlen)
+    size = 2 ** (32 - prefix)
+    picked: list[str] = []
+    for i in range(SUBNET_ATTEMPTS * 4):
+        if len(picked) >= min(SUBNET_ATTEMPTS, slots):
+            break
+        idx = int(hashlib.sha256(f"{rid}:{i}".encode()).hexdigest(), 16) % slots
+        cand = str(ipaddress.ip_network((int(net.network_address) + idx * size, prefix)))
+        if cand not in picked:
+            picked.append(cand)
+    return picked
+
+
+def _overlaps(res: SandboxResult) -> bool:
+    """Docker refused the subnet because another network already holds it."""
+    return "overlap" in (res.stderr or "").lower()
 
 
 def _event(req: RuntimeRequest, kind: str, content: str, data: dict | None = None) -> None:
@@ -266,12 +340,14 @@ class DockerTaskRuntime:
             spec = self._driver_spec(req, names, labels)
             meta["user"] = spec.user
             meta["binds"] = [{"target": b.target, "read_only": b.read_only} for b in spec.binds]
-            await self._create_network(names["network"], labels)
+            meta["subnet"] = await self._create_network(names["network"], labels, rid)
             _event(req, "runtime", "isolated network ready", {"network": names["network"]})
             if req.egress_allowlist:
                 meta["egress_image"] = settings.driver_runtime_egress_image
                 meta["egress_image_id"] = await self._image_id(settings.driver_runtime_egress_image)
-                await self._start_proxy(names["proxy"], names["network"], labels, req)
+                await self._start_proxy(
+                    names["proxy"], names["network"], labels, req.egress_allowlist
+                )
             argv = sandbox.docker_run_argv(spec, detach=False)
             grace = max(5, int(settings.driver_runtime_kill_grace_seconds))
             _event(req, "runtime", "agent container starting", {"rid": rid})
@@ -318,6 +394,52 @@ class DockerTaskRuntime:
                 {"teardown": meta["teardown"], "exit_code": meta.get("exit_code")},
             )
 
+    @contextlib.asynccontextmanager
+    async def setup_egress(self, allowlist: Sequence[str]) -> AsyncIterator[SetupEgress]:
+        """A network for one verifier setup whose only way out is the egress proxy.
+
+        The same pieces as a task runtime -- a fresh internal network with an
+        isolated gateway (checked), and a per-setup egress proxy relaying only
+        to *allowlist* on 443 -- so a setup that reads agent-edited manifests
+        cannot fetch from, or send to, any other host. Network, proxy and the
+        setup container (by the name yielded) are always removed afterwards.
+
+        Raises:
+            SandboxUnavailableError: empty allowlist, no egress image, or the
+                network or proxy could not be made. Setup must then not run.
+        """
+        if not allowlist:
+            raise SandboxUnavailableError("setup egress refused: empty allowlist")
+        rid = uuid.uuid4().hex[:16]
+        names = {
+            "container": f"lg-verify-setup-{rid}",
+            "proxy": f"lg-rt-egress-{rid}",
+            "network": f"{RUNTIME_NETWORK_PREFIX}{rid}",
+        }
+        labels = {
+            RUNTIME_LABEL: "1",
+            f"{RUNTIME_LABEL}.instance": instance_id(),
+            f"{RUNTIME_LABEL}.task": SETUP_TASK_LABEL,
+            f"{RUNTIME_LABEL}.policy": POLICY_VERSION,
+            f"{RUNTIME_LABEL}.rid": rid,
+        }
+        try:
+            await self._image_id(settings.driver_runtime_egress_image)
+            await self._create_network(names["network"], labels)
+            await self._start_proxy(names["proxy"], names["network"], labels, tuple(allowlist))
+            yield SetupEgress(
+                container=names["container"],
+                network=names["network"],
+                proxy_host=names["proxy"],
+                proxy_port=EGRESS_PORT,
+                labels=labels,
+            )
+        finally:
+            try:
+                await self.teardown(names)
+            except Exception as exc:  # never mask the setup's own outcome
+                logger.error("setup egress teardown raised: %s", exc)
+
     async def teardown(self, names: dict[str, str]) -> dict:
         """Remove one runtime's container, proxy and network. Idempotent."""
         errors: list[str] = []
@@ -356,6 +478,12 @@ class DockerTaskRuntime:
             age = _age_seconds(created)
             return age is not None and age >= min_age_seconds
 
+        def removable(task: str, created: str) -> bool:
+            if task == SETUP_TASK_LABEL:
+                age = _age_seconds(created)
+                return age is not None and age >= SETUP_MAX_AGE_SECONDS
+            return task not in active_task_ids and old_enough(created)
+
         # Only this install's: the other edition on the same daemon has its own
         # database, so its running tasks are not in active_task_ids.
         mine = ["--filter", f"label={RUNTIME_LABEL}=1"]
@@ -366,7 +494,7 @@ class DockerTaskRuntime:
             report["errors"].append(f"ps: {res.stderr.strip()[-200:]}")
         for line in (res.stdout or "").splitlines():
             name, task, created = (line.split("|", 2) + ["", ""])[:3]
-            if name and task not in active_task_ids and old_enough(created):
+            if name and removable(task, created):
                 rm = await self._docker(["docker", "rm", "-f", name], timeout=30)
                 if rm.returncode == 0 or _missing(rm):
                     report["containers"].append(name)
@@ -378,7 +506,7 @@ class DockerTaskRuntime:
             report["errors"].append(f"network ls: {res.stderr.strip()[-200:]}")
         for line in (res.stdout or "").splitlines():
             name, task, created = (line.split("|", 2) + ["", ""])[:3]
-            if name and task not in active_task_ids and old_enough(created):
+            if name and removable(task, created):
                 rm = await self._docker(["docker", "network", "rm", name], timeout=30)
                 if rm.returncode == 0 or _missing(rm):
                     report["networks"].append(name)
@@ -412,7 +540,8 @@ class DockerTaskRuntime:
             )
         return res.stdout.strip()
 
-    async def _create_network(self, name: str, labels: dict[str, str]) -> None:
+    async def _create_network(self, name: str, labels: dict[str, str], rid: str = "") -> str | None:
+        """Create the runtime's internal network; return its explicit subnet, if any."""
         # --internal alone is not enough: it drops forwarded traffic, but the
         # host still holds an address on the bridge, and a container reached
         # host services bound to 0.0.0.0 through it (probe 2026-11-18: the prod
@@ -423,11 +552,31 @@ class DockerTaskRuntime:
             argv += ["-o", f"{opt}=isolated"]
         for key in sorted(labels):
             argv += ["--label", f"{key}={labels[key]}"]
-        res = await self._docker([*argv, name], timeout=30)
-        if res.returncode != 0:
+        pool = (settings.driver_runtime_subnet_pool or "").strip()
+        # None: docker's default pools (the old behaviour). Otherwise only
+        # subnets of the pool; never a fallback to the default pools.
+        subnets: list[str | None] = (
+            list(_subnet_candidates(rid or name, pool, int(settings.driver_runtime_subnet_prefix)))
+            if pool
+            else [None]
+        )
+        res: SandboxResult | None = None
+        for subnet in subnets:
+            extra = ["--subnet", subnet] if subnet else []
+            res = await self._docker([*argv, *extra, name], timeout=30)
+            if res.returncode == 0:
+                break
+            if not (subnet and _overlaps(res)):
+                raise SandboxUnavailableError(
+                    f"could not create an isolated runtime network (needs docker >= 28): "
+                    f"{res.stderr[-300:]}"
+                )
+            logger.info("runtime subnet %s is taken; trying another", subnet)
+        else:
             raise SandboxUnavailableError(
-                f"could not create an isolated runtime network (needs docker >= 28): "
-                f"{res.stderr[-300:]}"
+                f"could not create an isolated runtime network: {len(subnets)} subnets of"
+                f" {pool} were all taken (driver_runtime_subnet_pool): "
+                f"{(res.stderr if res else '')[-200:]}"
             )
         # Both properties checked, not assumed: an older daemon may accept and
         # ignore the option.
@@ -444,6 +593,7 @@ class DockerTaskRuntime:
             raise SandboxUnavailableError(
                 f"runtime network {name} is not internal with an isolated gateway"
             )
+        return subnet
 
     async def _ensure_outbound(self) -> None:
         res = await self._docker(["docker", "network", "inspect", OUTBOUND_NETWORK], timeout=30)
@@ -457,7 +607,7 @@ class DockerTaskRuntime:
             raise SandboxUnavailableError(f"could not create outbound network: {res.stderr[-300:]}")
 
     async def _start_proxy(
-        self, name: str, network: str, labels: dict[str, str], req: RuntimeRequest
+        self, name: str, network: str, labels: dict[str, str], allowlist: Sequence[str]
     ) -> None:
         """The per-task egress proxy: the internal network's only way out.
 
@@ -484,7 +634,10 @@ class DockerTaskRuntime:
             "--allowed-port", "443",
             "--idle-timeout", "600",
         ]  # fmt: skip
-        for entry in req.egress_allowlist:
+        if not allowlist:
+            # No --allowed-origin would mean no origin fence at all.
+            raise SandboxUnavailableError("egress proxy refused: empty allowlist")
+        for entry in allowlist:
             argv += ["--allowed-origin", _origin(entry)]
         res = await self._docker(argv, timeout=60)
         if res.returncode != 0:
