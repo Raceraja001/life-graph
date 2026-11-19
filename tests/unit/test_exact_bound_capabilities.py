@@ -30,6 +30,7 @@ they check is also checked against the in-process store, which always runs.
 
 from __future__ import annotations
 
+import os
 import threading
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -710,8 +711,19 @@ def _postgres_available() -> bool:
     return True
 
 
+_POSTGRES_AVAILABLE = _postgres_available()
+
+# CI's integration job sets this when it runs this file against its migrated
+# test database. There a missing table is a broken setup, not a reason to
+# skip, and a skip would report the Postgres half as green without running it.
+if not _POSTGRES_AVAILABLE and os.environ.get("LIFE_GRAPH_REQUIRE_POSTGRES_TESTS") == "1":
+    raise RuntimeError(
+        "LIFE_GRAPH_REQUIRE_POSTGRES_TESTS=1 but the capabilities table is not "
+        "reachable; run the migrations (python -m alembic upgrade head) first"
+    )
+
 requires_postgres = pytest.mark.skipif(
-    not _postgres_available(),
+    not _POSTGRES_AVAILABLE,
     reason=(
         "needs the capabilities table from migration 059 "
         "(python -m alembic upgrade head). The same properties are checked "
@@ -735,10 +747,16 @@ def durable():
     from sqlalchemy import create_engine
 
     from life_graph.autonomy.approvals.durable_store import DurableCapabilityStore
-    from life_graph.config import settings
+    from life_graph.config import settings, sqlalchemy_sync_url
 
+    # The same driver-naming the app's own sync_engine() uses: on SQLAlchemy
+    # 2.1 a bare postgresql:// URL means psycopg (v3), which is not installed.
+    # Unnoticed until CI first ran these tests against a real database.
     engine = create_engine(
-        settings.database_url_sync, pool_size=RACERS + 4, max_overflow=4, future=True
+        sqlalchemy_sync_url(settings.database_url_sync),
+        pool_size=RACERS + 4,
+        max_overflow=4,
+        future=True,
     )
 
     def wipe() -> None:
@@ -964,6 +982,23 @@ def test_reading_and_consuming_against_an_unreachable_store_deny(unreachable):
     assert not check.ok
     assert check.reason == cap.STORE_UNAVAILABLE
     assert check.reason in cap.CHECK_REASONS
+
+
+def test_revoking_against_an_unreachable_store_raises_rather_than_reporting_nothing(
+    unreachable,
+):
+    """M1 (audit 2026-11-19): ``revoke`` returned False and ``revoke_all`` 0
+    on a database error — the answers for "already revoked" and "nothing was
+    live". A kill switch reading those would say it worked while every
+    mandate stayed live."""
+    from life_graph.autonomy.approvals.durable_store import StoreUnavailableError
+
+    with pytest.raises(StoreUnavailableError):
+        unreachable.revoke("cap_whatever")
+    with pytest.raises(StoreUnavailableError):
+        unreachable.revoke_all(tenant_id=DB_TENANT)
+    with pytest.raises(StoreUnavailableError):
+        unreachable.revoke_all(tenant_id=DB_TENANT, task_id="task-7")
 
 
 @pytest.mark.asyncio

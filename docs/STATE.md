@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-19 10:58 UTC` from `master` @ `7c6c42f`
+Generated `2026-11-19 13:44 UTC` from `master` @ `5c2cb91`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-11-19 10:58 UTC` from `master` @ `7c6c42f`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **35** |
-| Config settings | **318** (prefix `LIFE_GRAPH_`) |
-| Test functions | **5114** in 527 files |
+| Config settings | **324** (prefix `LIFE_GRAPH_`) |
+| Test functions | **5262** in 545 files |
 | Dashboard pages | **23** |
-| Python | 565 files, 141,323 lines |
+| Python | 567 files, 142,902 lines |
 
 ---
 
@@ -1032,16 +1032,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 408 | 4243 |
-| `tests/integration/` | 118 | 859 |
+| `tests/unit/` | 426 | 4387 |
+| `tests/integration/` | 118 | 863 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **527** | **5114** |
+| **total** | **545** | **5262** |
 
 ---
 
 ## Configuration
 
-318 settings, all overridable by environment variable.
+324 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1057,6 +1057,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_API_KEY` | `—` |
 | `LIFE_GRAPH_SERVICE_API_KEYS` | `''` |
 | `LIFE_GRAPH_OWNER_API_KEYS` | `''` |
+| `LIFE_GRAPH_APPROVALS_REQUIRE_OWNER` | `False` |
 | `LIFE_GRAPH_DEVICE_TOKEN_IDLE_DAYS` | `60` |
 | `LIFE_GRAPH_APP_RELEASE_DIR` | `''` |
 | `LIFE_GRAPH_DEFAULT_PLAN` | `'free'` |
@@ -1072,6 +1073,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DATABASE_URL_SYNC` | `'postgresql://life_graph:life_graph@localhost:5432/life_g…` |
 | `LIFE_GRAPH_DATABASE_POOL_SIZE` | `10` |
 | `LIFE_GRAPH_DATABASE_MAX_OVERFLOW` | `20` |
+| `LIFE_GRAPH_DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `600000` |
 | `LIFE_GRAPH_REDIS_URL` | `'redis://localhost:6379/0'` |
 | `LIFE_GRAPH_GRAPH_ENABLED` | `True` |
 | `LIFE_GRAPH_MINIO_ENDPOINT` | `'localhost:9000'` |
@@ -1105,6 +1107,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_CONTRADICTION_SIMILARITY_THRESHOLD` | `0.75` |
 | `LIFE_GRAPH_MERGE_REVIEW_LOW` | `0.85` |
 | `LIFE_GRAPH_MERGE_SUGGEST_SCAN_LIMIT` | `200` |
+| `LIFE_GRAPH_MICRO_CONSOLIDATION_DEDUP` | `False` |
 | `LIFE_GRAPH_CAPTURE_LLM_CLEAN` | `True` |
 | `LIFE_GRAPH_EXTRACTION_LANGUAGE_GUARD` | `True` |
 | `LIFE_GRAPH_EXTRACTION_TAG_ONLY_ENTITIES` | `True` |
@@ -1237,6 +1240,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_VERIFIER_SANDBOX_CACHE_DIR` | `''` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_MEMORY` | `'4g'` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_CPUS` | `'4'` |
+| `LIFE_GRAPH_VERIFIER_SETUP_EGRESS_PYTHON` | `'pypi.org,files.pythonhosted.org'` |
+| `LIFE_GRAPH_VERIFIER_SETUP_EGRESS_NODE` | `'registry.npmjs.org'` |
+| `LIFE_GRAPH_VERIFIER_SETUP_EGRESS_JVM` | `'services.gradle.org,downloads.gradle.org,downloads.gradl…` |
 | `LIFE_GRAPH_DRIVER_CLAUDE_SANDBOX` | `'none'` |
 | `LIFE_GRAPH_DRIVER_CLAUDE_SANDBOX_IMAGE` | `'life-graph-claude-driver:latest'` |
 | `LIFE_GRAPH_DRIVER_CLAUDE_SANDBOX_MEMORY` | `'4g'` |
