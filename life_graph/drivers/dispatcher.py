@@ -17,6 +17,7 @@ One-bounce rule:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import re
 import tempfile
@@ -61,11 +62,13 @@ from life_graph.drivers.verify_chain import (  # noqa: F401  (re-exported)
 )
 from life_graph.drivers.workdir import (
     diff_against_head,
+    escaping_symlinks,
     preserve_verified_work,
     remove_worktree,
     resolve_workdir,
     worktree_intact,
 )
+from life_graph.services.dev import task_events
 from life_graph.services.dev.change_policy import policy_from_project
 from life_graph.services.dev.verifiers import (  # noqa: F401  (failure_text: re-exported)
     BOUNCE_TASK_MARKER,
@@ -99,6 +102,47 @@ _DIFF_GIT_HEADER = re.compile(r'^diff --git "?a/(?P<pre>.+?)"? "?b/(?P<post>.+?)
 
 DEFAULT_COST_CAP_USD = 2.0
 MIN_TRUST_THRESHOLD = 0.6
+
+
+async def _head_sha(workdir: Any) -> str | None:
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "git", "rev-parse", "HEAD", cwd=str(workdir),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+        )  # fmt: skip
+        out, _ = await proc.communicate()
+        return out.decode().strip() or None if proc.returncode == 0 else None
+    except Exception:
+        return None
+
+
+async def _discard_worktree(worktree: Path | None, origin: str) -> None:
+    """Remove a kept worktree that will not be landed (best-effort)."""
+    if worktree is None or not Path(worktree).exists():
+        return
+    packet = ContextPacket(
+        task_id=uuid.uuid4(), tenant_id="-", task_type="code", instruction="-",
+        project_context={"path": origin},
+    )  # fmt: skip
+    await remove_worktree(packet, Path(worktree), repo_path=origin)
+
+
+def _driver_timeout(driver: Any, run: Any) -> int:
+    """The driver's own per-call limit, or the task's (bounded) override."""
+    own = int(getattr(driver, "dispatch_timeout", 300))
+    override = getattr(run, "timeout_seconds", None) if run is not None else None
+    if not override:
+        return own
+    return max(30, min(int(override), int(settings.dev_task_max_timeout_seconds)))
+
+
+@dataclass(frozen=True)
+class _NamedDriver:
+    """Stands in for a driver no longer registered, on a resume (name only)."""
+
+    name: str
+
+
 # A persona whose driver is "auto" lets the dispatcher choose per project.
 AUTO_DRIVER = "auto"
 # Below this merge rate (once established) a driver is skipped for a project.
@@ -201,6 +245,8 @@ class _DispatchRun:
     interactive: bool
     spec_first: bool
     acceptance_tests: list[str] | None
+    # A per-task ceiling for each driver call (Stage 4); None = the driver's own.
+    timeout_seconds: int | None = None
     project_uuid: Any = None
     packet: ContextPacket | None = None
     persona: Any = None
@@ -276,6 +322,7 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
         isolate_workdir: bool = False,
         spec_first: bool = False,
         acceptance_tests: list[str] | None = None,
+        timeout_seconds: int | None = None,
     ) -> DriverResult:
         """Dispatch a task through the full driver pipeline.
 
@@ -327,6 +374,7 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
             interactive=interactive,
             spec_first=spec_first,
             acceptance_tests=acceptance_tests,
+            timeout_seconds=timeout_seconds,
         )
 
         try:
@@ -356,6 +404,10 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
                 persona=run.persona,
                 project_id=run.project_uuid,
             )
+            task_events.emit(
+                tenant_id, task_id, "driver", f"driver {run.driver.name}",
+                data={"driver": run.driver.name, "persona": persona_name}, source="dispatcher",
+            )  # fmt: skip
 
             # Step 3b: Governor budget gate — refuse before spending, not after.
             denied = await self._budget_gate(run)
@@ -407,6 +459,150 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
             if owns_session:
                 await session.close()
 
+    async def resume_landing(
+        self,
+        *,
+        tenant_id: str,
+        task_id: str,
+        instruction: str,
+        task_type: str,
+        project_id: Any,
+        persona_name: str | None,
+        session: Any,
+        saved: dict[str, Any],
+    ) -> DriverResult | None:
+        """Finish a dispatch that had passed verification before a crash.
+
+        No agent runs. Two cases, from the persisted resume point
+        (``verifier_completed`` metadata, and ``landed`` if it got that far):
+
+        - **already landed** on ``lg/task-*``: file the PR approval if the crash
+          came before it (one approval per task: an existing one is kept);
+        - **verified, not landed**: land the kept worktree, but only when it is
+          still intact and its diff is byte-for-byte what was verified (the
+          SHA-256 recorded then), then file the approval as usual.
+
+        Returns None when neither is possible (worktree gone or changed, no
+        resume data); the caller then re-runs the task from the start, or, for
+        already-landed work, just closes it out.
+        """
+        branch = saved.get("landed_branch")
+        origin = saved.get("worktree_origin")
+        worktree = Path(saved["worktree"]) if saved.get("worktree") else None
+        if not origin or not (branch or worktree):
+            return None
+        if branch and await self._has_pr_approval(tenant_id, task_id, session):
+            return DriverResult(
+                success=True,
+                output=str(saved.get("output") or ""),
+                metadata={"landed_branch": branch, "resumed": "already_landed"},
+            )
+        if not branch:
+            if worktree is None or not worktree.is_dir() or not worktree_intact(worktree, origin):
+                logger.info("Task %s: kept worktree gone or not intact; re-running", task_id)
+                await _discard_worktree(worktree, origin)
+                return None
+            diff = await diff_against_head(worktree)
+            same_diff = hashlib.sha256(diff.encode()).hexdigest() == saved.get("diff_sha256")
+            # HEAD pinned too: a moved HEAD could carry extra commits under a
+            # matching diff.
+            same_head = not saved.get("head") or await _head_sha(worktree) == saved["head"]
+            if not (same_diff and same_head):
+                logger.warning(
+                    "Task %s: worktree changed since it was verified; re-running", task_id
+                )
+                await _discard_worktree(worktree, origin)
+                return None
+
+        run = _DispatchRun(
+            tenant_id=tenant_id,
+            task_id=task_id,
+            instruction=instruction,
+            task_type=task_type,
+            persona_name=persona_name,
+            session=session,
+            cost_cap_usd=DEFAULT_COST_CAP_USD,
+            interactive=True,
+            spec_first=False,
+            acceptance_tests=None,
+        )
+        try:
+            run.project_uuid = _coerce_project_uuid(project_id)
+            # The project's CURRENT policy (auto_open_pr, auto_merge, protected
+            # paths) decides the approval, not a copy from before the crash.
+            await self._prepare_packet(
+                run,
+                private=False,
+                caller_verify_chain=saved.get("verify_chain") or None,
+                isolate_workdir=False,
+            )
+            run.driver = driver_registry.get(saved.get("driver") or "") or _NamedDriver(
+                saved.get("driver") or "unknown"
+            )
+            run.verify_chain = list(saved.get("verify_chain") or run.verify_chain or [])
+            run.files_changed = list(saved.get("files_changed") or []) or None
+            run.result = DriverResult(
+                success=True,
+                output=str(saved.get("output") or ""),
+                metadata={"resumed": "land_only"},
+            )
+            run.tracker = ExecutionCheckpointTracker(task_id=task_id, tenant_id=tenant_id)
+            run.tracker.record_stage(
+                "verifier_completed", metadata={"verdict": "passed", "resumed": True}
+            )
+            if branch:
+                run.tracker.record_stage("landed", metadata={"branch": branch, "resumed": True})
+                run.result.metadata["landed_branch"] = branch
+                ctx = run.packet.project_context
+                await self._create_pr_approval(
+                    tenant_id=tenant_id,
+                    task_id=task_id,
+                    driver_name=run.driver.name,
+                    instruction=instruction,
+                    result=run.result,
+                    branch=branch,
+                    repo_path=origin,
+                    checks=run.verify_chain,
+                    project_id=run.project_uuid,
+                    session=session,
+                    verified=True,
+                    unverifiable_checks=[],
+                    auto_open_pr=bool(ctx.get("auto_open_pr")),
+                    auto_merge=bool(ctx.get("auto_merge")),
+                    base_branch=ctx.get("base_branch") or None,
+                    change_policy=policy_from_project(ctx),
+                )
+            else:
+                run.worktree, run.worktree_origin, run.workdir = worktree, origin, worktree
+                await self._land_verified_work(run)
+                if "landed_branch" not in (run.result.metadata or {}):
+                    return None
+            await self._finish_dispatch(run)
+            logger.info("Task %s resumed after restart without re-running the agent", task_id)
+            return run.result
+        finally:
+            if worktree is not None and worktree.is_dir() and run.packet is not None:
+                await remove_worktree(run.packet, worktree, repo_path=origin)
+
+    async def _has_pr_approval(self, tenant_id: str, task_id: str, session: Any) -> bool:
+        """Whether a driver_pr approval was already filed for this task."""
+        from sqlalchemy import select
+
+        from life_graph.models.db import Approval
+
+        row = (
+            await session.execute(
+                select(Approval.id)
+                .where(
+                    Approval.tenant_id == tenant_id,
+                    Approval.source_ref == str(task_id),
+                    Approval.kind == "driver_pr",
+                )
+                .limit(1)
+            )
+        ).first()
+        return row is not None
+
     # ── dispatch_task steps, in pipeline order ──────────────────────────
 
     async def _persist_checkpoint(self, run: _DispatchRun) -> None:
@@ -445,6 +641,13 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
                 props["checkpoints"] = run.tracker.to_dict()
                 task.properties = props
                 await session.commit()
+            last = run.tracker.checkpoints[-1] if run.tracker.checkpoints else None
+            if last is not None:
+                meta = {k: v for k, v in (last.metadata or {}).items() if k != "resume"}
+                task_events.emit(
+                    run.tenant_id, run.task_id, "stage", last.stage,
+                    data={"ok": last.ok, "attempt": last.attempt, **meta}, source="dispatcher",
+                )  # fmt: skip
         except Exception:
             logger.warning(
                 "Could not persist dispatch checkpoints for task %s", run.task_id, exc_info=True
@@ -609,9 +812,7 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
                     f"{code_context}\n"
                     "Check these callers before changing a signature or return shape."
                 )
-        result = await driver.dispatch(
-            packet, run.workdir, timeout=getattr(driver, "dispatch_timeout", 300)
-        )
+        result = await driver.dispatch(packet, run.workdir, timeout=_driver_timeout(driver, run))
         run.result = result
         if run.tracker:
             run.tracker.record_stage(
@@ -648,11 +849,28 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
         fsmonitor) and make them execute agent-chosen programs.
         """
         result = run.result
+        # Links leaving the worktree are tampering too: host-side readers
+        # (verifiers, PR description, landing) would follow them to host files.
+        intact = (
+            run.worktree is None
+            or not run.worktree_origin
+            or worktree_intact(run.worktree, run.worktree_origin)
+        )
+        # git_aware: links committed at HEAD and unchanged are the project's,
+        # not the agent's. Only asked of an intact worktree, so the git
+        # commands it runs read the origin's config, never a planted one.
+        # In a thread: a big worktree is a long walk plus two git calls, and on
+        # the event loop that stalled lease heartbeats and the API.
+        escaping = (
+            await asyncio.to_thread(escaping_symlinks, run.worktree, git_aware=True)
+            if result.success and run.worktree is not None and intact
+            else []
+        )
         if not (
             result.success
             and run.worktree is not None
             and run.worktree_origin
-            and not worktree_intact(run.worktree, run.worktree_origin)
+            and (not intact or escaping)
         ):
             if run.tracker:
                 run.tracker.record_stage(
@@ -660,26 +878,27 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
                 )
                 await self._persist_checkpoint(run)
             return
-        logger.error("Task %s: worktree .git link was tampered with", run.task_id)
+        what = (
+            f"symlinks leaving the worktree: {', '.join(escaping[:5])}"
+            if escaping
+            else "worktree .git no longer links to the origin repository"
+        )
+        logger.error("Task %s: worktree tampered with (%s)", run.task_id, what)
         if run.tracker:
             run.tracker.record_stage(
                 "worktree_verified",
                 ok=False,
-                metadata={"workdir": str(run.workdir), "tampered": True},
+                metadata={"workdir": str(run.workdir), "tampered": True, "why": what},
             )
             await self._persist_checkpoint(run)
-        tamper = VerifierResult(
-            "worktree_intact",
-            False,
-            {"error": "worktree .git no longer links to the origin repository"},
-        )
+        tamper = VerifierResult("worktree_intact", False, {"error": what})
         await self._create_approval_entry(
             run.tenant_id, run.task_id, run.driver.name, [tamper], run.session
         )
         run.result = DriverResult(
             success=False,
             output=result.output,
-            error="Worktree .git was modified by the driver — not verified or landed",
+            error=f"Worktree tampered with by the driver ({what}) — not verified or landed",
             cost_usd=result.cost_usd,
             duration_ms=result.duration_ms,
             metadata={"needs_human": True, "worktree_tampered": True},
@@ -777,10 +996,6 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
         else:
             await self._second_opinion_review(run)
 
-        if run.tracker:
-            run.tracker.record_stage("verifier_completed")
-            await self._persist_checkpoint(run)
-
         # Step 6c: the driver's own claim of success is not evidence. Re-check
         # it against what someone other than the driver observed -- the file
         # list from the worktree's diff and the verifier chain's verdicts --
@@ -814,6 +1029,38 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
                     "needs_human": True,
                     "independent_verification_failed": reason,
                 }
+
+        if run.tracker:
+            # The verdict, not just "the verifier ran", and only after Step 6c
+            # had its say: recovery reads the last ok checkpoint, and work that
+            # failed, was inconclusive or was vetoed by the independent check
+            # must not read as verified after a restart.
+            if run.unverifiable:
+                verdict = "unverifiable"
+            elif run.result is not None and run.result.success:
+                verdict = "passed"
+            else:
+                verdict = "failed"
+            metadata: dict[str, Any] = {"verdict": verdict}
+            if verdict == "passed" and run.worktree is not None and run.worktree_origin:
+                # Enough to land this exact work after a crash without a second
+                # agent run (resume_landing): where it is, and a fingerprint
+                # proving it is unchanged since it was verified.
+                diff = await diff_against_head(run.workdir)
+                metadata["resume"] = {
+                    "head": await _head_sha(run.workdir),
+                    "worktree": str(run.worktree),
+                    "worktree_origin": str(run.worktree_origin),
+                    "diff_sha256": hashlib.sha256(diff.encode()).hexdigest(),
+                    "driver": getattr(run.driver, "name", None),
+                    "verify_chain": list(run.verify_chain or []),
+                    "output": (run.result.output or "")[:4000],
+                    "files_changed": list(run.files_changed or []),
+                }
+            run.tracker.record_stage(
+                "verifier_completed", ok=verdict == "passed", metadata=metadata
+            )
+            await self._persist_checkpoint(run)
 
     async def _escalate_unverifiable(
         self, run: _DispatchRun, v_results: list[VerifierResult]
@@ -1048,7 +1295,10 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
     async def _finish_dispatch(self, run: _DispatchRun) -> None:
         """Step 7: record stats and emit the result event."""
         if run.tracker:
-            run.tracker.record_stage("finished")
+            # ok mirrors the outcome: a crash between here and the row's final
+            # status write must not turn a failed dispatch into "completed".
+            succeeded = bool(run.result is not None and run.result.success)
+            run.tracker.record_stage("finished", ok=succeeded, metadata={"success": succeeded})
             await self._persist_checkpoint(run)
         result = run.result
         if run.spec_text:
@@ -1244,7 +1494,7 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
 
         # Re-dispatch
         bounce_result = await driver.dispatch(
-            bounced_packet, workdir, timeout=getattr(driver, "dispatch_timeout", 300)
+            bounced_packet, workdir, timeout=_driver_timeout(driver, run)
         )
         await self._emit_steps(tenant_id, task_id, driver.name, 2, bounce_result)
 
@@ -1301,6 +1551,15 @@ class TaskDispatcher(DriverStatsMixin, ApprovalFilingMixin):
         the test endpoint's throwaway ids have none. Best-effort, in a
         savepoint: failing to record must never fail the dispatch.
         """
+        for r in v_results:
+            verdict = (
+                "passed" if r.passed is True else "inconclusive" if r.passed is None else "failed"
+            )
+            task_events.emit(
+                tenant_id, task_id, "verify", f"{r.verifier}: {verdict}",
+                data={"verifier": r.verifier, "verdict": verdict, "attempt": attempt},
+                source="verifier",
+            )  # fmt: skip
         try:
             from life_graph.models.db import AgentTask, VerificationRun
 

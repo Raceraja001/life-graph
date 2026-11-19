@@ -485,3 +485,125 @@ Per the Definition of Done in `docs/AI_WORK_ORDER.md`, the following boundaries 
 | Durable authorization persistence | Complete | PostgreSQL schema, CAS update, Indexing, Expiry/Revocation | Distributed active-active multi-region database replication |
 | Confidence calibration | Complete | Calibration (N=60) & held-out (N=60) evaluation, ECE, Brier | Production domain adaptation on newly introduced knowledge verticals |
 | External financial spend | Complete | Spend reservation logic, concurrency locks, ledger | Live banking API debit transactions with real currency |
+
+## Dev-agent execution runtime
+
+Where coding drivers run, and how to run them safely. Design and threat model:
+`docs/design/adr-secure-task-runtime.md`. Probe evidence: `docs/security/`.
+
+### Execution boundary per driver
+
+| Driver | Where it runs | Shell | Environment |
+|---|---|---|---|
+| `claude_code`, `DRIVER_CLAUDE_SANDBOX=task` | per-task container; worktree is the only host path; internal network; egress only via allowlisting proxy | yes, inside the container | built in code, validated (no `LIFE_GRAPH_*`, no secrets) |
+| `claude_code`, `=docker` (legacy) | container on docker's default bridge (open network) | yes, inside the container | as above, minus the network policy |
+| `claude_code`, `=none` | host, as the API user | **denied** unless `DRIVER_ALLOW_HOST_SHELL=true` | allowlist (`drivers/host_exec.py`) |
+| `opencode` (**parked**: `DRIVER_OPENCODE_ENABLED=false`, reports unavailable) | host, as the API user | **denied** unless `DRIVER_OPENCODE_ALLOW_BASH=true` | allowlist |
+| `local` | in the API process | `run_command`: `TOOL_SHELL_MODE=allowlist` (read-only programs) | `shell_allowlist.child_env()` |
+| verifiers | `VERIFIER_SANDBOX=docker`: `--network none` container. `=none`: code-executing checks are **inconclusive** unless `VERIFIER_ALLOW_HOST_EXECUTION=true` | — | — |
+
+### Enable the task runtime
+
+```bash
+docker build -t life-graph-sandbox-egress:dev -f Dockerfile.egress .   # the proxy
+bash docker/claude-driver/build.sh                                       # life-graph-claude-driver:latest
+docker build -t life-graph-verifier:py3.12 docker/verifier              # verifier (and -node/-jvm if used)
+# .env
+LIFE_GRAPH_DRIVER_CLAUDE_SANDBOX=task
+LIFE_GRAPH_VERIFIER_SANDBOX=docker
+```
+
+Restart the API. Check it with `python scripts/runtime_security_probe.py --image
+life-graph-claude-driver:latest`: it should report no host paths, no LIFE_GRAPH_* variables,
+unreachable direct network, and 403 from the proxy for unlisted hosts. A missing image makes
+dispatches fail with `exit_status=sandbox_unavailable`. They never fall back to the host.
+
+### Inspect and clean up
+
+- Running runtimes: `docker ps --filter label=life-graph.runtime=1`. The task id is in the
+  `life-graph.runtime.task` label, and the run's metadata is in `task.result.metadata.runtime`.
+- Leftovers from a crash are removed at the next API start (`dev_task_runtime_sweep`
+  startup step, runner-lock holder only). By hand:
+  `docker rm -f $(docker ps -aq --filter label=life-graph.runtime=1)`, plus `docker network
+  prune --filter label=life-graph.runtime=1`. Never remove the shared `lg-rt-outbound`
+  network while a task is running.
+
+### Rollback
+
+Set `LIFE_GRAPH_DRIVER_CLAUDE_SANDBOX=docker` (previous container behaviour) and restart.
+There is no schema change.
+
+### Dev-task runner (where tasks execute)
+
+Every dev task goes through one runner (`services/dev/runner.py`). That runner sits in
+whichever process holds the Postgres advisory lock `LGDV`. Other processes only write rows
+and wake it: in-process directly, across processes with `NOTIFY lg_dev_tasks`, with a 60 s
+poll as the fallback.
+
+| `LIFE_GRAPH_DEV_TASK_RUNNER_MODE` | Who runs tasks | API restart |
+|---|---|---|
+| `api` (default) | the API process holding the lock | interrupts running tasks (recovered on start) |
+| `worker` | `python -m life_graph.workers.dev_runner` | does **not** touch running tasks |
+
+- **Starting the worker.** `start.sh` starts the worker when the mode is `worker`, and
+  `stop.sh` stops it. A self-managed launcher such as `dev.sh` needs the same line:
+  `"$VENV/bin/python" -m life_graph.workers.dev_runner`.
+- **A second worker** waits for the lock as a hot standby. It never runs tasks alongside
+  the first.
+- **Limits:** `DEV_RUNNER_MAX_CONCURRENCY` (default 3) tasks at once, at most one of them
+  unattended (nightly or queued work shares the GPU). "Start now" tasks are claimed first.
+- **Lease:** `properties.lease` records the runner id, the claim time and a heartbeat,
+  refreshed every 30 s.
+- **Cancel:** `POST /api/v1/kernel/drivers/tasks/{id}/cancel`.
+  - A queued task is cancelled at once.
+  - For a running task, the runner kills the agent's process group or container
+    (measured at 0.3 s) and records `cancelled`.
+- **Stop or restart the worker:** SIGTERM drains running tasks for up to
+  `DEV_RUNNER_DRAIN_SECONDS` (1500). Anything still running after that stays `running`
+  and is recovered on the next start.
+- **Recovery.** At start, recovery reads each task's checkpoint trail:
+  - **Verified but not landed:** landed from the kept worktree without a second agent run,
+    if the worktree's diff still matches the SHA-256 recorded when it was verified.
+    Otherwise the task is re-run once.
+  - **Landed, PR approval lost:** exactly one approval is filed.
+
+### Live session and cancel (dashboard)
+
+The run page (`/dev-tasks/:id`) shows a task's **live session**: runner lifecycle, dispatcher
+stages, each step the agent takes as its CLI streams it, verifier verdicts, and runtime
+start/teardown. It is read-only by design. Nobody types into the agent's container; Cancel
+is the one control.
+
+- **Storage:** `dev_task_events` (migration 060). Each event has a per-task `seq`, is
+  redacted (`services/redaction.py`), is capped at 4,000 characters, and a task keeps at
+  most 5,000 events. Events expire after `LIFE_GRAPH_DEV_TASK_EVENTS_RETENTION_DAYS` (14),
+  at runner start.
+- **Read:** `GET /api/v1/kernel/drivers/tasks/{id}/events?after=<seq>&wait=<s>` is a
+  long-poll. It returns when something new arrives, when the task ends, or after `wait` (at
+  most 25 s). `GET …/events/stream` is SSE (`text/event-stream`) for clients that can set
+  headers, and resumes from `Last-Event-ID`. Both check the tenant.
+- **Rate limit:** the API allows 60 requests per minute per tenant. The page batches the
+  session poll (at least 3 s between calls while events flow), refreshes the task every
+  10 s, and refetches recorded steps only when the status changes. Measured: an open run
+  page never hit the limit, where the first version did.
+- **Per-task time limit:** `timeout_seconds` on `POST /kernel/drivers/tasks`, capped by
+  `LIFE_GRAPH_DEV_TASK_MAX_TIMEOUT_SECONDS` (3600).
+- **Cancel:** the page's Cancel button takes two clicks.
+  `POST /kernel/drivers/tasks/{id}/cancel` does the same.
+
+### Benchmark and reliability checks
+
+- **Benchmark:**
+  `python scripts/bench_drivers.py --engine claude_code --engine local:ollama_chat/gpt-oss:20b --runtime task`
+  Results go to `evals/driver_bench/` (see its README). It needs the driver and verifier
+  images. Claude Code runs use the CLI's login.
+- **Reliability:**
+  `LIFE_GRAPH_DATABASE_URL=<a THROWAWAY database> python scripts/runtime_reliability.py --out evals/reliability/<date>.json`
+  - It starts real worker processes and containers, with a fake CLI.
+  - It refuses a database URL that doesn't look like a throwaway one.
+  - It checks container kill, proxy kill, pickup, cancel, SIGTERM drain, SIGKILL recovery by a
+    standby, no duplicate delivery, and concurrent tasks in separate worktrees.
+- **Security probe:** `python scripts/runtime_security_probe.py --image <driver image>`.
+- **Don't run any of these while a dev-task worker for the same install is starting.** A
+  worker's startup sweep removes runtimes with no running task row. The scripts label their
+  runtimes as a separate instance for this reason, but don't push it.

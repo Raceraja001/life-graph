@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-18 03:46 UTC` from `master` @ `3fda5ec`
+Generated `2026-11-18 13:23 UTC` from `master` @ `3be4270`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-11-18 03:46 UTC` from `master` @ `3fda5ec`
 
 | | |
 |---|---|
-| HTTP operations | **394** across 341 paths, 46 tags |
-| Database tables | **88** |
-| Migrations | **59** (head: `059_durable_capabilities_and_standing_rules`) |
+| HTTP operations | **397** across 344 paths, 46 tags |
+| Database tables | **89** |
+| Migrations | **60** (head: `060_dev_task_events`) |
 | Event types | **79** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **34** |
-| Config settings | **296** (prefix `LIFE_GRAPH_`) |
-| Test functions | **4943** in 514 files |
+| Config settings | **312** (prefix `LIFE_GRAPH_`) |
+| Test functions | **5069** in 524 files |
 | Dashboard pages | **23** |
-| Python | 547 files, 138,023 lines |
+| Python | 563 files, 140,585 lines |
 
 ---
 
 ## HTTP API
 
-394 operations, grouped by OpenAPI tag.
+397 operations, grouped by OpenAPI tag.
 
 ### `assistant` — 41
 
@@ -187,6 +187,36 @@ Generated `2026-11-18 03:46 UTC` from `master` @ `3fda5ec`
 | GET | `/api/v1/autonomy/trust/scores` | List Scores |
 | GET | `/api/v1/autonomy/trust/scores/{score_id}` | Get Score |
 
+### `drivers` — 25
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/kernel/drivers` | List registered drivers |
+| GET | `/api/v1/kernel/drivers/compute` | Where queued coding work runs right now: local GPU, free cloud model, or later |
+| PUT | `/api/v1/kernel/drivers/compute/presence` | Set the active/away switch (auto clears it) |
+| POST | `/api/v1/kernel/drivers/dispatch` | Dispatch a task to a driver (testing) |
+| GET | `/api/v1/kernel/drivers/failures` | Failed dev tasks with their primary cause |
+| GET | `/api/v1/kernel/drivers/night-shift` | What the coding engines did: merged, waiting for you and why, failed and why |
+| GET | `/api/v1/kernel/drivers/plans` | Plan tasks, each with its tasks counted by stage |
+| GET | `/api/v1/kernel/drivers/plans/{plan_id}` | One plan: spec, criteria and its tasks in order |
+| POST | `/api/v1/kernel/drivers/projects/bootstrap` | Idea to app: scaffold, version, register and optionally plan a new app |
+| POST | `/api/v1/kernel/drivers/projects/{project_id}/findings` | Report a production failure; queues a fix task (de-duplicated) |
+| GET | `/api/v1/kernel/drivers/scorecards` | Per driver and model: success, bounces, merges, cost |
+| GET | `/api/v1/kernel/drivers/stats` | Driver performance stats |
+| GET | `/api/v1/kernel/drivers/tasks` | List dev tasks with PR and merge state |
+| POST | `/api/v1/kernel/drivers/tasks` | Start a dev task in the background |
+| GET | `/api/v1/kernel/drivers/tasks/auto-merge-status` | Trust-gate numbers auto_open_pr/auto_merge actually check, per persona/project |
+| GET | `/api/v1/kernel/drivers/tasks/dependency-audit-readiness` | Which registered projects can actually run no_vulnerable_deps_in_diff |
+| GET | `/api/v1/kernel/drivers/tasks/stats` | Merge rate and timing per persona/project, from dev task history |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}` | Get one dev task |
+| POST | `/api/v1/kernel/drivers/tasks/{task_id}/cancel` | Cancel a queued or running dev task |
+| POST | `/api/v1/kernel/drivers/tasks/{task_id}/conformance` | Re-check a task's spec against the project's current code |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/diff` | The change a landed dev task made, as a unified diff |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/events` | The task's live session events after a sequence number (long-poll) |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/events/stream` | The task's live session as Server-Sent Events (resumes from Last-Event-ID) |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/steps` | Every recorded step of a dev task's driver runs, in order |
+| GET | `/api/v1/kernel/drivers/templates` | App templates a new project can start from |
+
 ### `self-improving` — 23
 
 | Method | Path | Summary |
@@ -214,33 +244,6 @@ Generated `2026-11-18 03:46 UTC` from `master` @ `3fda5ec`
 | POST | `/api/v1/self-improving/prompt-versions/{version_id}/activate` | Activate a prompt version |
 | POST | `/api/v1/self-improving/prompt-versions/{version_id}/rollback` | Rollback to a previous prompt version |
 | GET | `/api/v1/self-improving/status` | How much the loop has to learn from |
-
-### `drivers` — 22
-
-| Method | Path | Summary |
-|---|---|---|
-| GET | `/api/v1/kernel/drivers` | List registered drivers |
-| GET | `/api/v1/kernel/drivers/compute` | Where queued coding work runs right now: local GPU, free cloud model, or later |
-| PUT | `/api/v1/kernel/drivers/compute/presence` | Set the active/away switch (auto clears it) |
-| POST | `/api/v1/kernel/drivers/dispatch` | Dispatch a task to a driver (testing) |
-| GET | `/api/v1/kernel/drivers/failures` | Failed dev tasks with their primary cause |
-| GET | `/api/v1/kernel/drivers/night-shift` | What the coding engines did: merged, waiting for you and why, failed and why |
-| GET | `/api/v1/kernel/drivers/plans` | Plan tasks, each with its tasks counted by stage |
-| GET | `/api/v1/kernel/drivers/plans/{plan_id}` | One plan: spec, criteria and its tasks in order |
-| POST | `/api/v1/kernel/drivers/projects/bootstrap` | Idea to app: scaffold, version, register and optionally plan a new app |
-| POST | `/api/v1/kernel/drivers/projects/{project_id}/findings` | Report a production failure; queues a fix task (de-duplicated) |
-| GET | `/api/v1/kernel/drivers/scorecards` | Per driver and model: success, bounces, merges, cost |
-| GET | `/api/v1/kernel/drivers/stats` | Driver performance stats |
-| GET | `/api/v1/kernel/drivers/tasks` | List dev tasks with PR and merge state |
-| POST | `/api/v1/kernel/drivers/tasks` | Start a dev task in the background |
-| GET | `/api/v1/kernel/drivers/tasks/auto-merge-status` | Trust-gate numbers auto_open_pr/auto_merge actually check, per persona/project |
-| GET | `/api/v1/kernel/drivers/tasks/dependency-audit-readiness` | Which registered projects can actually run no_vulnerable_deps_in_diff |
-| GET | `/api/v1/kernel/drivers/tasks/stats` | Merge rate and timing per persona/project, from dev task history |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}` | Get one dev task |
-| POST | `/api/v1/kernel/drivers/tasks/{task_id}/conformance` | Re-check a task's spec against the project's current code |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}/diff` | The change a landed dev task made, as a unified diff |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}/steps` | Every recorded step of a dev task's driver runs, in order |
-| GET | `/api/v1/kernel/drivers/templates` | App templates a new project can start from |
 
 ### `admin` — 20
 
@@ -662,7 +665,7 @@ Generated `2026-11-18 03:46 UTC` from `master` @ `3fda5ec`
 
 ## Database tables
 
-88 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
+89 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
 
 | Table | Columns | Tenant | Created by |
 |---|---:|:---:|---|
@@ -685,6 +688,7 @@ Generated `2026-11-18 03:46 UTC` from `master` @ `3fda5ec`
 | `conversation_messages` | 8 | ✓ | `027_conversations` |
 | `conversations` | 6 | ✓ | `027_conversations` |
 | `cross_system_syncs` | 20 | ✓ | `017_agent_networks` |
+| `dev_task_events` | 9 | ✓ | `060_dev_task_events` |
 | `device_pairing_codes` | 5 | ✓ | `052_devices` |
 | `devices` | 7 | ✓ | `052_devices` |
 | `documents` | 15 | ✓ | `045_documents` |
@@ -1015,9 +1019,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-59 revisions, head `059_durable_capabilities_and_standing_rules`.
+60 revisions, head `060_dev_task_events`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events`
 
 ---
 
@@ -1027,16 +1031,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 397 | 4094 |
-| `tests/integration/` | 116 | 837 |
+| `tests/unit/` | 405 | 4198 |
+| `tests/integration/` | 118 | 859 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **514** | **4943** |
+| **total** | **524** | **5069** |
 
 ---
 
 ## Configuration
 
-296 settings, all overridable by environment variable.
+312 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1054,25 +1058,36 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_OWNER_API_KEYS` | `''` |
 | `LIFE_GRAPH_DEVICE_TOKEN_IDLE_DAYS` | `60` |
 | `LIFE_GRAPH_APP_RELEASE_DIR` | `''` |
+| `LIFE_GRAPH_DEFAULT_PLAN` | `'free'` |
+| `LIFE_GRAPH_TENANT_PLANS` | `'{}'` |
+| `LIFE_GRAPH_CORS_ORIGINS` | `'http://localhost:3000,http://localhost:8000'` |
+| `LIFE_GRAPH_LANGFUSE_PUBLIC_KEY` | `''` |
+| `LIFE_GRAPH_LANGFUSE_SECRET_KEY` | `''` |
+| `LIFE_GRAPH_LANGFUSE_HOST` | `'http://localhost:3001'` |
+| `LIFE_GRAPH_METRICS_ENABLED` | `True` |
+| `LIFE_GRAPH_SEED_TENANTS` | `'default'` |
+| `LIFE_GRAPH_PLAN_LIMITS` | `{'free': {'requests_per_min': 60, 'max_memories': 1000, '…` |
 | `LIFE_GRAPH_DATABASE_URL` | `'postgresql+asyncpg://life_graph:life_graph@localhost:543…` |
 | `LIFE_GRAPH_DATABASE_URL_SYNC` | `'postgresql://life_graph:life_graph@localhost:5432/life_g…` |
 | `LIFE_GRAPH_DATABASE_POOL_SIZE` | `10` |
 | `LIFE_GRAPH_DATABASE_MAX_OVERFLOW` | `20` |
 | `LIFE_GRAPH_REDIS_URL` | `'redis://localhost:6379/0'` |
 | `LIFE_GRAPH_GRAPH_ENABLED` | `True` |
+| `LIFE_GRAPH_MINIO_ENDPOINT` | `'localhost:9000'` |
+| `LIFE_GRAPH_MINIO_ACCESS_KEY` | `'minioadmin'` |
+| `LIFE_GRAPH_MINIO_SECRET_KEY` | `'minioadmin'` |
+| `LIFE_GRAPH_MINIO_BUCKET` | `'life-graph'` |
+| `LIFE_GRAPH_VAULT_KEY` | `''` |
+| `LIFE_GRAPH_VAULT_KEY_FILE` | `'~/.config/life-graph/vault.key'` |
 | `LIFE_GRAPH_REQUIRE_EMBEDDING_BACKEND` | `True` |
 | `LIFE_GRAPH_EMBEDDING_MODEL` | `'BAAI/bge-m3'` |
 | `LIFE_GRAPH_EMBEDDING_DIMENSION` | `1024` |
-| `LIFE_GRAPH_LLM_MODEL_CHEAP` | `'openrouter/openai/gpt-oss-20b:free'` |
-| `LIFE_GRAPH_LLM_MODEL_EXPENSIVE` | `'gemini/gemini-3.6-flash'` |
-| `LIFE_GRAPH_LLM_DAILY_BUDGET_USD` | `1.0` |
 | `LIFE_GRAPH_RECALL_MAX_SESSION_START` | `5` |
 | `LIFE_GRAPH_RECALL_MAX_DURING_SESSION` | `2` |
 | `LIFE_GRAPH_RECALL_COOLDOWN_DAYS` | `7` |
 | `LIFE_GRAPH_RECALL_CONFIDENCE_THRESHOLD` | `0.7` |
 | `LIFE_GRAPH_RECALL_INDEX_CONTENT_CHARS` | `120` |
 | `LIFE_GRAPH_MEMORY_BATCH_MAX` | `50` |
-| `LIFE_GRAPH_DRIVER_LAND_VERIFIED_WORK` | `True` |
 | `LIFE_GRAPH_DECAY_ARCHIVE_THRESHOLD` | `0.01` |
 | `LIFE_GRAPH_DECAY_PROPOSAL_LIMIT` | `50` |
 | `LIFE_GRAPH_PENDING_MEMORY_EXPIRY_DAYS` | `14` |
@@ -1102,16 +1117,12 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_CLAUDE_CODE_SESSION_END_GRACE_MINUTES` | `5` |
 | `LIFE_GRAPH_CLAUDE_CODE_SESSION_IDLE_MINUTES` | `240` |
 | `LIFE_GRAPH_COLD_START_MIN_MEMORIES` | `50` |
-| `LIFE_GRAPH_WHISPER_MODEL` | `'small'` |
-| `LIFE_GRAPH_STT_BASE_URL` | `''` |
-| `LIFE_GRAPH_STT_MODEL` | `'deepdml/faster-whisper-large-v3-turbo-ct2'` |
-| `LIFE_GRAPH_CF_ACCOUNT_ID` | `''` |
-| `LIFE_GRAPH_CF_AI_TOKEN` | `''` |
-| `LIFE_GRAPH_GROQ_API_KEY` | `''` |
-| `LIFE_GRAPH_MINIO_ENDPOINT` | `'localhost:9000'` |
-| `LIFE_GRAPH_MINIO_ACCESS_KEY` | `'minioadmin'` |
-| `LIFE_GRAPH_MINIO_SECRET_KEY` | `'minioadmin'` |
-| `LIFE_GRAPH_MINIO_BUCKET` | `'life-graph'` |
+| `LIFE_GRAPH_IMPACT_BOOST_ON_SUCCESS` | `0.1` |
+| `LIFE_GRAPH_IMPACT_PENALTY_ON_FAILURE` | `0.05` |
+| `LIFE_GRAPH_IMPACT_DEFAULT` | `0.5` |
+| `LIFE_GRAPH_LLM_MODEL_CHEAP` | `'openrouter/openai/gpt-oss-20b:free'` |
+| `LIFE_GRAPH_LLM_MODEL_EXPENSIVE` | `'gemini/gemini-3.6-flash'` |
+| `LIFE_GRAPH_LLM_DAILY_BUDGET_USD` | `1.0` |
 | `LIFE_GRAPH_LM_STUDIO_URL` | `'http://localhost:1234/v1'` |
 | `LIFE_GRAPH_LM_STUDIO_API_KEY` | `'lm-studio'` |
 | `LIFE_GRAPH_LM_EXTRACTION_MODEL` | `'qwen2.5-3b-instruct'` |
@@ -1127,9 +1138,6 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_VERTEX_PROJECT` | `'work-update-467706'` |
 | `LIFE_GRAPH_VERTEX_LOCATION` | `'global'` |
 | `LIFE_GRAPH_VERTEX_CREDENTIALS_PATH` | `''` |
-| `LIFE_GRAPH_ADVISOR_MODELS` | `'openrouter/openai/gpt-4o-mini,openrouter/deepseek/deepse…` |
-| `LIFE_GRAPH_ADVISOR_TIMEOUT_SECONDS` | `10` |
-| `LIFE_GRAPH_ADVISOR_MAX_COST_PER_QUERY` | `0.01` |
 | `LIFE_GRAPH_LLM_FALLBACK_CHAIN` | `'openrouter/deepseek/deepseek-chat,gemini/gemini-3.5-flas…` |
 | `LIFE_GRAPH_LLM_COOLDOWN_429_SECONDS` | `60` |
 | `LIFE_GRAPH_LLM_COOLDOWN_ERROR_SECONDS` | `30` |
@@ -1139,10 +1147,6 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_OMNIROUTE_API_KEY` | `''` |
 | `LIFE_GRAPH_OMNIROUTE_URL` | `'http://localhost:20128/v1'` |
 | `LIFE_GRAPH_OMNIROUTE_MODEL` | `'openai/auto'` |
-| `LIFE_GRAPH_RESEARCH_STALE_DAYS` | `30` |
-| `LIFE_GRAPH_RESEARCH_MAX_PER_RUN` | `5` |
-| `LIFE_GRAPH_RESEARCH_MONTHLY_BUDGET_USD` | `0.6` |
-| `LIFE_GRAPH_RESEARCH_CONFIDENCE_THRESHOLD` | `0.7` |
 | `LIFE_GRAPH_MONTHLY_BUDGET_USD` | `10.0` |
 | `LIFE_GRAPH_BUDGET_SOFT_THRESHOLD` | `0.8` |
 | `LIFE_GRAPH_MONTHLY_SPEND_CAP_USD` | `10.0` |
@@ -1151,106 +1155,6 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_SPEND_UNKNOWN_MODEL_OUTPUT_PER_MTOK` | `1.5` |
 | `LIFE_GRAPH_PER_TENANT_SPEND_CAP_USD` | `0.0` |
 | `LIFE_GRAPH_SPEND_RESERVATION_TTL_SECONDS` | `900.0` |
-| `LIFE_GRAPH_SHADOW_MODE_ENABLED` | `True` |
-| `LIFE_GRAPH_SHADOW_MIN_DAYS` | `14` |
-| `LIFE_GRAPH_SHADOW_MIN_SAMPLES` | `5` |
-| `LIFE_GRAPH_SHADOW_GOOD_RATE` | `0.8` |
-| `LIFE_GRAPH_IMPACT_BOOST_ON_SUCCESS` | `0.1` |
-| `LIFE_GRAPH_IMPACT_PENALTY_ON_FAILURE` | `0.05` |
-| `LIFE_GRAPH_IMPACT_DEFAULT` | `0.5` |
-| `LIFE_GRAPH_DEFAULT_PLAN` | `'free'` |
-| `LIFE_GRAPH_TENANT_PLANS` | `'{}'` |
-| `LIFE_GRAPH_MCP_SERVERS` | `'[]'` |
-| `LIFE_GRAPH_MCP_HTTP_ENABLED` | `False` |
-| `LIFE_GRAPH_MCP_HTTP_SELF_URL` | `'http://127.0.0.1:8080'` |
-| `LIFE_GRAPH_MCP_HTTP_ALLOWED_HOSTS` | `'localhost,127.0.0.1'` |
-| `LIFE_GRAPH_CORS_ORIGINS` | `'http://localhost:3000,http://localhost:8000'` |
-| `LIFE_GRAPH_AGENT_LLM_MODEL` | `'gemini/gemini-3.6-flash'` |
-| `LIFE_GRAPH_AGENT_LLM_TEMPERATURE` | `0.7` |
-| `LIFE_GRAPH_AGENT_LLM_MAX_TOKENS` | `4096` |
-| `LIFE_GRAPH_AGENT_FALLBACK_MODEL` | `'gemini/gemini-3.5-flash-lite'` |
-| `LIFE_GRAPH_AGENT_MAX_ITERATIONS` | `5` |
-| `LIFE_GRAPH_AGENT_CONDENSER_ENABLED` | `True` |
-| `LIFE_GRAPH_AGENT_CONTEXT_TOKENS` | `32768` |
-| `LIFE_GRAPH_AGENT_CONTEXT_TOKENS_BY_MODEL` | `'{}'` |
-| `LIFE_GRAPH_AGENT_STUCK_DETECTION` | `True` |
-| `LIFE_GRAPH_KERNEL_MAX_CONCURRENT_TASKS` | `8` |
-| `LIFE_GRAPH_KERNEL_DEFAULT_TIMEOUT` | `300` |
-| `LIFE_GRAPH_KERNEL_DEFAULT_MAX_RETRIES` | `2` |
-| `LIFE_GRAPH_KERNEL_TASK_CLEANUP_DAYS` | `30` |
-| `LIFE_GRAPH_KERNEL_ENABLE_SCHEDULER` | `True` |
-| `LIFE_GRAPH_KERNEL_MAX_CONSECUTIVE_FAILURES` | `3` |
-| `LIFE_GRAPH_TAVILY_API_KEY` | `''` |
-| `LIFE_GRAPH_WEB_SEARCH_PROVIDER` | `'auto'` |
-| `LIFE_GRAPH_SEARXNG_URL` | `''` |
-| `LIFE_GRAPH_WEB_SEARCH_MAX_RESULTS` | `6` |
-| `LIFE_GRAPH_FETCH_ALLOW_HOSTS` | `''` |
-| `LIFE_GRAPH_REQUIRE_SOURCES_PERSONAS` | `'scout,rex'` |
-| `LIFE_GRAPH_CONNECTORS_ENABLED` | `True` |
-| `LIFE_GRAPH_USER_TIMEZONE` | `'UTC'` |
-| `LIFE_GRAPH_CONNECTOR_SECRETS_DIR` | `'~/.config/life-graph/connectors'` |
-| `LIFE_GRAPH_CONNECTOR_LOCAL_MODEL_PREFIXES` | `''` |
-| `LIFE_GRAPH_CONNECTOR_SYNC_MINUTES` | `15` |
-| `LIFE_GRAPH_CONNECTOR_EMAIL_RETENTION_DAYS` | `90` |
-| `LIFE_GRAPH_CONNECTOR_EVENT_PAST_DAYS` | `90` |
-| `LIFE_GRAPH_CONNECTOR_EVENT_FUTURE_DAYS` | `365` |
-| `LIFE_GRAPH_CONNECTOR_NEEDS_REPLY_MIN_HOURS` | `24` |
-| `LIFE_GRAPH_CONNECTOR_NEEDS_REPLY_MAX_DAYS` | `14` |
-| `LIFE_GRAPH_CONNECTOR_SUMMARIES_PER_SYNC` | `40` |
-| `LIFE_GRAPH_CONNECTOR_BILLS_CLOUD` | `'details'` |
-| `LIFE_GRAPH_CONNECTOR_OAUTH_REDIRECT_BASE` | `'http://localhost:8080'` |
-| `LIFE_GRAPH_CONNECTOR_OAUTH_RETURN_URL` | `'http://localhost:3001/settings'` |
-| `LIFE_GRAPH_LANGFUSE_PUBLIC_KEY` | `''` |
-| `LIFE_GRAPH_LANGFUSE_SECRET_KEY` | `''` |
-| `LIFE_GRAPH_LANGFUSE_HOST` | `'http://localhost:3001'` |
-| `LIFE_GRAPH_METRICS_ENABLED` | `True` |
-| `LIFE_GRAPH_SELF_IMPROVING_ENABLED` | `False` |
-| `LIFE_GRAPH_SELF_IMPROVING_TRACE_ENABLED` | `True` |
-| `LIFE_GRAPH_SELF_IMPROVING_PROMPTS_ENABLED` | `True` |
-| `LIFE_GRAPH_EVAL_MAX_PARALLEL` | `5` |
-| `LIFE_GRAPH_EVAL_ACCURACY_THRESHOLD_PCT` | `90.0` |
-| `LIFE_GRAPH_OPTIMIZATION_MIN_IMPROVEMENT_PCT` | `2.0` |
-| `LIFE_GRAPH_OPTIMIZATION_MAX_REGRESSION_PCT` | `2.0` |
-| `LIFE_GRAPH_OPTIMIZATION_MAX_FEW_SHOT` | `3` |
-| `LIFE_GRAPH_OPTIMIZATION_CANDIDATES` | `3` |
-| `LIFE_GRAPH_OPTIMIZATION_MIN_HOLDOUT` | `20` |
-| `LIFE_GRAPH_EVAL_FACT_MATCH_THRESHOLD` | `0.8` |
-| `LIFE_GRAPH_EVAL_FACT_PASS_F1` | `0.8` |
-| `LIFE_GRAPH_EVAL_MAX_HOLDOUT_CASES` | `60` |
-| `LIFE_GRAPH_UZHAVU_SYNC_URL` | `'http://localhost:8001/api/v1/sync/preferences'` |
-| `LIFE_GRAPH_INTERNAL_API_KEY` | `''` |
-| `LIFE_GRAPH_WATCHER_SMTP_HOST` | `''` |
-| `LIFE_GRAPH_WATCHER_SMTP_PORT` | `587` |
-| `LIFE_GRAPH_WATCHER_SMTP_USER` | `''` |
-| `LIFE_GRAPH_WATCHER_SMTP_PASSWORD` | `''` |
-| `LIFE_GRAPH_WATCHER_SMTP_FROM` | `'life-graph@localhost'` |
-| `LIFE_GRAPH_WATCHER_DIGEST_SCHEDULE` | `'0 8 * * *'` |
-| `LIFE_GRAPH_WATCHER_WEBHOOK_SECRET` | `''` |
-| `LIFE_GRAPH_WATCHER_MAX_EVENTS_PER_RUN` | `100` |
-| `LIFE_GRAPH_WATCHER_AUTO_DISABLE_AFTER_FAILURES` | `5` |
-| `LIFE_GRAPH_AUTONOMY_TRUST_DECAY_DAYS` | `30` |
-| `LIFE_GRAPH_AUTONOMY_TRUST_DECAY_RATE` | `0.05` |
-| `LIFE_GRAPH_AUTONOMY_TRUST_FAILURE_PENALTY` | `0.5` |
-| `LIFE_GRAPH_AUTONOMY_TRUST_SUCCESS_BOOST` | `0.02` |
-| `LIFE_GRAPH_AUTONOMY_APPROVAL_TIMEOUT_HOURS` | `24` |
-| `LIFE_GRAPH_AUTONOMY_APPROVAL_STALE_DAYS` | `14` |
-| `LIFE_GRAPH_AUTONOMY_MAX_AUTO_ACTIONS_PER_HOUR` | `10` |
-| `LIFE_GRAPH_AUTONOMY_MAX_BLAST_RADIUS` | `3` |
-| `LIFE_GRAPH_AUTONOMY_DEFAULT_LEVEL` | `'L0'` |
-| `LIFE_GRAPH_DRIVER_CLAUDE_CODE_BIN` | `'claude'` |
-| `LIFE_GRAPH_DRIVER_CLAUDE_CODE_TIMEOUT_SECONDS` | `1200` |
-| `LIFE_GRAPH_DRIVER_CLAUDE_CODE_AUTH` | `'oauth'` |
-| `LIFE_GRAPH_DRIVER_CLAUDE_CODE_API_KEY` | `''` |
-| `LIFE_GRAPH_DRIVER_OPENCODE_BIN` | `'opencode'` |
-| `LIFE_GRAPH_DRIVER_OPENCODE_MODEL` | `'ollama/qwen3-coder:30b'` |
-| `LIFE_GRAPH_DRIVER_OPENCODE_OLLAMA_BASE` | `'http://localhost:11434/v1'` |
-| `LIFE_GRAPH_DRIVER_OPENCODE_TIMEOUT_SECONDS` | `1200` |
-| `LIFE_GRAPH_DRIVER_OPENCODE_ALLOW_BASH` | `False` |
-| `LIFE_GRAPH_AUTO_PLAN_MAX_TASKS` | `3` |
-| `LIFE_GRAPH_POST_DEPLOY_SMOKE_TIMEOUT` | `300` |
-| `LIFE_GRAPH_BOOTSTRAP_ROOT` | `''` |
-| `LIFE_GRAPH_BOOTSTRAP_CREATE_GITHUB` | `False` |
-| `LIFE_GRAPH_DEV_TASK_RUNNER_ENABLED` | `True` |
 | `LIFE_GRAPH_DEV_ROUTE_QUEUE` | `True` |
 | `LIFE_GRAPH_DEV_CLOUD_MODELS` | `'openrouter/poolside/laguna-s-2.1:free,openrouter/nvidia/…` |
 | `LIFE_GRAPH_USER_ACTIVE_MINUTES` | `30` |
@@ -1268,6 +1172,19 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_OFFERS_MAX_PAGES` | `8` |
 | `LIFE_GRAPH_OFFERS_MAX_EVALS_PER_DAY` | `2` |
 | `LIFE_GRAPH_PROVIDER_DAILY_LIMITS` | `'{"openrouter": 900, "nvidia_nim": 1000}'` |
+| `LIFE_GRAPH_ADVISOR_MODELS` | `'openrouter/openai/gpt-4o-mini,openrouter/deepseek/deepse…` |
+| `LIFE_GRAPH_ADVISOR_TIMEOUT_SECONDS` | `10` |
+| `LIFE_GRAPH_ADVISOR_MAX_COST_PER_QUERY` | `0.01` |
+| `LIFE_GRAPH_RESEARCH_STALE_DAYS` | `30` |
+| `LIFE_GRAPH_RESEARCH_MAX_PER_RUN` | `5` |
+| `LIFE_GRAPH_RESEARCH_MONTHLY_BUDGET_USD` | `0.6` |
+| `LIFE_GRAPH_RESEARCH_CONFIDENCE_THRESHOLD` | `0.7` |
+| `LIFE_GRAPH_TAVILY_API_KEY` | `''` |
+| `LIFE_GRAPH_WEB_SEARCH_PROVIDER` | `'auto'` |
+| `LIFE_GRAPH_SEARXNG_URL` | `''` |
+| `LIFE_GRAPH_WEB_SEARCH_MAX_RESULTS` | `6` |
+| `LIFE_GRAPH_FETCH_ALLOW_HOSTS` | `''` |
+| `LIFE_GRAPH_REQUIRE_SOURCES_PERSONAS` | `'scout,rex'` |
 | `LIFE_GRAPH_RESEARCH_MAX_PAGES` | `5` |
 | `LIFE_GRAPH_RESEARCH_PAGE_CHARS` | `8000` |
 | `LIFE_GRAPH_RESEARCH_MODELS` | `''` |
@@ -1275,6 +1192,30 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_TECH_WATCH_TOPICS` | `'{"Open models that fit 16 GB": {"kind": "model", "max_me…` |
 | `LIFE_GRAPH_TECH_WATCH_MAX_PAGES` | `6` |
 | `LIFE_GRAPH_TECH_WATCH_DIGEST_PER_TOPIC` | `6` |
+| `LIFE_GRAPH_DRIVER_LAND_VERIFIED_WORK` | `True` |
+| `LIFE_GRAPH_DRIVER_CLAUDE_CODE_BIN` | `'claude'` |
+| `LIFE_GRAPH_DRIVER_CLAUDE_CODE_TIMEOUT_SECONDS` | `1200` |
+| `LIFE_GRAPH_DRIVER_CLAUDE_CODE_AUTH` | `'oauth'` |
+| `LIFE_GRAPH_DRIVER_CLAUDE_CODE_API_KEY` | `''` |
+| `LIFE_GRAPH_DRIVER_OPENCODE_ENABLED` | `False` |
+| `LIFE_GRAPH_DRIVER_OPENCODE_BIN` | `'opencode'` |
+| `LIFE_GRAPH_DRIVER_OPENCODE_MODEL` | `'ollama/qwen3-coder:30b'` |
+| `LIFE_GRAPH_DRIVER_OPENCODE_OLLAMA_BASE` | `'http://localhost:11434/v1'` |
+| `LIFE_GRAPH_DRIVER_OPENCODE_TIMEOUT_SECONDS` | `1200` |
+| `LIFE_GRAPH_DRIVER_OPENCODE_ALLOW_BASH` | `False` |
+| `LIFE_GRAPH_AUTO_PLAN_MAX_TASKS` | `3` |
+| `LIFE_GRAPH_POST_DEPLOY_SMOKE_TIMEOUT` | `300` |
+| `LIFE_GRAPH_BOOTSTRAP_ROOT` | `''` |
+| `LIFE_GRAPH_BOOTSTRAP_CREATE_GITHUB` | `False` |
+| `LIFE_GRAPH_DEV_TASK_RUNNER_ENABLED` | `True` |
+| `LIFE_GRAPH_DEV_TASK_RUNNER_MODE` | `'api'` |
+| `LIFE_GRAPH_DEV_RUNNER_MAX_CONCURRENCY` | `3` |
+| `LIFE_GRAPH_DEV_RUNNER_HEARTBEAT_SECONDS` | `30` |
+| `LIFE_GRAPH_DEV_RUNNER_LEASE_STALE_SECONDS` | `180` |
+| `LIFE_GRAPH_DEV_RUNNER_CANCEL_POLL_SECONDS` | `3` |
+| `LIFE_GRAPH_DEV_RUNNER_DRAIN_SECONDS` | `1500` |
+| `LIFE_GRAPH_DEV_TASK_EVENTS_RETENTION_DAYS` | `14` |
+| `LIFE_GRAPH_DEV_TASK_MAX_TIMEOUT_SECONDS` | `3600` |
 | `LIFE_GRAPH_TRAJECTORY_STEP_MAX_CHARS` | `16000` |
 | `LIFE_GRAPH_TRAJECTORY_OPT_OUT_TENANTS` | `''` |
 | `LIFE_GRAPH_DRIVER_SECOND_OPINION_ENABLED` | `False` |
@@ -1298,10 +1239,94 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_CLAUDE_SANDBOX_MEMORY` | `'4g'` |
 | `LIFE_GRAPH_DRIVER_CLAUDE_SANDBOX_CPUS` | `'4'` |
 | `LIFE_GRAPH_DRIVER_CLAUDE_CODE_CREDS_PATH` | `'~/.claude/.credentials.json'` |
+| `LIFE_GRAPH_DRIVER_RUNTIME_EGRESS_IMAGE` | `'life-graph-sandbox-egress:dev'` |
+| `LIFE_GRAPH_DRIVER_RUNTIME_EGRESS_ALLOWLIST` | `'api.anthropic.com,console.anthropic.com,platform.claude.…` |
+| `LIFE_GRAPH_DRIVER_RUNTIME_PIDS_LIMIT` | `512` |
+| `LIFE_GRAPH_DRIVER_RUNTIME_KILL_GRACE_SECONDS` | `15` |
+| `LIFE_GRAPH_DRIVER_ALLOW_HOST_SHELL` | `False` |
+| `LIFE_GRAPH_DRIVER_HOST_ENV_PASSTHROUGH` | `''` |
+| `LIFE_GRAPH_VERIFIER_ALLOW_HOST_EXECUTION` | `False` |
+| `LIFE_GRAPH_SHADOW_MODE_ENABLED` | `True` |
+| `LIFE_GRAPH_SHADOW_MIN_DAYS` | `14` |
+| `LIFE_GRAPH_SHADOW_MIN_SAMPLES` | `5` |
+| `LIFE_GRAPH_SHADOW_GOOD_RATE` | `0.8` |
+| `LIFE_GRAPH_MCP_SERVERS` | `'[]'` |
+| `LIFE_GRAPH_MCP_HTTP_ENABLED` | `False` |
+| `LIFE_GRAPH_MCP_HTTP_SELF_URL` | `'http://127.0.0.1:8080'` |
+| `LIFE_GRAPH_MCP_HTTP_ALLOWED_HOSTS` | `'localhost,127.0.0.1'` |
+| `LIFE_GRAPH_AGENT_LLM_MODEL` | `'gemini/gemini-3.6-flash'` |
+| `LIFE_GRAPH_AGENT_LLM_TEMPERATURE` | `0.7` |
+| `LIFE_GRAPH_AGENT_LLM_MAX_TOKENS` | `4096` |
+| `LIFE_GRAPH_AGENT_FALLBACK_MODEL` | `'gemini/gemini-3.5-flash-lite'` |
+| `LIFE_GRAPH_AGENT_MAX_ITERATIONS` | `5` |
+| `LIFE_GRAPH_AGENT_CONDENSER_ENABLED` | `True` |
+| `LIFE_GRAPH_AGENT_CONTEXT_TOKENS` | `32768` |
+| `LIFE_GRAPH_AGENT_CONTEXT_TOKENS_BY_MODEL` | `'{}'` |
+| `LIFE_GRAPH_AGENT_STUCK_DETECTION` | `True` |
+| `LIFE_GRAPH_KERNEL_MAX_CONCURRENT_TASKS` | `8` |
+| `LIFE_GRAPH_KERNEL_DEFAULT_TIMEOUT` | `300` |
+| `LIFE_GRAPH_KERNEL_DEFAULT_MAX_RETRIES` | `2` |
+| `LIFE_GRAPH_KERNEL_TASK_CLEANUP_DAYS` | `30` |
+| `LIFE_GRAPH_KERNEL_ENABLE_SCHEDULER` | `True` |
+| `LIFE_GRAPH_KERNEL_MAX_CONSECUTIVE_FAILURES` | `3` |
+| `LIFE_GRAPH_SELF_IMPROVING_ENABLED` | `False` |
+| `LIFE_GRAPH_SELF_IMPROVING_TRACE_ENABLED` | `True` |
+| `LIFE_GRAPH_SELF_IMPROVING_PROMPTS_ENABLED` | `True` |
+| `LIFE_GRAPH_EVAL_MAX_PARALLEL` | `5` |
+| `LIFE_GRAPH_EVAL_ACCURACY_THRESHOLD_PCT` | `90.0` |
+| `LIFE_GRAPH_OPTIMIZATION_MIN_IMPROVEMENT_PCT` | `2.0` |
+| `LIFE_GRAPH_OPTIMIZATION_MAX_REGRESSION_PCT` | `2.0` |
+| `LIFE_GRAPH_OPTIMIZATION_MAX_FEW_SHOT` | `3` |
+| `LIFE_GRAPH_OPTIMIZATION_CANDIDATES` | `3` |
+| `LIFE_GRAPH_OPTIMIZATION_MIN_HOLDOUT` | `20` |
+| `LIFE_GRAPH_EVAL_FACT_MATCH_THRESHOLD` | `0.8` |
+| `LIFE_GRAPH_EVAL_FACT_PASS_F1` | `0.8` |
+| `LIFE_GRAPH_EVAL_MAX_HOLDOUT_CASES` | `60` |
+| `LIFE_GRAPH_UZHAVU_SYNC_URL` | `'http://localhost:8001/api/v1/sync/preferences'` |
+| `LIFE_GRAPH_INTERNAL_API_KEY` | `''` |
+| `LIFE_GRAPH_AUTONOMY_TRUST_DECAY_DAYS` | `30` |
+| `LIFE_GRAPH_AUTONOMY_TRUST_DECAY_RATE` | `0.05` |
+| `LIFE_GRAPH_AUTONOMY_TRUST_FAILURE_PENALTY` | `0.5` |
+| `LIFE_GRAPH_AUTONOMY_TRUST_SUCCESS_BOOST` | `0.02` |
+| `LIFE_GRAPH_AUTONOMY_APPROVAL_TIMEOUT_HOURS` | `24` |
+| `LIFE_GRAPH_AUTONOMY_APPROVAL_STALE_DAYS` | `14` |
+| `LIFE_GRAPH_AUTONOMY_MAX_AUTO_ACTIONS_PER_HOUR` | `10` |
+| `LIFE_GRAPH_AUTONOMY_MAX_BLAST_RADIUS` | `3` |
+| `LIFE_GRAPH_AUTONOMY_DEFAULT_LEVEL` | `'L0'` |
 | `LIFE_GRAPH_TOOL_SHELL_ENABLED` | `True` |
 | `LIFE_GRAPH_TOOL_SHELL_MODE` | `'allowlist'` |
 | `LIFE_GRAPH_TOOL_PRIVILEGED_TENANTS` | `'default'` |
 | `LIFE_GRAPH_TOOL_FS_ROOTS` | `''` |
+| `LIFE_GRAPH_DURABLE_AUTHORIZATION` | `True` |
+| `LIFE_GRAPH_WHISPER_MODEL` | `'small'` |
+| `LIFE_GRAPH_STT_BASE_URL` | `''` |
+| `LIFE_GRAPH_STT_MODEL` | `'deepdml/faster-whisper-large-v3-turbo-ct2'` |
+| `LIFE_GRAPH_CF_ACCOUNT_ID` | `''` |
+| `LIFE_GRAPH_CF_AI_TOKEN` | `''` |
+| `LIFE_GRAPH_GROQ_API_KEY` | `''` |
+| `LIFE_GRAPH_CONNECTORS_ENABLED` | `True` |
+| `LIFE_GRAPH_USER_TIMEZONE` | `'UTC'` |
+| `LIFE_GRAPH_CONNECTOR_SECRETS_DIR` | `'~/.config/life-graph/connectors'` |
+| `LIFE_GRAPH_CONNECTOR_LOCAL_MODEL_PREFIXES` | `''` |
+| `LIFE_GRAPH_CONNECTOR_SYNC_MINUTES` | `15` |
+| `LIFE_GRAPH_CONNECTOR_EMAIL_RETENTION_DAYS` | `90` |
+| `LIFE_GRAPH_CONNECTOR_EVENT_PAST_DAYS` | `90` |
+| `LIFE_GRAPH_CONNECTOR_EVENT_FUTURE_DAYS` | `365` |
+| `LIFE_GRAPH_CONNECTOR_NEEDS_REPLY_MIN_HOURS` | `24` |
+| `LIFE_GRAPH_CONNECTOR_NEEDS_REPLY_MAX_DAYS` | `14` |
+| `LIFE_GRAPH_CONNECTOR_SUMMARIES_PER_SYNC` | `40` |
+| `LIFE_GRAPH_CONNECTOR_BILLS_CLOUD` | `'details'` |
+| `LIFE_GRAPH_CONNECTOR_OAUTH_REDIRECT_BASE` | `'http://localhost:8080'` |
+| `LIFE_GRAPH_CONNECTOR_OAUTH_RETURN_URL` | `'http://localhost:3001/settings'` |
+| `LIFE_GRAPH_WATCHER_SMTP_HOST` | `''` |
+| `LIFE_GRAPH_WATCHER_SMTP_PORT` | `587` |
+| `LIFE_GRAPH_WATCHER_SMTP_USER` | `''` |
+| `LIFE_GRAPH_WATCHER_SMTP_PASSWORD` | `''` |
+| `LIFE_GRAPH_WATCHER_SMTP_FROM` | `'life-graph@localhost'` |
+| `LIFE_GRAPH_WATCHER_DIGEST_SCHEDULE` | `'0 8 * * *'` |
+| `LIFE_GRAPH_WATCHER_WEBHOOK_SECRET` | `''` |
+| `LIFE_GRAPH_WATCHER_MAX_EVENTS_PER_RUN` | `100` |
+| `LIFE_GRAPH_WATCHER_AUTO_DISABLE_AFTER_FAILURES` | `5` |
 | `LIFE_GRAPH_INTERVIEW_MAX_QUESTIONS_PER_DAY` | `3` |
 | `LIFE_GRAPH_INTERVIEW_QUESTION_TTL_DAYS` | `7` |
 | `LIFE_GRAPH_BRIEF_HOUR_UTC` | `2` |
@@ -1323,8 +1348,6 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_TTS_FORMAT` | `'mp3'` |
 | `LIFE_GRAPH_INVOICE_SELLER_NAME` | `''` |
 | `LIFE_GRAPH_INVOICE_SELLER_DETAILS` | `''` |
-| `LIFE_GRAPH_VAULT_KEY` | `''` |
-| `LIFE_GRAPH_VAULT_KEY_FILE` | `'~/.config/life-graph/vault.key'` |
 | `LIFE_GRAPH_BROWSER_SANDBOX_URL` | `''` |
 | `LIFE_GRAPH_BROWSER_SANDBOX_WS_URL` | `''` |
 | `LIFE_GRAPH_BROWSER_SANDBOX_TOKEN` | `''` |
@@ -1333,6 +1356,3 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_BROWSER_SANDBOX_TIMEOUT_SECONDS` | `30` |
 | `LIFE_GRAPH_BROWSER_SANDBOX_EGRESS_PROXY_URL` | `''` |
 | `LIFE_GRAPH_BROWSER_SANDBOX_ENFORCE_EGRESS_PROXY` | `True` |
-| `LIFE_GRAPH_DURABLE_AUTHORIZATION` | `True` |
-| `LIFE_GRAPH_SEED_TENANTS` | `'default'` |
-| `LIFE_GRAPH_PLAN_LIMITS` | `{'free': {'requests_per_min': 60, 'max_memories': 1000, '…` |
