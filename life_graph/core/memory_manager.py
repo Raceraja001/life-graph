@@ -433,7 +433,9 @@ class MemoryManager:
         # pool fetched above (active memories only — candidates also include
         # "pending", which is dedup-only).
         contradictions: list[Contradiction] = []
-        if candidates:
+        # candidates is only ever filled when an embedding exists (above); the
+        # `embedding is not None` just carries that to the type checker.
+        if candidates and embedding is not None:
             active_candidates = [m for m, _ in candidates if m.status == "active"][:10]
             contradictions = await self._contradiction_detector.check_candidates(
                 fact.content,
@@ -646,6 +648,7 @@ class MemoryManager:
                 "Failed to queue contradiction approval for %s→%s",
                 str(old_id)[:8],
                 str(new_id)[:8],
+                exc_info=True,
             )
 
     async def _file_slot(self, fact: ExtractedFact) -> None:
@@ -807,7 +810,7 @@ class MemoryManager:
 
                 vector = await self._lm_client.embed(text)
                 return vector if vector else None
-            except Exception as exc:
+            except Exception as exc:  # fail-open: no vector; the caller carries on without one
                 logger.warning("LM Studio embedding failed: %s", exc)
                 return None
 
@@ -820,17 +823,17 @@ class MemoryManager:
             if not hasattr(self, "_embed_model"):
                 self._embed_model = SentenceTransformer(settings.embedding_model)
 
-            vector = self._embed_model.encode(text).tolist()
-            return vector
+            encoded: list[float] = self._embed_model.encode(text).tolist()
+            return encoded
         except ImportError:
             logger.debug("sentence-transformers not available, skipping embedding")
             return None
-        except Exception as exc:
+        except Exception as exc:  # fail-open: no vector; the caller carries on without one
             logger.warning("Embedding generation failed: %s", exc)
             return None
 
 
-def _end_of_day(day: str | None):
+def _end_of_day(day: str | None) -> datetime | None:
     """End of *day* (YYYY-MM-DD) in the owner's timezone, as an aware datetime, or None.
 
     A fact "true until Friday" is still true all of Friday.

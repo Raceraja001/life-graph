@@ -64,11 +64,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
+from life_graph.api.approval_identity import refuse_self_approval, require_owner, resolver
 from life_graph.api.responses import success_response
 from life_graph.core.tenant import get_current_tenant_id
 from life_graph.services.lead import LEAD
@@ -231,7 +232,7 @@ async def _capture(
             await session.commit()
     except Exception as exc:  # noqa: BLE001
         # Never the text: it is personal.
-        logging.getLogger(__name__).warning("Jarvis capture failed: %s", exc)
+        logging.getLogger(__name__).warning("Jarvis capture failed: %s", exc, exc_info=True)
 
 
 @router.post("/chat", summary="Talk to Jarvis; the reply streams back (SSE)")
@@ -1053,23 +1054,28 @@ async def pending_memories(limit: int = 50):
     )
 
 
-async def _review(memory_id: uuid.UUID, action: str) -> dict:
-    """Approve or reject through the dashboard's own transition (events, contradictions)."""
+async def _review(memory_id: uuid.UUID, action: str, request: Request) -> dict:
+    """Approve or reject through the dashboard's own transition (events, contradictions).
+
+    Decided like any approval (api/approval_identity.py): owner only when
+    ``approvals_require_owner`` is on, and who decided is recorded.
+    """
     from life_graph.api.dependencies import get_store
     from life_graph.api.memories import _transition
 
-    row = await _transition(memory_id, action, get_store())
+    require_owner(request)
+    row = await _transition(memory_id, action, get_store(), decided_by=resolver(request))
     return {"id": str(row.id), "status": row.status}
 
 
 @router.post("/memories/{memory_id}/approve", summary="Keep a memory")
-async def approve_memory(memory_id: uuid.UUID):
-    return success_response(data=await _review(memory_id, "approve"))
+async def approve_memory(memory_id: uuid.UUID, request: Request):
+    return success_response(data=await _review(memory_id, "approve", request))
 
 
 @router.post("/memories/{memory_id}/reject", summary="Drop a memory")
-async def reject_memory(memory_id: uuid.UUID):
-    return success_response(data=await _review(memory_id, "reject"))
+async def reject_memory(memory_id: uuid.UUID, request: Request):
+    return success_response(data=await _review(memory_id, "reject", request))
 
 
 @router.post("/memories/{memory_id}/undo", summary="Take back a memory Jarvis just saved")
@@ -1295,11 +1301,18 @@ async def _own_notification(session, tenant_id: str, notification_id: str, *, lo
 
 
 @router.post("/notifications/{notification_id}/action", summary="Tap a notification's button")
-async def notification_action(notification_id: str, body: NotificationAction):
+async def notification_action(notification_id: str, body: NotificationAction, request: Request):
     """Mark a bill paid, a reminder done, or snooze; the notification is then read.
 
     404 when the notification (or what it is about) is not yours; 409 when the
     button is not offered for it or was already used.
+
+    Approve/Reject on a paused browser errand issues an authorization (an
+    ``AuthorizationCapability``), so it is decided like any other approval
+    (api/approval_identity.py): with ``approvals_require_owner`` on only the
+    owner may tap it (403 otherwise), a caller may never decide an errand it
+    asked for itself, and who decided is recorded from the server's view of
+    the caller (``action.by``), never from the body.
     """
     from life_graph.connectors.tools import user_tz
     from life_graph.services.notifications import actions as na
@@ -1307,8 +1320,20 @@ async def notification_action(notification_id: str, body: NotificationAction):
     tenant_id = get_current_tenant_id()
     async with async_session() as session:
         row = await _own_notification(session, tenant_id, notification_id, lock=True)
+        meta = row.extra_metadata or {}
+        if na.grants_authority(na.kind_of(row.source_type, meta), body.action):
+            require_owner(request)
+            refuse_self_approval(request, meta.get("requested_by"))
         try:
-            result = await na.perform(session, tenant_id, row, body.action, na.utcnow(), user_tz())
+            result = await na.perform(
+                session,
+                tenant_id,
+                row,
+                body.action,
+                na.utcnow(),
+                user_tz(),
+                decided_by=resolver(request),
+            )
         except na.ActionRefusedError as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
         except na.ActionNotFoundError as exc:

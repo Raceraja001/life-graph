@@ -849,17 +849,20 @@ async def test_an_ordinary_approve_is_open_to_any_caller_and_confirms_nothing(au
     store = _approve_store(row)
     with (
         patch("life_graph.api.memories.MemoryResponse"),
-        patch("life_graph.api.memories._settle_contradictions", AsyncMock()),
-        patch("life_graph.api.memories._learn_names", AsyncMock()),
-        patch("life_graph.api.memories.get_current_tenant_id", return_value="t1"),
+        patch("life_graph.services.memory.transitions.settle_contradictions", AsyncMock()),
+        patch("life_graph.services.memory.transitions.learn_names", AsyncMock()),
+        patch("life_graph.services.memory.transitions.get_current_tenant_id", return_value="t1"),
         patch("life_graph.services.profile_card.invalidate"),
     ):
         await approve_memory(fake_request(), memory_id=row.id, body=None, store=store)
 
     update = store.update.await_args.args[1]
     assert update.status == "active"
-    assert update.properties is None
-    assert store.update.await_args.kwargs.get("server_side") is not True
+    # No owner confirmation; the only thing added is who approved (the
+    # server-side review stamp, api/memories.py _transition).
+    assert ev.OWNER_CONFIRMED not in update.properties
+    assert set(update.properties) - set(row.properties) == {"review"}
+    assert update.properties["review"]["action"] == "approve"
 
 
 @pytest.mark.asyncio
@@ -871,9 +874,9 @@ async def test_the_owner_confirming_writes_a_full_audit_record(auth_configured):
     store = _approve_store(row)
     with (
         patch("life_graph.api.memories.MemoryResponse"),
-        patch("life_graph.api.memories._settle_contradictions", AsyncMock()),
-        patch("life_graph.api.memories._learn_names", AsyncMock()),
-        patch("life_graph.api.memories.get_current_tenant_id", return_value="t1"),
+        patch("life_graph.services.memory.transitions.settle_contradictions", AsyncMock()),
+        patch("life_graph.services.memory.transitions.learn_names", AsyncMock()),
+        patch("life_graph.services.memory.transitions.get_current_tenant_id", return_value="t1"),
         patch("life_graph.services.profile_card.invalidate"),
     ):
         await approve_memory(
@@ -934,7 +937,7 @@ def test_a_confirmation_record_cannot_be_asserted_by_a_properties_patch():
     assert "lineage" not in merged
     assert ev.may_state_as_owner_truth("mcp", "external", merged) is False
     # The keys the boundary protects, named once so the list cannot quietly shrink.
-    assert ev.SERVER_ONLY_PROPS == ("evidence", "owner_confirmed", "lineage")
+    assert ev.SERVER_ONLY_PROPS == ("evidence", "owner_confirmed", "lineage", "review")
 
 
 # ── Authority: a hostile payload cannot write its own permission slip ────

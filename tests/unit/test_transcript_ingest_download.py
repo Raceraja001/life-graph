@@ -42,16 +42,23 @@ def _s3_error(code: str) -> S3Error:
 
 
 class _FakeSession:
-    """Minimal stand-in for an AsyncSession: no existing ExternalSession row."""
+    """Minimal stand-in for an AsyncSession: a freshly created ExternalSession.
+
+    The endpoint upserts the row (INSERT ... ON CONFLICT DO NOTHING) and then
+    reads it back with SELECT ... FOR UPDATE, so execute() serves both."""
 
     def __init__(self) -> None:
         self.add = MagicMock()
         self.commit = AsyncMock()
+        self.row = SimpleNamespace(
+            raw_key="staging/test-tenant/claude-code/sess-abc.ndjson",
+            line_count=0,
+            source_path=None,
+            updated_at=None,
+        )
 
     async def execute(self, _stmt):
-        scalars = MagicMock()
-        scalars.first.return_value = None  # no existing row -> first-write path
-        return SimpleNamespace(scalars=lambda: scalars)
+        return SimpleNamespace(scalar_one=lambda: self.row)
 
 
 def _fake_session_factory(session: _FakeSession):
@@ -112,6 +119,41 @@ async def test_not_found_download_error_is_swallowed_and_upload_proceeds(monkeyp
     uploaded_bytes = fake_minio.upload.call_args.args[2]
     assert uploaded_bytes == b"line-one\n"
     fake_session.commit.assert_awaited_once()
+
+
+class _FakeSessionWithKeylessRow(_FakeSession):
+    """An existing ExternalSession whose nullable raw_key column is NULL."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        # Served by _FakeSession.execute (the row the locked SELECT returns).
+        self.row = SimpleNamespace(raw_key=None, source_path=None, updated_at=None, line_count=3)
+
+
+@pytest.mark.asyncio
+async def test_existing_row_without_raw_key_gets_the_staging_key(monkeypatch):
+    """Found by mypy (audit M11): raw_key is nullable, and an existing row
+    without one reached minio.upload(key=None). It now gets the key the insert
+    path would have given it."""
+    set_tenant_context("test-tenant")
+
+    fake_session = _FakeSessionWithKeylessRow()
+    monkeypatch.setattr(transcript_ingest, "async_session", _fake_session_factory(fake_session))
+
+    fake_minio = MagicMock()
+    fake_minio.download.side_effect = _s3_error("NoSuchKey")
+    monkeypatch.setattr(transcript_ingest, "MinIOStorage", lambda: fake_minio)
+
+    fake_redis = MagicMock()
+    fake_redis.set = AsyncMock(return_value=False)
+    monkeypatch.setattr(transcript_ingest, "get_redis", lambda: fake_redis)
+
+    await transcript_ingest.ingest_external_transcript(PAYLOAD)
+
+    key = "staging/test-tenant/claude-code/sess-abc.ndjson"
+    assert fake_session.row.raw_key == key
+    assert fake_minio.upload.call_args.args[1] == key
+    assert fake_session.row.line_count == 4
 
 
 @pytest.mark.asyncio

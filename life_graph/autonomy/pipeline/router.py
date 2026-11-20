@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import select
 
 from life_graph.api.responses import success_response
@@ -19,18 +19,39 @@ router = APIRouter(prefix="/auto-actions", tags=["auto-actions"])
 
 
 @router.post("", status_code=201, response_model=None)
-async def trigger_auto_action(request: AutoFixRequest):
+async def trigger_auto_action(request: AutoFixRequest, http_request: Request):
     """Trigger an autonomous action — classify → route → execute/queue.
 
-    Returns 201 if auto-executed, 202 if queued for approval.
+    Returns 201 if auto-executed, 202 if queued for approval, 403 if a
+    ``rollback_command`` comes from a caller that is not the owner (it is a
+    host shell command; audit 2026-11-19, H2).
+
+    Who is acting is the server's to say (api/approval_identity.py
+    ``resolver``), never the body's ``agent_id``: a caller that is not the
+    owner acts as itself, so it cannot borrow another agent's trust, and its
+    action always goes to the approval queue (202) — a non-owner key never
+    runs a host command on its own say, and it cannot approve its own entry.
     """
+    from life_graph.api.approval_identity import resolver
+    from life_graph.api.auth import ingress_for
+    from life_graph.autonomy.pipeline.service import ApiCaller, RollbackNotApprovedError
+
     tenant_id = get_current_tenant_id()
 
     from life_graph.runtime import get_autofix_service
 
     service = get_autofix_service()
 
-    result = await service.process(tenant_id, request)
+    ingress = ingress_for(http_request)
+    try:
+        result = await service.process(
+            tenant_id,
+            request,
+            rollback_approved_by=ingress.actor if ingress.owner_verified else None,
+            api_caller=ApiCaller(label=resolver(http_request), is_owner=ingress.is_owner),
+        )
+    except RollbackNotApprovedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     status_code = 201 if result.routing == "auto_executed" else 202
     from fastapi.responses import JSONResponse
@@ -80,16 +101,22 @@ async def list_auto_actions(
 
 
 @router.post("/{action_id}/rollback", response_model=None)
-async def rollback_action(action_id: str):
-    """Rollback a previously executed auto action."""
+async def rollback_action(action_id: str, http_request: Request):
+    """Rollback a previously executed auto action (owner only: runs a host command)."""
+    from life_graph.api.approval_identity import owner_only
+
+    owner_only(http_request, "Running a rollback")
     tenant_id = get_current_tenant_id()
 
+    from life_graph.autonomy.pipeline.service import RollbackNotApprovedError
     from life_graph.runtime import get_autofix_service
 
     service = get_autofix_service()
 
     try:
         result = await service.rollback(tenant_id, action_id)
+    except RollbackNotApprovedError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 

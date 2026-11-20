@@ -18,11 +18,14 @@ from typing import TYPE_CHECKING
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import JSONResponse, Response
 
+from life_graph.api.approval_identity import resolver
 from life_graph.api.auth import is_exempt_path, verify_service_key
 from life_graph.api.device_access import device_may_call, route_path
+from life_graph.api.responses import http_error_body
 from life_graph.config import settings
 from life_graph.core.metrics import route_label, track_request
 from life_graph.core.rate_limit import check_rate_limit
+from life_graph.core.task_context import set_requester
 from life_graph.core.tenant import set_tenant_context
 
 if TYPE_CHECKING:
@@ -100,19 +103,30 @@ class AuthMiddleware(BaseHTTPMiddleware):
             device = await _device_for(request)
             if device is not None:
                 request.state.device_tenant, request.state.device_id = device
+                _record_requester(request)
                 return await call_next(request)
             return JSONResponse(
                 status_code=401,
-                content={
-                    "error": {
-                        "code": "UNAUTHORIZED",
-                        "message": str(e.detail) if hasattr(e, "detail") else str(e),
-                        "request_id": getattr(request.state, "request_id", ""),
-                    }
-                },
+                content=http_error_body(
+                    401,
+                    str(e.detail) if hasattr(e, "detail") else str(e),
+                    getattr(request.state, "request_id", ""),
+                    code="UNAUTHORIZED",
+                ),
             )
 
+        _record_requester(request)
         return await call_next(request)
+
+
+def _record_requester(request: Request) -> None:
+    """Remember who this authenticated request is from (core/task_context.py).
+
+    The server's own view of the caller (api/approval_identity.resolver), so
+    work it starts, such as a browser errand that stops for an approval, can
+    say who asked for it. Exempt paths carry no caller and record nothing.
+    """
+    set_requester(None if is_exempt_path(request.url.path) else resolver(request))
 
 
 class TenantMiddleware(BaseHTTPMiddleware):
@@ -143,13 +157,12 @@ class TenantMiddleware(BaseHTTPMiddleware):
             else:
                 return JSONResponse(
                     status_code=400,
-                    content={
-                        "error": {
-                            "code": "MISSING_TENANT",
-                            "message": "X-Tenant-ID header is required",
-                            "request_id": getattr(request.state, "request_id", ""),
-                        }
-                    },
+                    content=http_error_body(
+                        400,
+                        "X-Tenant-ID header is required",
+                        getattr(request.state, "request_id", ""),
+                        code="MISSING_TENANT",
+                    ),
                 )
 
         # Set context vars for this request
@@ -189,13 +202,13 @@ class TenantMiddleware(BaseHTTPMiddleware):
                     tenant_status = None
 
             if tenant_status == "deactivated":
-                from life_graph.api.responses import error_response
-
                 return JSONResponse(
                     status_code=403,
-                    content=error_response(
-                        "TENANT_DEACTIVATED",
+                    content=http_error_body(
+                        403,
                         "Tenant is deactivated. Read-only access only.",
+                        getattr(request.state, "request_id", ""),
+                        code="TENANT_DEACTIVATED",
                     ),
                 )
 
@@ -270,13 +283,12 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if not result.allowed:
             return JSONResponse(
                 status_code=429,
-                content={
-                    "error": {
-                        "code": "RATE_LIMITED",
-                        "message": f"Rate limit exceeded. Limit: {result.limit}/min.",
-                        "request_id": getattr(request.state, "request_id", ""),
-                    }
-                },
+                content=http_error_body(
+                    429,
+                    f"Rate limit exceeded. Limit: {result.limit}/min.",
+                    getattr(request.state, "request_id", ""),
+                    code="RATE_LIMITED",
+                ),
                 headers={
                     **result.headers,
                     "Retry-After": str(result.reset_at - int(__import__("time").time())),

@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
 from life_graph.api.responses import success_response
+from life_graph.config import settings
 from life_graph.core.tenant import get_current_tenant_id
 from life_graph.storage.database import async_session
 
@@ -104,7 +105,7 @@ async def list_drivers():
     for d in drivers:
         try:
             avail = await d.available()
-        except Exception:
+        except Exception:  # best-effort: a driver whose probe raises is listed as unavailable
             avail = False
 
         result.append(
@@ -198,7 +199,12 @@ async def dispatch_task(body: DispatchRequest):
     Uses the full dispatch pipeline: driver selection, context building,
     verification chain, and one-bounce rule. Useful for testing driver
     integration without going through the kernel task system.
+
+    Off unless ``LIFE_GRAPH_DRIVERS_DISPATCH_ENDPOINT=true`` (404 otherwise):
+    it bypasses the runner's lock, limits and budget (audit L5).
     """
+    if not settings.drivers_dispatch_endpoint:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
     tenant_id = get_current_tenant_id()
 
     try:
@@ -304,12 +310,16 @@ class DevTaskCreate(BaseModel):
     status_code=status.HTTP_202_ACCEPTED,
     summary="Start a dev task in the background",
 )
-async def create_dev_task(body: DevTaskCreate):
+async def create_dev_task(body: DevTaskCreate, request: Request):
     """Validate, record and start a dev task; poll ``GET /tasks/{id}`` for progress.
 
     Always isolated: the agent works in a worktree, and a verified result is
-    offered back as ``driver_pr`` / ``driver_merge`` approvals.
+    offered back as ``driver_pr`` / ``driver_merge`` approvals. Who asked is
+    recorded as ``properties.requested_by`` (api/approval_identity.py
+    ``resolver``), so a non-owner caller — an agent over MCP — cannot then
+    approve its own task's plan, PR, merge or deploy (api/approvals.py).
     """
+    from life_graph.api.approval_identity import resolver
     from life_graph.api.dependencies import get_persona_service, get_project_registry
     from life_graph.services.dev import tasks as dev_tasks
 
@@ -336,6 +346,7 @@ async def create_dev_task(body: DevTaskCreate):
         verify_chain=["no_diff_in_plan"] if body.plan_only else None,
         start=not body.queue,
         timeout_seconds=body.timeout_seconds,
+        properties={"requested_by": resolver(request)},
     )
     return success_response(data=task)
 
@@ -588,7 +599,9 @@ async def cancel_dev_task(task_id: str):
     """Queued: cancelled at once. Running: the runner (in whichever process
     holds the runner lock) stops the agent -- its process group or container
     -- and records ``cancelled``; poll the task to see it land. 409 when the
-    task already finished."""
+    task already finished. The task's live capabilities are revoked too; if
+    the capability store cannot be reached the cancel still stands and the
+    answer is 503 saying so (cancel again to retry the revocation)."""
     from life_graph.services.dev import tasks as dev_tasks
 
     try:
@@ -598,6 +611,15 @@ async def cancel_dev_task(task_id: str):
     state = await dev_tasks.request_cancel(async_session, get_current_tenant_id(), task_id)
     if state is None:
         raise HTTPException(status_code=404, detail="Dev task not found")
+    if state.get("revoke_error"):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Dev task is {state['status']} (cancel {state['cancel']}), but its live"
+                f" capabilities could not be revoked ({state['revoke_error']})."
+                " Cancel again to retry the revocation."
+            ),
+        )
     if state["cancel"] == "not_cancellable":
         raise HTTPException(status_code=409, detail=f"Dev task is already {state['status']}")
     return success_response(data=state)

@@ -92,7 +92,7 @@ CREATE UNIQUE INDEX uq_approvals_source_ref ON approvals (tenant_id, source, sou
 | Method | Path | Body | Returns |
 |---|---|---|---|
 | GET | `/approvals` | `?status=pending\|all&limit=100` | `success_response([{id,kind,title,detail,status,source,created_at}])` |
-| POST | `/approvals/{id}/approve` | `{note?, resolved_by?}` | `success_response({id,status:'approved'})` |
+| POST | `/approvals/{id}/approve` | `{note?, resolved_by?, retry?}` | `success_response({id,status:'approved'})` |
 | POST | `/approvals/{id}/reject` | `{note?, resolved_by?}` | `success_response({id,status:'rejected'})` |
 
 - Tenant via `Depends(get_current_tenant_id)`; DB via `async_session()`; responses via `success_response`.
@@ -108,6 +108,88 @@ CREATE UNIQUE INDEX uq_approvals_source_ref ON approvals (tenant_id, source, sou
 - `reconcile_promotions(tenant_id)` — read `optimization_runs` where `status='needs_review'`; for each, `INSERT … ON CONFLICT (tenant_id,source,source_ref) DO NOTHING` an approval with `kind='promotion'`, `source='self_improving'`, `source_ref=run.id`, title/detail from run fields, `payload={candidate_version_id, previous_version_id, candidate_accuracy_pct}`. **Verify real column names against `self_improving/models.py` at build time** (the explorer flagged a field/method mismatch in the existing review router — do not trust it; read the model).
 - `resolve(tenant_id, approval_id, decision, note, resolved_by)` — guard already-resolved (409); on approve+`kind='promotion'` call the prompt-version activate method (confirm its real name — `activate` vs `activate_version`) and mark the run; emit event.
 - Side-effect dispatch keyed by `kind` so follow-up producers slot in.
+
+### At-most-once execution (added 2026-11-20, audit P0)
+
+Kinds whose approve side effect lives outside the approval's transaction
+(`driver_pr`, `driver_merge`, `driver_deploy`, `driver_plan`,
+`autonomous_action`) commit an execution claim before the effect runs:
+`payload.execution = {state: "started", attempt_id, attempt, started_at, by}`.
+`status` stays `pending` until the effect finishes, so every client keeps
+listing the item. Then:
+
+- success: `status='approved'`, `execution.state='done'`;
+- the effect raised `ApprovalActionError`: `state='failed'` (with `error`);
+  anything else: `state='unknown'`; the item stays pending;
+- the process died before the commit: `state` stays `started`; the 15-minute
+  `sync_dev_task_prs` job (`flag_stale_claims`) turns a claim older than the
+  longest possible run (1 h; more for a deploy with a long smoke timeout) into
+  `unknown` and notifies the owner.
+
+While `started` (not stale), approve and reject both answer 409 "being
+applied". After `failed`/`unknown`, reject is allowed; approve runs again only
+if that is harmless (`driver_pr`, `driver_merge`: re-runs find the PR open or
+already merged; `driver_plan` after a `failed` pre-check), otherwise 409 until
+the owner sends `{"retry": true}`. The auto-merge sweep never retries a row
+whose claim is `started` or `unknown`. Kinds that only change rows in the same
+transaction (memory merges, archives, contradictions, promotions, entity
+aliases, model adoption) take no claim: a crash rolls their effect back with
+the status.
+
+### Which store is authoritative per kind (added 2026-11-20, audit H9)
+
+Three tables hold approval-shaped state. Each kind has exactly one place
+where its decision is made and one where its side effect runs:
+
+| Kind / item | Decision recorded in | Side effect runs from | Copy elsewhere |
+|---|---|---|---|
+| `promotion`, `merge`, `archive`, `contradiction`, `entity_alias`, `model_adoption` | `approvals` | `approvals` resolve, same transaction | none |
+| `driver_pr`, `driver_merge`, `driver_deploy`, `driver_plan` | `approvals` | `approvals` resolve, with the execution claim | none |
+| autonomy action with an `AutoAction` (pipeline queue, notify-before) | `approval_queue` (the decision of record; the `approvals` copy says the same) | **only** the `approvals` approve of its `kind="autonomous_action"` copy (claim + command pin + kill switch, `AutoFixService.execute_pending`) | `approvals` row, `source_ref` = queue id |
+| autonomy queue entry with no action (dev-task "review task …", driver verification failed/unavailable) | `approval_queue` | nothing runs | none |
+| errand step mandates | `capabilities` (autonomy/approvals/capability.py) | the errand executor spends them | none |
+
+Rules that keep the two copies of an autonomy action in step:
+
+- **Queue → feed.** Every resolution on the queue side closes the copy in the
+  same transaction: `ApprovalService.resolve`, `batch_resolve`,
+  `expire_stale` (status mapping: approved/batch_approved → `approved`;
+  rejected/expired/stale → `rejected`; `resolved_by` copied; the note starts
+  "Resolved in autonomy queue (<status>)"). Lock order is copy first, then
+  queue row, the same order the feed side takes, so the two cannot deadlock.
+  If the copy is locked or carries a running execution claim, the queue side
+  answers 409 (single/batch) or leaves the entry for the next pass (cron).
+- **Feed → queue.** Resolving the copy resolves the queue entry
+  (`_apply_autonomous_action`, with `close_feed=False` because the copy is the
+  row being resolved), then on approve runs the action.
+- **The queue routes hand off.** `POST /autonomy/approvals/{id}/resolve` and
+  `/batch` decide an entry that has a pending copy naming an `AutoAction`
+  through the copy (`resolve_feed_copy`), so approving from either list runs
+  the action the same way. Before 2026-11-20 approving in the queue marked it
+  approved and ran nothing, and the copy stayed pending. In a batch, such
+  entries are decided one by one after the plain entries' single
+  transaction; per-entry failures come back in `failed`.
+- **Disagreement is a conflict, not a success.** Deciding the copy when the
+  queue already decided the other way answers 409
+  (`ApprovalConflictError`): approve after the queue rejected or went stale,
+  or reject after the queue approved. One exception: rejecting a copy whose
+  own earlier attempt approved the queue and then failed or never reported
+  (it carries an execution claim) is the owner abandoning that attempt, as
+  in the at-most-once rules above; the queue entry stays approved as that
+  attempt left it. Deciding the same way again is a harmless repeat.
+- **No timer approves anything.** A notify-before entry's window
+  (`expires_at`, 5 min) ending no longer auto-approves it: the window is
+  cleared, the entry and its copy stay pending, and the owner is notified
+  (CHARTER.md §5, fail-closed). The 14-day stale rule still applies.
+- **Repair.** `reconcile_feed_copies` (every 5 min, with the timeout cron)
+  closes copies left pending by entries resolved before these rules,
+  except an approved entry whose action is still `pending`: approving its
+  copy runs it.
+- **Stops revoke mandates.** Pausing autonomy and cancelling a dev task
+  revoke the live capabilities of that tenant / task
+  (`revoke_live_capabilities`). The stop is committed first; if the
+  capability store is down the route answers 503 saying the stop happened
+  and the revocation did not (pause/cancel again to retry).
 
 ---
 

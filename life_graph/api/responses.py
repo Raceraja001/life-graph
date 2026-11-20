@@ -2,7 +2,11 @@
 
 All API responses use a consistent envelope format:
   - Success: {"data": ..., "meta": {...}}
-  - Error:   {"error": {"code": "...", "message": "...", "details": [...]}}
+  - Error:   {"error": {"code": "...", "message": "...", "details": [...],
+                        "request_id": "..."}, "detail": ...}
+
+``detail`` duplicates the message in FastAPI's older shape for clients that
+still read it (see ``http_error_body``).
 
 This module provides Pydantic models, helper functions, and
 pagination utilities for building responses.
@@ -10,11 +14,18 @@ pagination utilities for building responses.
 
 from __future__ import annotations
 
-import base64
-import json
-from typing import Any, TypeVar
+from http import HTTPStatus
+from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel, Field
+
+# The cursor helpers live in core/pagination.py so the storage layer can
+# decode a cursor without importing the API (audit M12). Re-exported here,
+# as the same objects, for the routers and clients that import them from here
+# (main.py's InvalidCursorError handler must match what storage raises).
+from life_graph.core.pagination import InvalidCursorError as InvalidCursorError
+from life_graph.core.pagination import decode_cursor as decode_cursor
+from life_graph.core.pagination import encode_cursor as encode_cursor
 
 T = TypeVar("T")
 
@@ -29,37 +40,6 @@ class PaginationMeta(BaseModel):
     page_size: int = Field(description="Number of items per page")
     next_cursor: str | None = Field(None, description="Cursor for next page")
     has_more: bool = Field(description="Whether more results exist")
-
-
-def encode_cursor(sort_key: str, item_id: str) -> str:
-    """Encode a cursor from sort key and item ID."""
-    payload = json.dumps({"k": sort_key, "id": item_id})
-    return base64.urlsafe_b64encode(payload.encode()).decode()
-
-
-class InvalidCursorError(ValueError):
-    """A pagination cursor could not be decoded.
-
-    A malformed cursor is bad client input, not a server fault, so main.py
-    maps this to 422. It previously escaped as a bare ValueError and became
-    an unhandled 500.
-    """
-
-
-def decode_cursor(cursor: str) -> dict[str, str]:
-    """Decode a cursor back to sort key and item ID.
-
-    Returns:
-        Dict with 'k' (sort key) and 'id' fields.
-
-    Raises:
-        InvalidCursorError: If the cursor is not valid base64 JSON.
-    """
-    try:
-        payload = base64.urlsafe_b64decode(cursor.encode()).decode()
-        return json.loads(payload)
-    except Exception as exc:
-        raise InvalidCursorError("Invalid cursor format") from exc
 
 
 # ── Response Helpers ─────────────────────────────────────────
@@ -86,6 +66,23 @@ class ErrorResponse(BaseModel):
     """Standard error envelope."""
 
     error: ErrorBody
+
+
+class Envelope(BaseModel, Generic[T]):
+    """The success envelope as a response model: ``{"data": T, "meta": {...}}``.
+
+    Use as ``response_model=Envelope[MemoryResponse]`` on a route that returns
+    ``success_response(...)``. FastAPI then validates ``data`` against ``T``
+    (a mismatch is caught in tests, not discovered by a client) and the
+    OpenAPI schema documents the real shape instead of an untyped object.
+
+    ``meta`` stays free-form (pagination, token accounting, degraded flags)
+    and is left out of the body when the route sent none, exactly as
+    ``success_response`` does — typing a route does not add a key.
+    """
+
+    data: T
+    meta: dict[str, Any] | None = Field(None, exclude_if=lambda v: v is None)
 
 
 def success_response(
@@ -164,4 +161,76 @@ def error_response(
         body["error"]["details"] = details
     if request_id:
         body["error"]["request_id"] = request_id
+    return body
+
+
+# ── HTTP errors → the error envelope ─────────────────────────
+
+# Machine-readable code per HTTP status. Statuses not listed fall back to the
+# standard reason phrase (``HTTPStatus(n).name``), then to ``HTTP_<n>``.
+_STATUS_ERROR_CODES: dict[int, str] = {
+    400: "BAD_REQUEST",
+    401: "UNAUTHORIZED",
+    403: "FORBIDDEN",
+    404: "NOT_FOUND",
+    405: "METHOD_NOT_ALLOWED",
+    409: "CONFLICT",
+    410: "GONE",
+    413: "PAYLOAD_TOO_LARGE",
+    422: "VALIDATION_ERROR",
+    429: "RATE_LIMITED",
+    500: "INTERNAL_ERROR",
+    502: "BAD_GATEWAY",
+    503: "SERVICE_UNAVAILABLE",
+    504: "GATEWAY_TIMEOUT",
+}
+
+
+def error_code_for_status(status_code: int) -> str:
+    """The envelope's ``error.code`` for an HTTP status."""
+    if status_code in _STATUS_ERROR_CODES:
+        return _STATUS_ERROR_CODES[status_code]
+    try:
+        return HTTPStatus(status_code).name
+    except ValueError:
+        return f"HTTP_{status_code}"
+
+
+def http_error_body(
+    status_code: int,
+    detail: Any,
+    request_id: str | None = None,
+    *,
+    code: str | None = None,
+) -> dict[str, Any]:
+    """The body for an ``HTTPException``: the error envelope plus ``detail``.
+
+    ``{"error": {code, message, request_id}}`` is what api/responses.py has
+    always documented and what the TypeScript SDK reads (audit M2). The
+    top-level ``detail`` is FastAPI's old shape, kept unchanged (string, list
+    or dict, whatever the route raised) because the dashboard, life-graph-ui,
+    the Android app and the Python SDK read ``detail`` first.
+
+    A dict ``detail`` may name its own ``code`` and ``message``.
+    """
+    message: str
+    if isinstance(detail, str):
+        message = detail
+    elif isinstance(detail, dict):
+        message = str(detail.get("message") or detail.get("error") or detail)
+        if code is None and isinstance(detail.get("code"), str):
+            code = detail["code"]
+    elif detail is None:
+        try:
+            message = HTTPStatus(status_code).phrase
+        except ValueError:
+            message = ""
+    else:
+        message = str(detail)
+    body = error_response(
+        code=code or error_code_for_status(status_code),
+        message=message,
+        request_id=request_id,
+    )
+    body["detail"] = detail
     return body

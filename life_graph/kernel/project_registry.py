@@ -7,11 +7,13 @@ context to agents for project-aware task execution.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import subprocess
 import uuid
 from datetime import UTC, datetime
+from hmac import compare_digest
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -116,6 +118,324 @@ _USER_META_KEYS = frozenset(
 )
 
 
+# ── Host shell commands (audit 2026-11-19, H2) ─────────────
+
+# The settings above that run as a shell on the HOST, as the worker user, in
+# the project's directory: deploy/smoke/rollback (services/approvals.py,
+# driver_deploy) and the daily backup check (watchers/app_uptime_watcher.py).
+# The sandbox_* commands are not here: they only ever run inside the verifier
+# container (services/dev/sandbox.py).
+HOST_COMMAND_KEYS = frozenset(
+    {"deploy_command", "smoke_command", "rollback_command", "backup_check_command"}
+)
+
+# scan_metadata[COMMAND_APPROVALS_KEY][field] = {"sha256", "approved_by", "approved_at"}:
+# the owner's approval of the exact text of each host command. Written only by
+# register/update_settings for an owner-verified caller, never from request
+# data, and kept across re-scans.
+COMMAND_APPROVALS_KEY = "command_approvals"
+
+OWNER_ONLY_COMMAND_DETAIL = (
+    "{fields}: host shell commands can only be set by the owner (an owner API key or a"
+    " paired device). Clearing one is allowed with any key."
+)
+
+
+class CommandApprovalError(PermissionError):
+    """A host command was set by a caller the server did not verify as the owner."""
+
+
+def command_sha256(command: str) -> str:
+    return hashlib.sha256(command.encode("utf-8")).hexdigest()
+
+
+def approved_command(meta: dict[str, Any] | None, field: str) -> str | None:
+    """*field*'s command, but only if the owner approved this exact text.
+
+    Every executor of a host command goes through here. A command with no
+    approval record (set before approvals existed, or written to the database
+    directly) or one whose text no longer matches the approved hash returns
+    None, and the caller must not run anything.
+    """
+    meta = meta or {}
+    command = meta.get(field)
+    if not command or not isinstance(command, str):
+        return None
+    record = (meta.get(COMMAND_APPROVALS_KEY) or {}).get(field)
+    if not isinstance(record, dict):
+        return None
+    if not compare_digest(str(record.get("sha256") or ""), command_sha256(command)):
+        return None
+    return command
+
+
+def unapproved_commands(meta: dict[str, Any] | None) -> list[str]:
+    """Host command fields that are set but would not run (no or stale approval)."""
+    meta = meta or {}
+    return sorted(k for k in HOST_COMMAND_KEYS if meta.get(k) and approved_command(meta, k) is None)
+
+
+def pinned_command_mismatch(meta: dict[str, Any] | None, payload: dict[str, Any]) -> str | None:
+    """Why the commands an approval carries may not run now, or None when they may.
+
+    *payload* holds the command texts and their ``command_sha256`` pins from
+    when the approval was filed; *meta* is the project's scan_metadata now.
+    Each command in the payload must still match its pin and still be the
+    owner-approved command for that field — the approval may be resolved days
+    after the project's command changed.
+    """
+    pins = payload.get("command_sha256") or {}
+    for field in sorted(HOST_COMMAND_KEYS):
+        command = payload.get(field)
+        if not command:
+            continue
+        pin = str(pins.get(field) or "")
+        if not pin or not compare_digest(pin, command_sha256(command)):
+            return f"{field} on this approval has no valid approval pin"
+        if approved_command(meta, field) != command:
+            return f"{field} changed or is no longer owner-approved since this approval was filed"
+    return None
+
+
+def apply_command_settings(
+    meta: dict[str, Any], data: dict[str, Any], approved_by: str | None
+) -> None:
+    """Apply the host command fields in *data* to *meta*, pinning each one set.
+
+    Setting or changing a command needs *approved_by* (the owner-verified
+    caller, api/auth.py ``ingress_for``); that write IS the approval, recorded
+    against the exact text. Re-sending a command that is already approved is
+    a no-op. Clearing one (empty value) is allowed for anyone: it can only stop
+    a command from running.
+
+    Raises:
+        CommandApprovalError: a command would be set or changed without an
+            owner; *meta* is left untouched.
+    """
+    fields = HOST_COMMAND_KEYS & data.keys()
+    changing = sorted(f for f in fields if data[f] and approved_command(meta, f) != data[f])
+    if changing and not approved_by:
+        raise CommandApprovalError(OWNER_ONLY_COMMAND_DETAIL.format(fields=", ".join(changing)))
+    approvals = dict(meta.get(COMMAND_APPROVALS_KEY) or {})
+    now = datetime.now(UTC).isoformat()
+    for field in fields:
+        if not data[field]:
+            meta.pop(field, None)
+            approvals.pop(field, None)
+        elif field in changing:
+            meta[field] = data[field]
+            approvals[field] = {
+                "sha256": command_sha256(data[field]),
+                "approved_by": approved_by,
+                "approved_at": now,
+            }
+    if approvals:
+        meta[COMMAND_APPROVALS_KEY] = approvals
+    else:
+        meta.pop(COMMAND_APPROVALS_KEY, None)
+
+
+def approve_commands(meta: dict[str, Any], approved_by: str) -> dict[str, Any]:
+    """*meta* with every host command in it approved as *approved_by* (for seeding/tests)."""
+    out = dict(meta)
+    apply_command_settings(out, {k: meta[k] for k in HOST_COMMAND_KEYS if meta.get(k)}, approved_by)
+    return out
+
+
+HIDDEN_COMMAND = "[hidden: owner only]"
+
+
+def redact_commands(project: dict[str, Any]) -> dict[str, Any]:
+    """*project* (a registry dict) with host command texts hidden.
+
+    For callers that are not the owner: a deploy or backup command can carry
+    a token or a host name. Whether one is set, and its approval record
+    (a hash), stay visible.
+    """
+    meta = project.get("scan_metadata")
+    if not isinstance(meta, dict) or not (HOST_COMMAND_KEYS & meta.keys()):
+        return project
+    hidden = {k: (HIDDEN_COMMAND if k in HOST_COMMAND_KEYS and v else v) for k, v in meta.items()}
+    return {**project, "scan_metadata": hidden}
+
+
+# ── Safety settings (audit 2026-11-19 P0 follow-up to H2) ──
+
+# Every key in _USER_META_KEYS falls in one of three groups. Any caller may
+# TIGHTEN a setting; LOOSENING one of group (a) needs the owner (the same
+# owner-verified ingress as HOST_COMMAND_KEYS, api/auth.py ``ingress_for``):
+#
+# (a) loosens a safety gate or widens what agents may do unattended:
+#     auto_open_pr, auto_merge, auto_approve_plans, deploy_on_merge,
+#       nightly_suggestions, nightly_untested      off -> on
+#     auto_merge_max_lines, auto_merge_max_files,
+#       nightly_max_tasks                          effective value goes up
+#     diff_coverage_min, mutation_min_kill         effective value goes down
+#     protected_paths, required_checks             any entry removed
+#     sandbox_setup_allow                          any entry added
+#     pr_mode                                      becomes "local" (no GitHub PR/CI)
+#     nightly_persona, fix_persona                 becomes anything but the default
+#     health_url                                   set or changed (the host probes it hourly)
+#     base_branch and the settings that define the verifier checks (sandbox_setup,
+#       sandbox_test_command, sandbox_start_command, sandbox_e2e_command,
+#       sandbox_toolchain, sandbox_js_test_runner): any change while auto_merge
+#       is on. They decide where unattended merges land and what "tests pass"
+#       means. With auto_merge off a person reviews every merge.
+# (b) host shell commands, HOST_COMMAND_KEYS: owner-approved by exact text above.
+# (c) harmless (any key, either way): sandbox_test_timeout, sandbox_e2e_timeout,
+#     sandbox_app_port, nightly_lint_paths, nightly_untested_paths; plus the
+#     project's description and git_url (display only).
+#
+# "Effective" means with the consumer's default filled in, because an empty
+# value clears a setting back to that default: clearing auto_merge_max_lines
+# when it is 50 raises the cap to the default 150, which loosens.
+UNATTENDED_FLAG_KEYS = (
+    "auto_open_pr",
+    "auto_merge",
+    "auto_approve_plans",
+    "deploy_on_merge",
+    "nightly_suggestions",
+    "nightly_untested",
+)
+UNATTENDED_SCOPED_KEYS = (
+    "base_branch",
+    "sandbox_setup",
+    "sandbox_test_command",
+    "sandbox_start_command",
+    "sandbox_e2e_command",
+    "sandbox_toolchain",
+    "sandbox_js_test_runner",
+)
+
+OWNER_ONLY_SETTING_DETAIL = (
+    "{changes}: loosening a safety setting can only be done by the owner (an owner API"
+    " key or a paired device). Tightening it is allowed with any key."
+)
+
+
+class SettingApprovalError(PermissionError):
+    """A safety setting would be loosened by a caller not verified as the owner."""
+
+
+def _defaults() -> dict[str, Any]:
+    """The consumers' own defaults, read from them so the two cannot drift."""
+    from life_graph.services.dev.change_policy import AUTO_MAX_FILES, AUTO_MAX_LINES
+    from life_graph.services.dev.production_findings import DEFAULT_FIX_PERSONA
+    from life_graph.services.dev.proof_checks import DIFF_COVERAGE_MIN, MUTATION_MIN_KILL
+    from life_graph.services.dev.suggestions import (
+        DEFAULT_MAX_TASKS,
+        DEFAULT_PERSONA,
+        MAX_TASKS_CAP,
+    )
+
+    return {
+        "auto_merge_max_lines": AUTO_MAX_LINES,
+        "auto_merge_max_files": AUTO_MAX_FILES,
+        "nightly_max_tasks": DEFAULT_MAX_TASKS,
+        "nightly_max_tasks_cap": MAX_TASKS_CAP,
+        "diff_coverage_min": DIFF_COVERAGE_MIN,
+        "mutation_min_kill": MUTATION_MIN_KILL,
+        "nightly_persona": DEFAULT_PERSONA,
+        "fix_persona": DEFAULT_FIX_PERSONA,
+    }
+
+
+def _number(value: Any, default: float) -> float:
+    """*value* as its consumer reads it (``value or default``); junk reads as the default."""
+    try:
+        return float(value or default)
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def _entries(value: Any) -> set[str]:
+    """A list setting as a set of strings (sandbox_setup_allow may be a comma string)."""
+    if not value:
+        return set()
+    if isinstance(value, str):
+        value = value.split(",")
+    return {str(v).strip() for v in value if str(v).strip()}
+
+
+def _pr_mode(meta: dict[str, Any]) -> str:
+    return "local" if str(meta.get("pr_mode") or "").strip().lower() == "local" else "github"
+
+
+def settings_after(meta: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    """*meta* with the user settings in *data* applied (an empty value clears one)."""
+    after = dict(meta)
+    for key in (_USER_META_KEYS - HOST_COMMAND_KEYS) & data.keys():
+        if data[key]:
+            after[key] = data[key]
+        else:
+            after.pop(key, None)
+    return after
+
+
+def loosened_settings(meta: dict[str, Any] | None, data: dict[str, Any]) -> list[str]:
+    """What applying *data* to *meta* would loosen, one phrase each (empty = nothing).
+
+    Pure: compares the effective value of every group-(a) setting before and
+    after. Re-sending a value unchanged loosens nothing, so a form that PATCHes
+    every field still works with any key.
+    """
+    before = dict(meta or {})
+    after = settings_after(before, data)
+    d = _defaults()
+    out: list[str] = []
+
+    for key in UNATTENDED_FLAG_KEYS:
+        if after.get(key) and not before.get(key):
+            out.append(f"{key} (turning it on)")
+    for key in ("auto_merge_max_lines", "auto_merge_max_files"):
+        if _number(after.get(key), d[key]) > _number(before.get(key), d[key]):
+            out.append(f"{key} (raising it)")
+    cap, default_tasks = d["nightly_max_tasks_cap"], d["nightly_max_tasks"]
+    old_tasks = min(_number(before.get("nightly_max_tasks"), default_tasks), cap)
+    if min(_number(after.get("nightly_max_tasks"), default_tasks), cap) > old_tasks:
+        out.append("nightly_max_tasks (raising it)")
+    for key in ("diff_coverage_min", "mutation_min_kill"):
+        if _number(after.get(key), d[key]) < _number(before.get(key), d[key]):
+            out.append(f"{key} (lowering it)")
+    for key in ("protected_paths", "required_checks"):
+        removed = sorted(_entries(before.get(key)) - _entries(after.get(key)))
+        if removed:
+            out.append(f"{key} (removing {', '.join(removed)})")
+    allow_key = "sandbox_setup_allow"
+    added = sorted(_entries(after.get(allow_key)) - _entries(before.get(allow_key)))
+    if added:
+        out.append(f"{allow_key} (adding {', '.join(added)})")
+    if _pr_mode(after) == "local" and _pr_mode(before) != "local":
+        out.append("pr_mode (switching to local)")
+    for key in ("nightly_persona", "fix_persona"):
+        new = after.get(key) or d[key]
+        if new != (before.get(key) or d[key]) and new != d[key]:
+            out.append(f"{key} (changing it to {new})")
+    if after.get("health_url") and after.get("health_url") != before.get("health_url"):
+        out.append("health_url (setting it)")
+    if after.get("auto_merge"):
+        for key in UNATTENDED_SCOPED_KEYS:
+            if after.get(key) != before.get(key):
+                out.append(f"{key} (changing it while auto_merge is on)")
+    return out
+
+
+def check_setting_changes(
+    meta: dict[str, Any] | None, data: dict[str, Any], approved_by: str | None
+) -> None:
+    """Refuse a non-owner (*approved_by* None) change that loosens any safety setting.
+
+    Raises:
+        SettingApprovalError: naming each setting and how it would loosen;
+            nothing has been written.
+    """
+    if approved_by:
+        return
+    loosened = loosened_settings(meta, data)
+    if loosened:
+        raise SettingApprovalError(OWNER_ONLY_SETTING_DETAIL.format(changes="; ".join(loosened)))
+
+
 def _confined_project_path(path: str) -> str:
     """Resolve a project path under the host-tool guards.
 
@@ -152,9 +472,19 @@ async def _provision_uptime(session: Any, tenant_id: str, meta: dict[str, Any]) 
         )
 
 
-def _user_scan_metadata(data: dict[str, Any]) -> dict[str, Any]:
-    """Returns the user-set scan_metadata keys (such as sandbox_setup) present in the registration data."""
-    return {k: data[k] for k in _USER_META_KEYS if data.get(k)}
+def _user_scan_metadata(data: dict[str, Any], approved_by: str | None = None) -> dict[str, Any]:
+    """Returns the user-set scan_metadata keys (such as sandbox_setup) present in the registration data.
+
+    Host commands among them are pinned to *approved_by* (see
+    :func:`apply_command_settings`, which raises without one), and a safety
+    setting looser than its default needs it too (:func:`check_setting_changes`).
+    """
+    meta = {k: data[k] for k in _USER_META_KEYS - HOST_COMMAND_KEYS if data.get(k)}
+    check_setting_changes({}, meta, approved_by)
+    apply_command_settings(
+        meta, {k: data[k] for k in HOST_COMMAND_KEYS if data.get(k)}, approved_by
+    )
+    return meta
 
 
 # ── Language Detection ─────────────────────────────────────
@@ -447,22 +777,29 @@ class ProjectRegistry:
         self,
         tenant_id: str,
         data: dict[str, Any],
+        *,
+        approved_by: str | None = None,
     ) -> dict[str, Any]:
         """Register a new project and auto-scan it.
 
         Args:
             tenant_id: Tenant scope.
             data: Project fields (name, path, etc.).
+            approved_by: The owner-verified caller, required to set any of
+                :data:`HOST_COMMAND_KEYS`.
 
         Returns:
             Dict of the registered project with scan data.
 
         Raises:
             ValueError: If name already exists or path invalid.
+            CommandApprovalError: A host command without *approved_by*.
+            SettingApprovalError: A safety setting looser than its default
+                without *approved_by*.
         """
         name = data["name"]
         path = _confined_project_path(data["path"])
-        user_meta = _user_scan_metadata(data)
+        user_meta = _user_scan_metadata(data, approved_by)
 
         async with self._session_factory() as session:
             # Check uniqueness
@@ -604,7 +941,11 @@ class ProjectRegistry:
             path = project.path
             # Settings the user chose live alongside scan output; a re-scan
             # must not erase them.
-            kept = {k: v for k, v in (project.scan_metadata or {}).items() if k in _USER_META_KEYS}
+            kept = {
+                k: v
+                for k, v in (project.scan_metadata or {}).items()
+                if k in _USER_META_KEYS or k == COMMAND_APPROVALS_KEY
+            }
 
         # Run scan outside of DB session
         if not Path(path).is_dir():
@@ -675,15 +1016,25 @@ class ProjectRegistry:
         tenant_id: str,
         project_id: str,
         data: dict[str, Any],
+        *,
+        approved_by: str | None = None,
     ) -> dict[str, Any] | None:
         """Update user-editable fields: description, git_url, and the verifier
         settings in :data:`_USER_META_KEYS`.
 
         A verifier setting set to an empty value (``""``, ``[]``, ``0``) clears
-        it, falling back to the sandbox default.
+        it, falling back to the sandbox default. Setting or changing a host
+        command (:data:`HOST_COMMAND_KEYS`) needs *approved_by*, the
+        owner-verified caller, and pins the approval to its exact text.
 
         Returns:
             Updated project dict, or None if not found.
+
+        Raises:
+            CommandApprovalError: A host command without *approved_by*;
+                nothing is written.
+            SettingApprovalError: A safety setting loosened without
+                *approved_by* (:func:`loosened_settings`); nothing is written.
         """
         async with self._session_factory() as session:
             project = (
@@ -697,12 +1048,16 @@ class ProjectRegistry:
             ).scalar_one_or_none()
             if project is None:
                 return None
+            meta = dict(project.scan_metadata or {})
+            # Before anything is set: a refused command or setting leaves the
+            # project as it was.
+            check_setting_changes(meta, data, approved_by)
+            apply_command_settings(meta, data, approved_by)
             for field in ("description", "git_url"):
                 if field in data:
                     setattr(project, field, data[field])
             if any(k in data for k in _USER_META_KEYS):
-                meta = dict(project.scan_metadata or {})
-                for key in _USER_META_KEYS & data.keys():
+                for key in (_USER_META_KEYS - HOST_COMMAND_KEYS) & data.keys():
                     if data[key]:
                         meta[key] = data[key]
                     else:

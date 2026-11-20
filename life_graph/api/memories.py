@@ -15,18 +15,23 @@ import uuid
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 
+from life_graph.api.approval_identity import require_owner, resolver
 from life_graph.api.auth import ingress_for
 from life_graph.api.dependencies import get_memory_manager, get_recall_engine, get_store
 from life_graph.api.openapi_examples import MEMORY_CREATED
-from life_graph.api.responses import encode_cursor, paginated_response, success_response
+from life_graph.api.responses import (
+    Envelope,
+    encode_cursor,
+    paginated_response,
+    success_response,
+)
 from life_graph.api.token_meta import token_meta
 from life_graph.config import settings
-from life_graph.core.events import EventType, event_bus
 from life_graph.core.memory_manager import MemoryManager
-from life_graph.core.tenant import get_current_tenant_id
 from life_graph.core.trust import classify_ingress
 from life_graph.models.db import Memory
 from life_graph.models.schemas import MemoryCreate, MemoryResponse, MemoryUpdate
+from life_graph.services.memory import transitions
 from life_graph.services.memory.recall import RecallEngine
 from life_graph.storage.postgres import PostgresMemoryStore
 
@@ -65,6 +70,7 @@ async def _store_verbatim(
     "/",
     status_code=status.HTTP_201_CREATED,
     summary="Create memories from text or structured input",
+    response_model=Envelope[list[MemoryResponse]],
     responses=MEMORY_CREATED,
 )
 async def create_memory(
@@ -165,6 +171,7 @@ class MemoryBatchRequest(BaseModel):
 @router.post(
     "/batch",
     summary="Expand memory ids to full memories (progressive-disclosure step 2)",
+    response_model=Envelope[list[MemoryResponse]],
 )
 async def batch_get_memories(
     body: MemoryBatchRequest,
@@ -206,6 +213,27 @@ async def batch_get_memories(
     )
 
 
+class PendingCount(BaseModel):
+    """How many memories await approval."""
+
+    count: int
+
+
+class BulkApprovalResult(BaseModel):
+    """Outcome of a batch approve/reject: counts, and the ids that failed."""
+
+    approved: int
+    rejected: int
+    errors: list[str]
+
+
+class DenyResult(BaseModel):
+    """The denied memory, and the memory that replaces it when one was given."""
+
+    denied: MemoryResponse
+    replacement: MemoryResponse | None = None
+
+
 class BulkApprovalBody(BaseModel):
     """Payload for batch-approving/rejecting pending memories."""
 
@@ -232,57 +260,11 @@ class ApproveBody(BaseModel):
     confirm_as_owner_fact: bool = False
 
 
-async def _settle_contradictions(memory_id: uuid.UUID, *, approved: bool) -> None:
-    """Apply (approve) or close (reject) the memory's deferred supersedes.
-
-    A pending memory that contradicts an active one supersedes nothing until
-    the owner approves it (review 2026-10-22: the old one used to be marked
-    superseded at ingest, and rejecting the new memory never restored it).
-    Logged, never raised: the approve/reject itself has already happened,
-    and an unapplied supersede stays on the contradiction approval for the
-    owner to apply there.
-    """
-    from life_graph.services.approvals import ApprovalService
-    from life_graph.storage.database import async_session
-
-    try:
-        async with async_session() as session:
-            service = ApprovalService(session)
-            tenant_id = get_current_tenant_id()
-            if approved:
-                await service.on_memory_approved(tenant_id, str(memory_id))
-            else:
-                await service.on_memory_rejected(tenant_id, str(memory_id))
-            await session.commit()
-    except Exception:
-        logger.warning("Failed to settle contradictions for %s", memory_id, exc_info=True)
-
-
-async def _learn_names(row: Memory) -> None:
-    """Learn other names and roles ("my wife Priya") from a memory the owner
-    has just approved. At storage time only active facts in the owner's own
-    words teach names (MemoryManager._learn_names), and most captured facts wait
-    for review, so the people table never learned a role in real use (prod,
-    2026-11-02: 0 of 41 entities had one). The owner has now read and kept this
-    exact sentence. Hedged or negated memories still teach nothing.
-    Best-effort: a failure costs the alias, never the approval."""
-    from life_graph.core.memory_manager import HEDGED
-
-    props = row.properties or {}
-    content = row.content or ""
-    if (
-        not content
-        or props.get("polarity") == "negate"
-        or props.get("certainty") == "hedged"
-        or HEDGED.search(content)
-    ):
-        return
-    from life_graph.services import entities
-
-    try:
-        await entities.learn_aliases(row.tenant_id, content, evidence=content)
-    except Exception:  # noqa: BLE001
-        logger.warning("Name learning failed for approved memory %s", row.id, exc_info=True)
+# The approve/reject state machine lives in services/memory/transitions.py
+# (audit M12: the memory page imported this router to reach it). These names
+# stay for the routes below and for api/jarvis.py.
+_settle_contradictions = transitions.settle_contradictions
+_learn_names = transitions.learn_names
 
 
 async def _transition(
@@ -292,81 +274,32 @@ async def _transition(
     *,
     confirm_as_owner_fact: bool = False,
     actor: str | None = None,
+    decided_by: str | None = None,
 ) -> Memory:
-    """Move a memory between pending/rejected/active, emitting the matching event.
+    """``transitions.transition``, with its errors as the routes' HTTP errors.
 
     Idempotent when already in the target status; 404 if missing; 409 if the
     requested transition isn't valid from the memory's current status.
+    ``decided_by`` (api/approval_identity.resolver) is stamped as
+    ``properties.review``.
     """
-    row = await store.retrieve(memory_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Memory not found")
-    from life_graph.services import profile_card
-
-    profile_card.invalidate(row.tenant_id)  # Keep or Drop changes what the card holds
-    if action == "approve":
-        if row.status == "active":
-            return row  # idempotent
-        if row.status not in ("pending", "rejected"):
-            raise HTTPException(status_code=409, detail=f"Cannot approve a {row.status} memory")
-        if confirm_as_owner_fact:
-            # The owner read this in the review queue and says it is their own
-            # fact. Stamped server-side (``server_side=True``, never from a
-            # properties patch) so it records who confirmed, and only here:
-            # nothing promotes outside content to the owner's word on its own.
-            # ``actor`` is how the server recognised the caller, so the record
-            # names a credential rather than the bare word "owner" — the
-            # endpoint has already refused any ingress that is not the
-            # owner's, and this is the audit trail of which one it was.
-            from life_graph.core import evidence as ev
-
-            confirmed = ev.confirm_from_owner(
-                row.properties or {},
-                by=actor or "owner",
-                target_id=str(memory_id),
-                evidence=ev.confirmation_evidence(
-                    row.content, row.source_type, row.trust_tier, row.properties
-                ),
-            )
-            updated = await store.update(
-                memory_id,
-                MemoryUpdate(status="active", properties=confirmed),
-                server_side=True,
-            )
-        else:
-            updated = await store.update(memory_id, MemoryUpdate(status="active"))
-        await _settle_contradictions(memory_id, approved=True)
-        await _learn_names(row)
-        try:
-            await event_bus.emit(
-                EventType.MEMORY_APPROVED,
-                {"id": str(memory_id), "tenant_id": get_current_tenant_id()},
-                source="memories",
-            )
-        except Exception:
-            logger.warning("Failed to emit MEMORY_APPROVED for %s", memory_id, exc_info=True)
-        return updated
-    # reject
-    if row.status == "rejected":
-        return row  # idempotent
-    if row.status != "pending":
-        raise HTTPException(status_code=409, detail=f"Cannot reject a {row.status} memory")
-    updated = await store.update(memory_id, MemoryUpdate(status="rejected"))
-    await _settle_contradictions(memory_id, approved=False)
     try:
-        await event_bus.emit(
-            EventType.MEMORY_REJECTED,
-            {"id": str(memory_id), "tenant_id": get_current_tenant_id()},
-            source="memories",
+        return await transitions.transition(
+            memory_id,
+            action,
+            store,
+            confirm_as_owner_fact=confirm_as_owner_fact,
+            actor=actor,
+            decided_by=decided_by,
         )
-    except Exception:
-        logger.warning("Failed to emit MEMORY_REJECTED for %s", memory_id, exc_info=True)
-    return updated
+    except transitions.MemoryTransitionError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from None
 
 
 @router.get(
     "/pending/count",
     summary="Count memories awaiting approval",
+    response_model=Envelope[PendingCount],
 )
 async def pending_count(store: PostgresMemoryStore = Depends(get_store)):
     """Number of memories awaiting approval for this tenant."""
@@ -377,23 +310,29 @@ async def pending_count(store: PostgresMemoryStore = Depends(get_store)):
 @router.post(
     "/approvals/bulk",
     summary="Approve/reject memories in batch",
+    response_model=Envelope[BulkApprovalResult],
 )
 async def bulk_approvals(
+    request: Request,
     body: BulkApprovalBody,
     store: PostgresMemoryStore = Depends(get_store),
 ):
     """Approve/reject memories in batch (distillation review will lean on this)."""
+    # Owner only when approvals_require_owner is on; who decided is recorded on
+    # each memory (properties.review), as for the single routes.
+    require_owner(request)
+    by = resolver(request)
     approved = rejected = 0
     errors: list[str] = []
     for mid in body.approve:
         try:
-            await _transition(mid, "approve", store)
+            await _transition(mid, "approve", store, decided_by=by)
             approved += 1
         except HTTPException:
             errors.append(str(mid))
     for mid in body.reject:
         try:
-            await _transition(mid, "reject", store)
+            await _transition(mid, "reject", store, decided_by=by)
             rejected += 1
         except HTTPException:
             errors.append(str(mid))
@@ -403,6 +342,7 @@ async def bulk_approvals(
 @router.post(
     "/{memory_id}/approve",
     summary="Approve a memory",
+    response_model=Envelope[MemoryResponse],
 )
 async def approve_memory(
     request: Request,
@@ -417,6 +357,10 @@ async def approve_memory(
     in the body: a third party, or an agent posting on behalf of a page it
     read, is refused (403) rather than obeyed.
     """
+    # With approvals_require_owner on, only the owner may approve at all
+    # (api/approval_identity.require_owner). Who approved is recorded in
+    # properties.review from the server's view of the caller.
+    require_owner(request)
     confirm = bool(body and body.confirm_as_owner_fact)
     actor: str | None = None
     if confirm:
@@ -436,6 +380,7 @@ async def approve_memory(
         store,
         confirm_as_owner_fact=confirm,
         actor=actor,
+        decided_by=resolver(request),
     )
     return success_response(data=MemoryResponse.model_validate(row))
 
@@ -443,19 +388,25 @@ async def approve_memory(
 @router.post(
     "/{memory_id}/reject",
     summary="Reject a memory",
+    response_model=Envelope[MemoryResponse],
 )
 async def reject_memory(
+    request: Request,
     memory_id: uuid.UUID,
     store: PostgresMemoryStore = Depends(get_store),
 ):
     """Reject a pending memory — hidden everywhere, re-capture allowed."""
-    row = await _transition(memory_id, "reject", store)
+    # Owner only when approvals_require_owner is on; who rejected is recorded
+    # in properties.review.
+    require_owner(request)
+    row = await _transition(memory_id, "reject", store, decided_by=resolver(request))
     return success_response(data=MemoryResponse.model_validate(row))
 
 
 @router.get(
     "/{memory_id}",
     summary="Get a memory by ID",
+    response_model=Envelope[MemoryResponse],
 )
 async def get_memory(
     memory_id: uuid.UUID,
@@ -474,6 +425,7 @@ async def get_memory(
 @router.patch(
     "/{memory_id}",
     summary="Update a memory",
+    response_model=Envelope[MemoryResponse],
 )
 async def update_memory(
     memory_id: uuid.UUID,
@@ -519,6 +471,7 @@ async def delete_memory(
 @router.post(
     "/{memory_id}/unarchive",
     summary="Unarchive a memory",
+    response_model=Envelope[MemoryResponse],
 )
 async def unarchive_memory(
     memory_id: uuid.UUID,
@@ -547,6 +500,7 @@ async def unarchive_memory(
 @router.get(
     "/",
     summary="List memories with optional filters",
+    response_model=Envelope[list[MemoryResponse]],
 )
 async def list_memories(
     store: PostgresMemoryStore = Depends(get_store),
@@ -627,6 +581,7 @@ class DenyRequest(BaseModel):
 @router.post(
     "/{memory_id}/reinforce",
     summary="Reinforce a memory — confirm it is still accurate",
+    response_model=Envelope[MemoryResponse],
 )
 async def reinforce_memory(
     memory_id: uuid.UUID,
@@ -651,6 +606,7 @@ async def reinforce_memory(
 @router.post(
     "/{memory_id}/deny",
     summary="Deny a memory — mark as no longer accurate",
+    response_model=Envelope[DenyResult],
 )
 async def deny_memory(
     memory_id: uuid.UUID,

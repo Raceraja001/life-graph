@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-19 13:44 UTC` from `master` @ `5c2cb91`
+Generated `2026-11-20 10:45 UTC` from `master` @ `9e19c68`
 
 ---
 
@@ -18,15 +18,15 @@ Generated `2026-11-19 13:44 UTC` from `master` @ `5c2cb91`
 |---|---|
 | HTTP operations | **397** across 344 paths, 46 tags |
 | Database tables | **89** |
-| Migrations | **60** (head: `060_dev_task_events`) |
+| Migrations | **62** (head: `062_telegram_capture_idempotency`) |
 | Event types | **79** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **35** |
-| Config settings | **324** (prefix `LIFE_GRAPH_`) |
-| Test functions | **5262** in 545 files |
+| Config settings | **328** (prefix `LIFE_GRAPH_`) |
+| Test functions | **5616** in 584 files |
 | Dashboard pages | **23** |
-| Python | 567 files, 142,902 lines |
+| Python | 577 files, 147,103 lines |
 
 ---
 
@@ -676,7 +676,7 @@ Generated `2026-11-19 13:44 UTC` from `master` @ `5c2cb91`
 | `agent_run_steps` | 12 | ✓ | `044_agent_run_steps` |
 | `agent_sessions` | 15 | ✓ | `—` |
 | `agent_tasks` | 40 | ✓ | `—` |
-| `approval_queue` | 25 | ✓ | `018_autonomous_ai` |
+| `approval_queue` | 26 | ✓ | `018_autonomous_ai` |
 | `approvals` | 15 | ✓ | `026_approvals` |
 | `audit_log` | 22 | ✓ | `018_autonomous_ai` |
 | `auto_actions` | 31 | ✓ | `018_autonomous_ai` |
@@ -1004,6 +1004,7 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 | `money-checkin-and-app-health` | Unclassified | — |
 | `natural-language-queries` | Built | `life_graph/api/search.py` |
 | `night-shift-report` | Unclassified | — |
+| `notifications` | Unclassified | — |
 | `os-kernel` | Built | `life_graph/kernel/process_manager.py` |
 | `personal-model-tuning` | Spec'd, not built | — |
 | `personal-roles` | Built | `life_graph/kernel/ambient.py` |
@@ -1020,9 +1021,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-60 revisions, head `060_dev_task_events`.
+62 revisions, head `062_telegram_capture_idempotency`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency`
 
 ---
 
@@ -1032,16 +1033,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 426 | 4387 |
-| `tests/integration/` | 118 | 863 |
+| `tests/unit/` | 455 | 4681 |
+| `tests/integration/` | 128 | 923 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **545** | **5262** |
+| **total** | **584** | **5616** |
 
 ---
 
 ## Configuration
 
-324 settings, all overridable by environment variable.
+328 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1058,6 +1059,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_SERVICE_API_KEYS` | `''` |
 | `LIFE_GRAPH_OWNER_API_KEYS` | `''` |
 | `LIFE_GRAPH_APPROVALS_REQUIRE_OWNER` | `False` |
+| `LIFE_GRAPH_ADMIN_REQUIRE_OWNER` | `False` |
 | `LIFE_GRAPH_DEVICE_TOKEN_IDLE_DAYS` | `60` |
 | `LIFE_GRAPH_APP_RELEASE_DIR` | `''` |
 | `LIFE_GRAPH_DEFAULT_PLAN` | `'free'` |
@@ -1067,6 +1069,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_LANGFUSE_SECRET_KEY` | `''` |
 | `LIFE_GRAPH_LANGFUSE_HOST` | `'http://localhost:3001'` |
 | `LIFE_GRAPH_METRICS_ENABLED` | `True` |
+| `LIFE_GRAPH_METRICS_REQUIRE_KEY` | `False` |
 | `LIFE_GRAPH_SEED_TENANTS` | `'default'` |
 | `LIFE_GRAPH_PLAN_LIMITS` | `{'free': {'requests_per_min': 60, 'max_memories': 1000, '…` |
 | `LIFE_GRAPH_DATABASE_URL` | `'postgresql+asyncpg://life_graph:life_graph@localhost:543…` |
@@ -1197,6 +1200,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_TECH_WATCH_MAX_PAGES` | `6` |
 | `LIFE_GRAPH_TECH_WATCH_DIGEST_PER_TOPIC` | `6` |
 | `LIFE_GRAPH_DRIVER_LAND_VERIFIED_WORK` | `True` |
+| `LIFE_GRAPH_DRIVERS_DISPATCH_ENDPOINT` | `False` |
 | `LIFE_GRAPH_DRIVER_CLAUDE_CODE_BIN` | `'claude'` |
 | `LIFE_GRAPH_DRIVER_CLAUDE_CODE_TIMEOUT_SECONDS` | `1200` |
 | `LIFE_GRAPH_DRIVER_CLAUDE_CODE_AUTH` | `'oauth'` |
@@ -1276,6 +1280,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_AGENT_CONTEXT_TOKENS` | `32768` |
 | `LIFE_GRAPH_AGENT_CONTEXT_TOKENS_BY_MODEL` | `'{}'` |
 | `LIFE_GRAPH_AGENT_STUCK_DETECTION` | `True` |
+| `LIFE_GRAPH_KERNEL_CLOUD_STRIP_PERSONAL_TOOLS` | `False` |
 | `LIFE_GRAPH_KERNEL_MAX_CONCURRENT_TASKS` | `8` |
 | `LIFE_GRAPH_KERNEL_DEFAULT_TIMEOUT` | `300` |
 | `LIFE_GRAPH_KERNEL_DEFAULT_MAX_RETRIES` | `2` |
