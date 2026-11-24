@@ -233,3 +233,55 @@ The runtime panel shows `failures` (info), from earlier failed tasks.
 - Convert the remaining 197 asserts that accept 500.
 
 **Rollback:** move `prod` back to `90cc730` (or an earlier tag no older than `22021b1`) and run `./dev.sh restart`. No migrations were added in this release.
+
+### D19. The dev-task runner did not come back after a reboot (2026-11-21)
+
+**What happened:** WSL rebooted at 2026-11-20 18:00. `life-graph.service` brought the API back, but `life-graph-dev-runner.service` was never started. Its state was `inactive (dead)`, with no activation time and 0 restarts. The 4 nightly tasks queued at 21:03 waited until 08:55 the next morning.
+
+**Monitoring:** it worked. `runner_down` (important) fired at 18:03, 00:03 and 06:03.
+
+**Root cause:** an ordering loop in the unit file created in D4:
+- The runner was `WantedBy=default.target` and `After=life-graph.service`.
+- `life-graph.service` is `After=default.target`.
+- A target waits for the units it wants, so `default.target` waited on the runner, the runner waited on `life-graph.service`, and that waited on `default.target`.
+- systemd breaks such a loop by dropping a job, and it dropped the runner. The boot journal had rotated, so the loop message itself was not seen.
+- This was the first reboot since the unit was created.
+
+**Fix:**
+- `[Install] WantedBy=life-graph.service` (still `After=life-graph.service`).
+- Re-enabled: the link moved from `default.target.wants/` to `life-graph.service.wants/`.
+- The old file is in `~/life-graph-backups/life-graph-dev-runner.service.before-20261121`.
+
+**Verified:**
+- `default.target` no longer wants the runner, and `life-graph.service` does.
+- Runner active since 08:55:19 UTC; it claimed the first queued task straight away.
+- The real proof is the next reboot: check `systemctl --user is-active life-graph-dev-runner` afterwards.
+
+**Rollback:** restore the backup file, then run `systemctl --user daemon-reload` and `systemctl --user reenable life-graph-dev-runner`.
+
+### D20. Dev tasks could not be verified: a blocked download host and deleted sandbox images (2026-11-24)
+
+**What happened:** every life-graph dev task from 2026-11-20 to 11-24 ended "could not verify". There were two separate causes, one behind the other.
+
+**Cause 1, the setup guard refused the manifests:**
+- #298 added `[[tool.uv.index]] pytorch-cpu` to `pyproject.toml`, and `uv.lock` now names `download.pytorch.org` and `download-r2.pytorch.org`.
+- The verifier setup guard refuses hosts outside the toolchain registries unless the project lists them in `sandbox_setup_allow`.
+- The life-graph `sandbox_setup` already skips torch/nvidia/triton, so nothing is actually fetched from those hosts.
+
+**Fix 1:** the owner added both hosts to the life-graph project's `sandbox_setup_allow`, at 03:56 UTC with the owner key. Adding allowed hosts is an owner-only loosening, because auto_merge is on. The call is `PATCH /api/v1/kernel/projects/{id}` with `X-Tenant-ID: raja`; the dashboard has no form for project settings. The guard scan on master went from 31 violations to 0.
+
+**Cause 2, the sandbox images were gone:**
+- `/etc/cron.weekly/gh-runner-prune` (added 2026-10-13 for the self-hosted CI runners) runs `docker system prune -af --filter until=168h`.
+- The sandbox images are used for only minutes per task, so 7 days after they were built (11-18) the 11-22 run deleted all four:
+  - `life-graph-verifier:py3.12-821beec`
+  - `life-graph-verifier:node22-821beec`
+  - `life-graph-sandbox-egress:6ce846a`
+  - `life-graph-claude-driver:a3aa3f4-cli2.1.328`
+
+**Fix 2:** all four were rebuilt at the same tags, from the commits the tags name (`git archive`). The claude-driver image was built with the installed CLI, which is 2.1.328. Each image carries the label `life-graph.keep=true`.
+
+**Still open:** the prune job must skip that label (`--filter 'label!=life-graph.keep'`). Editing the root-owned cron file was refused by the agent's permission check, so it needs the owner. Until that is done, the images will be deleted again at the next weekly run after 2026-11-30.
+
+**Verified:** test task 1e2261c4 (a new unit test file) passed every check, including `tests_pass` on the full unit suite in the no-network sandbox (6727 passed). This also confirms the #313 network-test fix end to end.
+
+**Rollback:** remove the two hosts from `sandbox_setup_allow`. The images are additive.
