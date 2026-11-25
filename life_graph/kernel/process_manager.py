@@ -91,6 +91,7 @@ class ProcessManager:
         session_id: uuid.UUID | None = None,
         project_id: uuid.UUID | None = None,
         tool_override: list[str] | None = None,
+        retry_count: int = 0,
     ) -> dict[str, Any]:
         """Spawn a new agent task (like fork + exec).
 
@@ -126,6 +127,9 @@ class ProcessManager:
                 fall back to the persona's own `allowed_tools`.
                 Safety-load-bearing: this is how scheduled
                 action-role runs are forced read-only.
+            retry_count: Which retry this run is (0 = the first try). Set
+                by `_retry_task` only; `_fail_task` stops retrying once a
+                failed row's count reaches its max_retries.
 
         Returns:
             Dict with the created task's id and status.
@@ -161,6 +165,7 @@ class ProcessManager:
                 input=input_data,
                 timeout_seconds=timeout,
                 max_retries=retries,
+                retry_count=retry_count,
                 parent_task_id=parent_task_id,
                 root_task_id=root_task_id,
                 depth=depth,
@@ -215,20 +220,39 @@ class ProcessManager:
             "status": "queued",
         }
 
+    def stop_local(self, task_id: uuid.UUID) -> bool:
+        """Stop this task's run if THIS process is running it. No DB write.
+
+        Returns True if a live asyncio task was found and told to stop. False
+        if this process does not hold it: already finished, never started
+        here, or running in another process (e.g. the ARQ worker). The kernel
+        cancel route calls this for the task and each delegated descendant;
+        the DB status and capability revocation are done by
+        DelegationEngine.cancel_task.
+        """
+        bg_task = self._running.pop(task_id, None)
+        if bg_task is None or bg_task.done():
+            return False
+        bg_task.cancel()
+        return True
+
     async def cancel(self, task_id: uuid.UUID, tenant_id: str) -> bool:
-        """Cancel a running or queued task.
+        """Cancel one task: stop its local run (if any) and mark it cancelled.
+
+        Only this one task: delegated children are not touched. The kernel
+        cancel route cascades with DelegationEngine.cancel_task + stop_local
+        instead.
 
         Args:
             task_id: The task to cancel.
             tenant_id: Tenant scope for validation.
 
         Returns:
-            True if the task was cancelled, False if not found.
+            True if this process was running the task and stopped it. False
+            if it was not running here (queued, finished, or in another
+            process); the row is marked cancelled either way.
         """
-        bg_task = self._running.get(task_id)
-        if bg_task is not None:
-            bg_task.cancel()
-            self._running.pop(task_id, None)
+        held = self.stop_local(task_id)
 
         await self._update_task_status(
             task_id,
@@ -246,7 +270,7 @@ class ProcessManager:
         )
 
         logger.info("Cancelled task %s", task_id)
-        return True
+        return held
 
     @property
     def running_count(self) -> int:
@@ -383,10 +407,29 @@ class ProcessManager:
         depth: int = 0,
         tool_override: list[str] | None = None,
     ) -> None:
-        """Run the agent under semaphore + timeout control."""
-        async with self._semaphore:
-            from life_graph.core.task_context import set_task_context
+        """Run the agent under semaphore + timeout control.
 
+        On success the result is saved first and only then is the run's
+        top-level "done" sent to the chat stream: a client that sees "done"
+        and at once regenerates or resends must find the row completed, not
+        get 409 "still being written".
+        """
+        from life_graph.core.task_context import set_task_context
+        from life_graph.services.chat_stream import get_chat_stream_bus
+
+        try:
+            await self._semaphore.acquire()
+        except asyncio.CancelledError:
+            # Stopped while it waited for a slot (stop_local on a queued
+            # task of a cancelled tree): end a stream that may be waiting on
+            # it, as the cancel of a running task does below.
+            stream_key = str(root_task_id or task_id)
+            self._publish_terminal_bus_event(
+                stream_key, task_id, agent_name, depth, "Task cancelled"
+            )
+            get_chat_stream_bus().discard(stream_key)
+            raise
+        try:
             set_task_context(
                 task_id=task_id,
                 tenant_id=tenant_id,
@@ -394,13 +437,33 @@ class ProcessManager:
                 depth=depth,
             )
 
-            await self._update_task_status(
-                task_id,
-                "running",
-                started_at=datetime.now(UTC),
-            )
-
             stream_key = str(root_task_id or task_id)
+            bus = get_chat_stream_bus()
+            # The run's closing events ("done", and the "partial_error" the
+            # orchestrator sends just before a failed run's "done"), kept
+            # back by _run_agent until the result is saved.
+            terminal: list[dict[str, Any]] = []
+
+            try:
+                running = await self._mark_running(task_id)
+            except asyncio.CancelledError:
+                # Stopped during this write: end the stream like any cancel.
+                # (Any other error here still propagates, as it always has.)
+                self._publish_terminal_bus_event(
+                    stream_key, task_id, agent_name, depth, "Task cancelled"
+                )
+                bus.discard(stream_key)
+                raise
+            if not running:
+                # Cancelled while it waited for a slot (a cancelled tree's
+                # queued child, or a cancel from another process): don't
+                # run it, and end a stream that may be waiting on it.
+                logger.info("Task %s was cancelled before it started", task_id)
+                self._publish_terminal_bus_event(
+                    stream_key, task_id, agent_name, depth, "Task cancelled"
+                )
+                bus.discard(stream_key)
+                return
 
             try:
                 async with asyncio.timeout(timeout):
@@ -410,6 +473,7 @@ class ProcessManager:
                         input_data,
                         persona,
                         tool_override=tool_override,
+                        terminal_sink=terminal,
                     )
                 await self._complete_task(
                     task_id,
@@ -417,8 +481,10 @@ class ProcessManager:
                     agent_name,
                     result,
                 )
-                # Success: the orchestrator's own "done" event was already
-                # published to the bus by _run_agent -- nothing more to do.
+                # Saved, so now the stream may end. If saving raised, the
+                # except below fails the task and sends its error instead.
+                for payload in terminal:
+                    bus.publish(stream_key, payload)
 
             except TimeoutError:
                 error_msg = f"Task {task_id} timed out after {timeout}s"
@@ -462,9 +528,9 @@ class ProcessManager:
                 # Reclaim bus state for tasks nobody streamed (route/cron/
                 # watchers) -- a no-op if an SSE subscriber is attached, since
                 # that path's own close()/cleanup already handles it.
-                from life_graph.services.chat_stream import get_chat_stream_bus
-
-                get_chat_stream_bus().discard(stream_key)
+                bus.discard(stream_key)
+        finally:
+            self._semaphore.release()
 
     def _publish_terminal_bus_event(
         self,
@@ -509,6 +575,7 @@ class ProcessManager:
         input_data: dict[str, Any],
         persona: dict[str, Any],
         tool_override: list[str] | None = None,
+        terminal_sink: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Execute the agent via the orchestrator.
 
@@ -524,6 +591,13 @@ class ProcessManager:
                 run (rather than merging with it). Used to force
                 scheduled action-role runs onto a read-only tool
                 set — safety-load-bearing, do not remove.
+            terminal_sink: When given (``_execute_task`` does), the run's
+                closing events -- "done" and "partial_error" -- are not
+                published here but appended to this list as bus payloads,
+                in order, for the caller to publish once the result is
+                saved. Without it they are published as they come, except
+                that a sources-checked run's "done" still waits for its
+                source note (below).
 
         Returns:
             Dict with 'response' text and 'token_count'.
@@ -719,7 +793,16 @@ class ProcessManager:
         check_sources = sources.required_for(agent_name)
         response_parts: list[str] = []
         tool_results: list[str] = []
-        held_done: dict | None = None
+        # Events kept back from the stream until the end of the run: the
+        # closing events when the caller asked for them (terminal_sink), and
+        # a sources-checked run's "done", so its note can go first.
+        held: list[dict[str, Any]] = []
+        if terminal_sink is not None:
+            hold_types = {"done", "partial_error"}
+        elif check_sources:
+            hold_types = {"done"}
+        else:
+            hold_types = set()
         token_count = 0
 
         from life_graph.services.llm.resilient import only_models
@@ -746,10 +829,8 @@ class ProcessManager:
                     data = _json.loads(event_str.removeprefix("data: ").strip())
                 except (ValueError, KeyError):
                     continue
-                if check_sources and data.get("type") == "done":
-                    # Held back so a source note can still reach a streaming chat
-                    # client before the stream ends.
-                    held_done = data
+                if data.get("type") in hold_types:
+                    held.append(data)
                     continue
                 if stream_key is not None:
                     bus.publish(stream_key, {**meta, "event": data})
@@ -801,11 +882,15 @@ class ProcessManager:
             # the result, so nothing more is streamed for it.
             checked = out["response"]
             note = checked[len(response) :] if checked.startswith(response) else ""
-            if stream_key is not None:
-                if note:
-                    bus.publish(stream_key, {**meta, "event": {"type": "token", "content": note}})
-                if held_done is not None:
-                    bus.publish(stream_key, {**meta, "event": held_done})
+            if stream_key is not None and note:
+                bus.publish(stream_key, {**meta, "event": {"type": "token", "content": note}})
+        if stream_key is not None:
+            for event in held:
+                payload = {**meta, "event": event}
+                if terminal_sink is not None:
+                    terminal_sink.append(payload)
+                else:
+                    bus.publish(stream_key, payload)
         return out
 
     # ── State Transitions ─────────────────────────────────
@@ -817,7 +902,13 @@ class ProcessManager:
         agent_name: str,
         result: dict[str, Any],
     ) -> None:
-        """Mark a task as completed and emit event."""
+        """Mark a task as completed and emit event.
+
+        A row already ``cancelled`` stays cancelled: a run that finishes
+        after its cancel (it was in another process, such as the ARQ worker,
+        or the cancel landed while this one was saving) does not turn it back
+        into ``completed``, and no TASK_COMPLETED is emitted for it.
+        """
         now = datetime.now(UTC)
         token_usage = {
             "total_tokens": result.get("token_count", 0),
@@ -826,7 +917,7 @@ class ProcessManager:
         async with self._session_factory() as session:
             stmt = (
                 update(AgentTask)
-                .where(AgentTask.id == task_id)
+                .where(AgentTask.id == task_id, AgentTask.status != "cancelled")
                 .values(
                     status="completed",
                     result=result,
@@ -835,8 +926,11 @@ class ProcessManager:
                     updated_at=now,
                 )
             )
-            await session.execute(stmt)
+            saved = (await session.execute(stmt)).rowcount
             await session.commit()
+        if not saved:
+            logger.info("Task %s finished after it was cancelled; left cancelled", task_id)
+            return
 
         await event_bus.emit(
             EventType.TASK_COMPLETED,
@@ -862,6 +956,9 @@ class ProcessManager:
     ) -> None:
         """Mark a task as failed, attempt retry if eligible.
 
+        A row already ``cancelled`` stays cancelled, with no event and no
+        retry: a run that dies after its cancel is not a failure to retry.
+
         Args:
             tool_override: Carried through from the original run so a
                 retry (see `_retry_task`) re-spawns under the SAME tool
@@ -877,21 +974,29 @@ class ProcessManager:
         retry_count = 0
         max_retries = 0
         input_data: dict[str, Any] = {}
+        root_task_id: uuid.UUID | None = None
+        depth = 0
 
         async with self._session_factory() as session:
             stmt = select(AgentTask).where(AgentTask.id == task_id)
             result = await session.execute(stmt)
             task = result.scalar_one_or_none()
             if task is not None:
+                if task.status == "cancelled":
+                    logger.info("Task %s failed after it was cancelled; left cancelled", task_id)
+                    return
                 retry_count = task.retry_count
                 max_retries = task.max_retries
                 input_data = task.input or {}
+                root_task_id = task.root_task_id
+                depth = task.depth
 
-        # Update status
+        # Update status. The WHERE also covers a cancel that lands between
+        # the read above and this write.
         async with self._session_factory() as session:
             stmt = (
                 update(AgentTask)
-                .where(AgentTask.id == task_id)
+                .where(AgentTask.id == task_id, AgentTask.status != "cancelled")
                 .values(
                     status=status,
                     error=error,
@@ -922,6 +1027,9 @@ class ProcessManager:
                 input_data,
                 retry_count,
                 tool_override=tool_override,
+                max_retries=max_retries,
+                root_task_id=root_task_id,
+                depth=depth,
             )
 
     async def _retry_task(
@@ -932,17 +1040,32 @@ class ProcessManager:
         input_data: dict[str, Any],
         retry_count: int,
         tool_override: list[str] | None = None,
+        *,
+        max_retries: int = 0,
+        root_task_id: uuid.UUID | None = None,
+        depth: int = 0,
     ) -> None:
         """Schedule a retry with exponential backoff.
 
         Creates a new task linked to the original via
         parent_task_id. Backoff delay = 2^retry_count seconds.
 
+        The retry keeps its place in the chain: it is spawned with
+        ``retry_count + 1`` and the original's ``max_retries``, so a task that
+        always raises stops after max_retries retries. Before, each retry was
+        a fresh row with retry_count 0 and the default max_retries, and the
+        chain never ended. It also keeps the original's ``root_task_id`` and
+        ``depth``, so a retried delegated child stays in its tree (and in its
+        root's stream) instead of becoming a new depth-0 task.
+
         Args:
             tool_override: Re-applied to the re-spawned task so a
                 retried read-only scheduled run stays read-only
                 instead of falling back to the persona's own
                 `allowed_tools`.
+            max_retries: The original's max_retries, carried to the retry.
+            root_task_id: The original's root (None for a root task).
+            depth: The original's delegation depth.
         """
         delay = 2**retry_count
         new_retry = retry_count + 1
@@ -955,6 +1078,12 @@ class ProcessManager:
         )
 
         await asyncio.sleep(delay)
+
+        if await self._cancelled_in_tree(original_task_id, tenant_id):
+            # Cancelled during the backoff, the task itself or a task above
+            # it (a cancel cascades down from the tree it belongs to).
+            logger.info("Not retrying task %s: it or its tree was cancelled", original_task_id)
+            return
 
         # Update retry count on original
         async with self._session_factory() as session:
@@ -976,10 +1105,69 @@ class ProcessManager:
             input_data,
             task_name=f"retry-{new_retry}-of-{original_task_id!s:.8}",
             parent_task_id=original_task_id,
+            root_task_id=root_task_id,
+            depth=depth,
+            max_retries=max_retries,
+            retry_count=new_retry,
             tool_override=tool_override,
         )
 
     # ── Helpers ───────────────────────────────────────────
+
+    async def _mark_running(self, task_id: uuid.UUID) -> bool:
+        """Set the task running, unless it was cancelled first.
+
+        Returns False only when the row is ``cancelled``: then it must not
+        run. Any other reason the update matched nothing (no row, another
+        tenant's context) keeps the old behaviour and runs it.
+        """
+        now = datetime.now(UTC)
+        async with self._session_factory() as session:
+            stmt = (
+                update(AgentTask)
+                .where(
+                    AgentTask.id == task_id,
+                    AgentTask.tenant_id == get_current_tenant_id(),
+                    AgentTask.status != "cancelled",
+                )
+                .values(status="running", started_at=now, updated_at=now)
+            )
+            updated = (await session.execute(stmt)).rowcount
+            await session.commit()
+            if updated:
+                return True
+            current = (
+                await session.execute(
+                    select(AgentTask.status).where(
+                        AgentTask.id == task_id,
+                        AgentTask.tenant_id == get_current_tenant_id(),
+                    )
+                )
+            ).scalar_one_or_none()
+        return current != "cancelled"
+
+    async def _cancelled_in_tree(self, task_id: uuid.UUID, tenant_id: str) -> bool:
+        """True if this task or any task above it (parent chain) is cancelled."""
+        seen: set[uuid.UUID] = set()
+        current: uuid.UUID | None = task_id
+        async with self._session_factory() as session:
+            # Bounded: delegation depth plus a chain of retries is short, and
+            # `seen` stops a malformed cycle.
+            while current is not None and current not in seen and len(seen) < 50:
+                seen.add(current)
+                row = (
+                    await session.execute(
+                        select(AgentTask.status, AgentTask.parent_task_id).where(
+                            AgentTask.id == current, AgentTask.tenant_id == tenant_id
+                        )
+                    )
+                ).first()
+                if row is None:
+                    return False
+                if row.status == "cancelled":
+                    return True
+                current = row.parent_task_id
+        return False
 
     async def _update_task_status(
         self,
