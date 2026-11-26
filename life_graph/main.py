@@ -30,7 +30,12 @@ from life_graph.api.middleware import (
 )
 from life_graph.api.multimodal import router as multimodal_router
 from life_graph.api.responses import InvalidCursorError, error_response, http_error_body
-from life_graph.api.websocket import websocket_endpoint, ws_event_handler
+from life_graph.api.websocket import (
+    start_relay,
+    stop_relay,
+    websocket_endpoint,
+    ws_event_handler,
+)
 from life_graph.config import settings
 from life_graph.core.errors import DomainError
 from life_graph.core.events import enable_redis_bridge, event_bus
@@ -572,10 +577,13 @@ async def lifespan(app: FastAPI):
     event_bus.subscribe_all(ws_event_handler)
     logger.info("WebSocket event handler registered")
 
-    # Startup — Redis
+    # Startup — Redis. The relay sends what ws_event_handler publishes to Redis
+    # on to this process's sockets (api/websocket.py start_subscriber).
+    app.state.ws_relay = None
     with startup_step(report, "redis"):
         await init_redis()
         enable_redis_bridge()
+        app.state.ws_relay = start_relay()
 
     # Startup — wire preference → knowledge graph sync
     with startup_step(report, "preference_graph_sync"):
@@ -649,6 +657,7 @@ async def lifespan(app: FastAPI):
     # Shutdown — close the shared arq pool, then Redis
 
     await close_arq_pool()
+    await stop_relay(app.state.ws_relay)
     await close_redis()
 
     # Shutdown — close DB
@@ -810,6 +819,7 @@ if settings.is_full_profile:
     from life_graph.api import assistant as assistant_api
     from life_graph.api import brief as brief_api
     from life_graph.api import connectors as connectors_api
+    from life_graph.api import context as context_api
     from life_graph.api import conversations as conversations_api
 
     # The phone app (docs/design/12_android_app_plan.md): pairing, and the only
@@ -870,6 +880,8 @@ if settings.is_full_profile:
     v1_router.include_router(devices_api.router)
     v1_router.include_router(jarvis_api.router)
     v1_router.include_router(vault_api.router)
+    # M8 Stage 1: read-only context snapshot (services/memory/snapshot.py).
+    v1_router.include_router(context_api.router)
 
 app.include_router(v1_router)
 
