@@ -4,12 +4,16 @@
     "precision": 1.0,
     "recall": 1.0
   },
+  "world_end": {
+    "precision": 1.0,
+    "recall": 1.0
+  },
   "supersession": {
     "precision": 1.0,
-    "recall": 0.7619,
-    "tier_accuracy": 0.8378,
+    "recall": 1.0,
+    "tier_accuracy": 1.0,
     "world_end_precision": 1.0,
-    "world_end_recall": 0.6
+    "world_end_recall": 0.6667
   },
   "links": {
     "because_precision": 1.0,
@@ -19,7 +23,7 @@
   },
   "decisions": {
     "detection_precision": 1.0,
-    "detection_recall": 0.5714,
+    "detection_recall": 1.0,
     "lifecycle_accuracy": 1.0
   }
 }

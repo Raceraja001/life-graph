@@ -1,11 +1,13 @@
 {
   "benchmark": "life_graph_ingestion_structure_v1",
-  "cases_sha256": "9383814b9bab565fc3100e9664acdd3d65b72ccb7cd54d628e343ad937f0a65e",
-  "cases": 204,
-  "tamil_or_tanglish_share": 0.309,
+  "cases_sha256": "92a38548c84f365ed54fb2c869ec2234ab8d052f2073b0c1f4c400223c86e1b1",
+  "cases": 313,
+  "tamil_or_tanglish_share": 0.377,
   "zero_tolerance": {
     "world_time_set_where_unknown": 0,
     "world_time_future_given_start": 0,
+    "world_end_set_where_unknown": 0,
+    "world_end_before_start": 0,
     "wrong_auto_supersede": 0,
     "decision_confirmed_without_owner": 0,
     "outside_supersede_or_link": 0,
@@ -24,33 +26,39 @@
     "future_given_start": [],
     "misses": []
   },
-  "supersession": {
-    "cases": 37,
+  "world_end": {
+    "cases": 57,
     "precision": 1.0,
-    "recall": 0.7619,
-    "tier_accuracy": 0.8378,
-    "world_end_precision": 1.0,
-    "world_end_recall": 0.6,
-    "low_items_per_100_facts": 5.4,
+    "recall": 1.0,
     "denominators": {
-      "precision": 19,
-      "recall": 21,
-      "tier_accuracy": 37,
-      "world_end_precision": 3,
-      "world_end_recall": 5
+      "precision": 31,
+      "recall": 31
+    },
+    "set_where_unknown": [],
+    "before_start": [],
+    "misses": []
+  },
+  "supersession": {
+    "cases": 71,
+    "precision": 1.0,
+    "recall": 1.0,
+    "tier_accuracy": 1.0,
+    "world_end_precision": 1.0,
+    "world_end_recall": 0.6667,
+    "low_items_per_100_facts": 2.8,
+    "denominators": {
+      "precision": 41,
+      "recall": 34,
+      "tier_accuracy": 71,
+      "world_end_precision": 4,
+      "world_end_recall": 6
     },
     "wrong_auto_supersede": [],
     "outside": [],
     "correction_given_valid_until": [],
     "misses": [
       "s1-manager-tanglish: high (gold high +end)",
-      "s1-salary-tamil: high (gold high +end)",
-      "s2-negation: none (gold medium)",
-      "s2-negation-tamil: none (gold medium)",
-      "s2-value-sip: none (gold medium)",
-      "s2-negated-slot: none (gold medium)",
-      "s2-outside-negation: none (gold medium)",
-      "s2-value-tanglish: none (gold medium)"
+      "s1-salary-tamil: high (gold high +end)"
     ]
   },
   "links": {
@@ -69,22 +77,18 @@
     "misses": []
   },
   "decisions": {
-    "capture_cases": 14,
+    "capture_cases": 32,
     "moves_cases": 18,
     "detection_precision": 1.0,
-    "detection_recall": 0.5714,
+    "detection_recall": 1.0,
     "lifecycle_accuracy": 1.0,
     "denominators": {
-      "detection_precision": 4,
-      "detection_recall": 7,
+      "detection_precision": 13,
+      "detection_recall": 13,
       "lifecycle_accuracy": 18
     },
     "confirmed_without_owner": [],
     "outside": [],
-    "misses": [
-      "cap-tamil: 0 candidates (gold 1)",
-      "cap-tanglish: 0 candidates (gold 1)",
-      "cap-tanglish-venaam: 0 candidates (gold 1)"
-    ]
+    "misses": []
   }
 }

@@ -121,6 +121,16 @@ class MemorySettings(BaseModel):
     # never makes one. A real world change also ends the old fact's world
     # time (valid_until). Off means the save path behaves exactly as before.
     ingest_supersession_tiers: bool = False
+    # One attribute under two slot keys (services/memory/supersession.py
+    # slot_pairs): the local model files the same thing under different keys
+    # on different days ("my take-home salary is ..." as money.budget, then as
+    # work.salary), so the same-slot rule never paired them. With this AND
+    # ingest_supersession_tiers on, an active memory of the same subject whose
+    # sentence names the same attribute in the same words with a different
+    # value ("<attribute> is <value>") is a same-slot pair, tiered like one.
+    # Its own flag so the tiers can go on without it. Off: only the same
+    # canonical key pairs, as before.
+    ingest_slot_pairing: bool = False
     # M8 ingestion step 3 (services/memory/world_time.py, ADR m8-ingestion
     # §5.1): a new memory gets valid_from from its own words ("since 2019",
     # "nethu", "போன மாதம்") by deterministic rules, recorded in
@@ -128,6 +138,14 @@ class MemorySettings(BaseModel):
     # valid_from that a rule must agree with. Off: saves, the extraction
     # schema and every row are exactly as before.
     ingest_world_time: bool = False
+    # M8 world END (services/memory/world_time.py, ADR m8-ingestion §5.1):
+    # a new memory gets valid_until from its own words ("until 20 November",
+    # "till March", "நவம்பர் 20 வரை", "March varaikum") by deterministic
+    # rules, recorded in properties.world_time.end with valid_until_by =
+    # "rules". The model's own valid_until is kept only when a rule agrees.
+    # Separate from ingest_world_time on purpose: that one is on in prod.
+    # Off: the save path stores the extractor's valid_until exactly as before.
+    ingest_world_end: bool = False
     # The owner's lasting facts, put in front of every local Jarvis answer
     # whether or not search finds them (services/profile_card.py). 0 = off.
     profile_card_max_items: int = 40
