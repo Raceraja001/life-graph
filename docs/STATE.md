@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-27 11:44 UTC` from `master` @ `cf6af37`
+Generated `2026-11-28 04:57 UTC` from `master` @ `0b0febc`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-11-27 11:44 UTC` from `master` @ `cf6af37`
 
 | | |
 |---|---|
-| HTTP operations | **398** across 345 paths, 47 tags |
+| HTTP operations | **402** across 349 paths, 47 tags |
 | Database tables | **89** |
-| Migrations | **62** (head: `062_telegram_capture_idempotency`) |
+| Migrations | **63** (head: `063_decision_superseded_at`) |
 | Event types | **79** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **36** |
-| Config settings | **336** (prefix `LIFE_GRAPH_`) |
-| Test functions | **6173** in 662 files |
+| Config settings | **340** (prefix `LIFE_GRAPH_`) |
+| Test functions | **6398** in 681 files |
 | Dashboard pages | **23** |
-| Python | 531 files, 153,728 lines |
+| Python | 536 files, 156,593 lines |
 
 ---
 
 ## HTTP API
 
-398 operations, grouped by OpenAPI tag.
+402 operations, grouped by OpenAPI tag.
 
 ### `assistant` — 41
 
@@ -270,6 +270,29 @@ Generated `2026-11-27 11:44 UTC` from `master` @ `cf6af37`
 | DELETE | `/api/v1/admin/webhooks/{webhook_id}` | Delete a webhook |
 | POST | `/api/v1/admin/webhooks/{webhook_id}/test` | Test a webhook |
 
+### `judgment-engine` — 18
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/judgment/calibration` | Get calibration data |
+| GET | `/api/v1/judgment/calibration/curve` | Get calibration curve data |
+| POST | `/api/v1/judgment/calibration/recompute` | Recompute calibration snapshots now |
+| POST | `/api/v1/judgment/challenge` | Create adversarial challenge |
+| POST | `/api/v1/judgment/challenge/{challenge_id}/resolve` | Resolve a challenge |
+| GET | `/api/v1/judgment/decisions` | List decisions |
+| POST | `/api/v1/judgment/decisions` | Create a decision |
+| GET | `/api/v1/judgment/decisions/{decision_id}` | Get decision with predictions |
+| POST | `/api/v1/judgment/decisions/{decision_id}/confirm` | Confirm a candidate decision (owner) |
+| POST | `/api/v1/judgment/decisions/{decision_id}/discard` | Discard a candidate decision (owner) |
+| POST | `/api/v1/judgment/decisions/{decision_id}/review` | Mark a decision reviewed (owner) |
+| POST | `/api/v1/judgment/decisions/{decision_id}/supersede` | Supersede a decision (owner) |
+| GET | `/api/v1/judgment/predictions` | List predictions |
+| POST | `/api/v1/judgment/predictions` | Create a prediction |
+| POST | `/api/v1/judgment/predictions/{prediction_id}/accept` | Accept a suggested prediction |
+| POST | `/api/v1/judgment/predictions/{prediction_id}/dismiss` | Dismiss a suggested prediction |
+| POST | `/api/v1/judgment/predictions/{prediction_id}/resolve` | Resolve a prediction |
+| GET | `/api/v1/judgment/stats` | Judgment dashboard stats |
+
 ### `connectors` — 15
 
 | Method | Path | Summary |
@@ -289,25 +312,6 @@ Generated `2026-11-27 11:44 UTC` from `master` @ `cf6af37`
 | POST | `/api/v1/connectors/items/{item_id}/remind` | Turn a promise from sent mail into a reminder |
 | GET | `/api/v1/connectors/recommend` | Suggested auth method for an address |
 | GET | `/api/v1/connectors/today` | Today's events and mail waiting on you (dashboard view) |
-
-### `judgment-engine` — 14
-
-| Method | Path | Summary |
-|---|---|---|
-| GET | `/api/v1/judgment/calibration` | Get calibration data |
-| GET | `/api/v1/judgment/calibration/curve` | Get calibration curve data |
-| POST | `/api/v1/judgment/calibration/recompute` | Recompute calibration snapshots now |
-| POST | `/api/v1/judgment/challenge` | Create adversarial challenge |
-| POST | `/api/v1/judgment/challenge/{challenge_id}/resolve` | Resolve a challenge |
-| GET | `/api/v1/judgment/decisions` | List decisions |
-| POST | `/api/v1/judgment/decisions` | Create a decision |
-| GET | `/api/v1/judgment/decisions/{decision_id}` | Get decision with predictions |
-| GET | `/api/v1/judgment/predictions` | List predictions |
-| POST | `/api/v1/judgment/predictions` | Create a prediction |
-| POST | `/api/v1/judgment/predictions/{prediction_id}/accept` | Accept a suggested prediction |
-| POST | `/api/v1/judgment/predictions/{prediction_id}/dismiss` | Dismiss a suggested prediction |
-| POST | `/api/v1/judgment/predictions/{prediction_id}/resolve` | Resolve a prediction |
-| GET | `/api/v1/judgment/stats` | Judgment dashboard stats |
 
 ### `watchers` — 14
 
@@ -714,7 +718,7 @@ Generated `2026-11-27 11:44 UTC` from `master` @ `cf6af37`
 | `life_graph.capture_events` | 12 | ✓ | `—` |
 | `life_graph.challenges` | 9 | ✓ | `—` |
 | `life_graph.corrections` | 10 | ✓ | `—` |
-| `life_graph.decisions` | 19 | ✓ | `—` |
+| `life_graph.decisions` | 20 | ✓ | `—` |
 | `life_graph.driver_stats` | 10 | ✓ | `—` |
 | `life_graph.interview_questions` | 12 | ✓ | `—` |
 | `life_graph.predictions` | 15 | ✓ | `—` |
@@ -1029,9 +1033,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-62 revisions, head `062_telegram_capture_idempotency`.
+63 revisions, head `063_decision_superseded_at`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at`
 
 ---
 
@@ -1041,16 +1045,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 505 | 5125 |
-| `tests/integration/` | 156 | 1036 |
+| `tests/unit/` | 516 | 5317 |
+| `tests/integration/` | 164 | 1069 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **662** | **6173** |
+| **total** | **681** | **6398** |
 
 ---
 
 ## Configuration
 
-336 settings, all overridable by environment variable.
+340 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1115,6 +1119,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_MEMORY_FORM_FILL` | `True` |
 | `LIFE_GRAPH_CONTEXT_SNAPSHOT_SHADOW` | `False` |
 | `LIFE_GRAPH_CONTEXT_CHANGE_SHADOW` | `False` |
+| `LIFE_GRAPH_INGEST_TYPED_LINKS` | `False` |
+| `LIFE_GRAPH_DECISION_LIFECYCLE` | `False` |
+| `LIFE_GRAPH_INGEST_SUPERSESSION_TIERS` | `False` |
+| `LIFE_GRAPH_INGEST_WORLD_TIME` | `False` |
 | `LIFE_GRAPH_PROFILE_CARD_MAX_ITEMS` | `40` |
 | `LIFE_GRAPH_DECAY_DEFAULT_LAMBDA` | `0.1` |
 | `LIFE_GRAPH_DEDUP_ENABLED` | `True` |
