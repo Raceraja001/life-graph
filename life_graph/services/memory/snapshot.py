@@ -134,6 +134,15 @@ they are left out of equality, and a determinism check must leave them out too
 The budget (:class:`Budget`, default 40 items / 6000 characters of content,
 300 per item) is hard: what does not fit is counted as ``over_budget``.
 
+Precision experiments (services/memory/snapshot_experiments.py) are for the
+M8 eval only. They run only when a caller passes ``experiments`` (the eval's
+``--experiments``); nothing else does, and with none the snapshot is exactly
+the one described here. Production code can reach only the fixed sets of
+``snapshot_experiments.MODES`` through ``mode`` (settings
+``context_precision_mode`` for the API, off by default, and
+``context_precision_shadow``, which compares a mode with the default
+snapshot in the turn trace: :func:`shadow_precision`).
+
 What Stage 1 does not do: projects, tasks, connectors, feedback, prompts.
 The kernel only builds a snapshot in shadow mode
 (settings.context_snapshot_shadow) and keeps :meth:`ContextSnapshot.compact`
@@ -156,6 +165,7 @@ import logging
 import time
 import unicodedata
 import uuid
+import weakref
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -164,12 +174,14 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import defer
 
 from life_graph import runtime
+from life_graph.config import settings
 from life_graph.core import evidence as ev
 from life_graph.core.tenant import get_current_tenant_id, tenant_scope
 from life_graph.core.trust import is_excluded_from_agents
 from life_graph.models.db import Approval, Decision, Intention, Memory, MemoryLink
 from life_graph.services import decision_lifecycle
 from life_graph.services.memory import retrieval, sufficiency
+from life_graph.services.memory import snapshot_experiments as xp
 from life_graph.services.memory.context import search_text
 from life_graph.storage.database import async_session
 
@@ -212,6 +224,11 @@ REASON_SCORE = {
     CURRENT_DECISION: 0.21,
     retrieval.NEIGHBOUR: 0.20,
     retrieval.COLD_TIER: 0.10,
+    # Only the eval-only links experiment (C) gives this reason.
+    xp.LINKED_EVIDENCE: 0.35,
+    # Only the eval-only structural recall options give these (H, I).
+    xp.GOAL_RECORD: 0.30,
+    xp.UNDATED_INTENTION: 0.22,
 }
 
 #: Freshness classes: (upper bound in days, name), checked in order.
@@ -235,6 +252,10 @@ EXCLUSION_POOL = 20
 POOL_STATUSES = ("active", "pending", "superseded")
 #: Shadow mode's time box (kernel/process_manager.py).
 SHADOW_TIMEOUT_S = 1.0
+#: The precision-mode shadow comparison's own time box (shadow_precision):
+#: separate from SHADOW_TIMEOUT_S so a slow default snapshot does not starve
+#: it and bias the sample towards fast turns.
+SHADOW_PRECISION_TIMEOUT_S = 1.0
 #: The clock stage timings read (a test replaces it; the event loop keeps its own).
 _clock = time.monotonic
 #: The stages ``timings_ms`` reports, in this order.
@@ -248,6 +269,9 @@ TIMING_STAGES = (
     "relations",
     "total",
 )
+#: The order timings are reported in: TIMING_STAGES plus ``experiments``, the
+#: eval-only experiments' stage (absent unless one is on).
+REPORTED_STAGES = (*TIMING_STAGES[:-2], "experiments", *TIMING_STAGES[-2:])
 
 #: The learned link type: shown as the ``neighbour`` reason, never as a relation.
 LEARNED_LINK = "ASSOCIATED"
@@ -426,6 +450,13 @@ class ContextSnapshot:
     relations: tuple[ContextRelation, ...] = ()
     #: (stage, milliseconds) in TIMING_STAGES order; not part of equality.
     timings_ms: tuple[tuple[str, float], ...] = field(default=(), compare=False)
+    #: True when no view of the records could be built (empty query, the
+    #: embedding failed, a read failed). Not in to_dict, compact or equality:
+    #: callers that compare snapshots (shadow_precision) read it.
+    degraded: bool = field(default=False, compare=False)
+    #: The query's local embedding, so a second snapshot of the same turn does
+    #: not embed it again (shadow_precision). Never serialised, not in equality.
+    query_embedding: tuple[float, ...] | None = field(default=None, compare=False, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -763,12 +794,18 @@ def order_key(item: ContextItem) -> tuple[float, float, str, str]:
     )
 
 
-def apply_budget(items: list[ContextItem], budget: Budget) -> tuple[list[ContextItem], int, int]:
-    """(kept items in order, content characters used, how many did not fit)."""
+def apply_budget(
+    items: list[ContextItem], budget: Budget, key: Any = order_key
+) -> tuple[list[ContextItem], int, int]:
+    """(kept items in order, content characters used, how many did not fit).
+
+    *key* orders the items first: :func:`order_key` unless an eval-only
+    experiment ranks them (snapshot_experiments.ranked).
+    """
     kept: list[ContextItem] = []
     used = 0
     over = 0
-    for item in sorted(items, key=order_key):
+    for item in sorted(items, key=key):
         if len(kept) >= budget.max_items or used + len(item.content) > budget.max_chars:
             over += 1
             continue
@@ -1138,10 +1175,17 @@ class _Parts:
     abstention_reason: str | None = None
     #: Item key -> the words the sufficiency check reads (full text and labels).
     support: dict[str, str] = field(default_factory=dict)
+    #: Item key -> its memory row; only the eval-only experiments read it.
+    rows: dict[str, Any] = field(default_factory=dict)
+    #: Keys of question-independent items the question asks for by kind; only
+    #: the query-type experiment (B) fills it, so they count as answering.
+    asked: set[str] = field(default_factory=set)
 
-    def add(self, item: ContextItem, support_text: str) -> None:
+    def add(self, item: ContextItem, support_text: str, row: Any = None) -> None:
         self.items.append(item)
         self.support[item.source_ref.key()] = support_text
+        if row is not None:
+            self.rows[item.source_ref.key()] = row
 
     def exclude(self, reason: str, n: int = 1) -> None:
         if n:
@@ -1157,7 +1201,7 @@ class _Parts:
             self.timings[stage] = _ms_since(started)
 
     def timings_tuple(self) -> tuple[tuple[str, float], ...]:
-        return tuple((k, self.timings[k]) for k in TIMING_STAGES if k in self.timings)
+        return tuple((k, self.timings[k]) for k in REPORTED_STAGES if k in self.timings)
 
 
 def _ms_since(started: float) -> float:
@@ -1194,7 +1238,7 @@ async def _memories(
         else:
             kept.append(m)
     for m in kept:
-        parts.add(memory_item(m, ref, budget), memory_support_text(m))
+        parts.add(memory_item(m, ref, budget), memory_support_text(m), m)
     parts.sources.append("memories")
     # Near matches that did not make it, by reason: a second search over
     # every status with the same embedding (no model call).
@@ -1298,8 +1342,14 @@ def check_sufficiency(
 def is_insufficient(
     kept: list[ContextItem], parts: _Parts, suff: sufficiency.Sufficiency | None = None
 ) -> bool:
-    """Whether *kept* is not enough to answer from (see the module docstring)."""
-    answering = [i for i in kept if i.reason not in STANDING_REASONS]
+    """Whether *kept* is not enough to answer from (see the module docstring).
+
+    A question-independent item answers only when the query-type experiment
+    found the question asks for its kind (``parts.asked``, empty by default).
+    """
+    answering = [
+        i for i in kept if i.reason not in STANDING_REASONS or i.source_ref.key() in parts.asked
+    ]
     if not answering:
         return True
     if suff is not None and (suff.asks_for_gaps or suff.unsupported):
@@ -1361,13 +1411,39 @@ async def assemble_context(
     as_of: datetime | None = None,
     budget: Budget = DEFAULT_BUDGET,
     now: datetime | None = None,
+    experiments: frozenset[str] = frozenset(),
+    tunables: xp.Tunables | None = None,
+    mode: str = "",
+    query_embedding: list[float] | tuple[float, ...] | None = None,
 ) -> ContextSnapshot:
     """A bounded, read-only snapshot of what bears on *query* for the current tenant.
 
     *as_of* asks about an earlier instant (valid time); *now* is the wall clock
     (a test passes it for a byte-identical result). See the module docstring
     for the contract.
+
+    *experiments* is for the M8 eval only (scripts/eval_context_quality.py
+    ``--experiments``): option names or letters of
+    services/memory/snapshot_experiments.py, with *tunables* (the eval's
+    ``--xp-set``; default: the module's constants). Empty, the default, is the
+    normal snapshot; no setting, API or kernel path passes it.
+
+    *mode* is a precision mode (snapshot_experiments.MODES: "recall",
+    "precision"): a fixed experiment set with its own tunables, the only form
+    production code uses (settings.context_precision_mode). "" (the default)
+    is the normal snapshot. A mode cannot be combined with *experiments* or
+    *tunables*; an unknown one is a ValueError.
+
+    *query_embedding* is *query*'s embedding when the caller already has it
+    (a second snapshot of the same turn); the embed stage is then skipped.
     """
+    chosen = xp.parse(experiments)
+    picked = xp.mode(mode)
+    if picked is not None:
+        if chosen or tunables is not None:
+            raise ValueError("a precision mode cannot be combined with experiments or tunables")
+        chosen, tunables = picked.experiments, picked.tunables
+    tuned = tunables or xp.DEFAULT_TUNABLES
     started = _clock()
     parts = _Parts()
     ref = retrieval._ensure_utc(as_of or now or datetime.now(UTC))
@@ -1380,23 +1456,28 @@ async def assemble_context(
     }
     tenant_id = get_current_tenant_id()
     if not query.strip():
-        return ContextSnapshot(**base, explanation="Empty query: nothing was searched.")
+        return ContextSnapshot(
+            **base, explanation="Empty query: nothing was searched.", degraded=True
+        )
 
     def timings() -> tuple[tuple[str, float], ...]:
         parts.timings["total"] = _ms_since(started)
         return parts.timings_tuple()
 
-    try:
-        with parts.timed("embed"):
-            embedding = await runtime.get_memory_manager().generate_embedding(query)
-    except Exception as exc:  # noqa: BLE001 — no vector means no memory search, never a fallback
-        logger.warning("Context snapshot: embedding failed (%s)", type(exc).__name__)
-        embedding = None
+    embedding: list[float] | None = list(query_embedding) if query_embedding else None
+    if embedding is None:
+        try:
+            with parts.timed("embed"):
+                embedding = await runtime.get_memory_manager().generate_embedding(query)
+        except Exception as exc:  # noqa: BLE001 — no vector means no memory search, never a fallback
+            logger.warning("Context snapshot: embedding failed (%s)", type(exc).__name__)
+            embedding = None
     if not embedding:
         return ContextSnapshot(
             **base,
             explanation="The query could not be embedded locally, so memory was not searched.",
             timings_ms=timings(),
+            degraded=True,
         )
     try:
         await _memories(parts, tenant_id, query, embedding, ref, as_of, budget)
@@ -1404,17 +1485,32 @@ async def assemble_context(
             await _decisions(parts, tenant_id, query, ref, as_of, budget)
         with parts.timed("intentions"):
             await _intentions(parts, tenant_id, query, ref, as_of, budget)
-        kept, used, over = apply_budget(parts.items, budget)
-        # Typed links only between what the budget kept: a relation never
-        # points at something the snapshot does not hold.
-        with parts.timed("relations"):
-            await _relations(parts, tenant_id, kept)
+        if chosen:
+            kept, used, over = await _experiment_cut(
+                parts,
+                tenant_id,
+                query,
+                embedding,
+                ref,
+                as_of,
+                budget,
+                chosen,
+                tuned,
+                mode=picked.name if picked is not None else "",
+            )
+        else:
+            kept, used, over = apply_budget(parts.items, budget)
+            # Typed links only between what the budget kept: a relation never
+            # points at something the snapshot does not hold.
+            with parts.timed("relations"):
+                await _relations(parts, tenant_id, kept)
     except Exception as exc:  # noqa: BLE001 — a partial view must not pass as context
         logger.warning("Context snapshot: a read failed (%s)", type(exc).__name__)
         return ContextSnapshot(
             **base,
             explanation="Reading the records failed, so no context was assembled.",
             timings_ms=timings(),
+            degraded=True,
         )
     parts.exclude("over_budget", over)
     suff = check_sufficiency(query, kept, parts)
@@ -1432,7 +1528,439 @@ async def assemble_context(
         abstention_reason=parts.abstention_reason,
         relations=tuple(parts.relations),
         timings_ms=timings(),
+        query_embedding=tuple(embedding),
     )
+
+
+# ── Eval-only experiments (services/memory/snapshot_experiments.py) ──
+
+
+async def _links_touching(tenant_id: str, ids: list[uuid.UUID]) -> list[tuple[Any, ...]]:
+    """(source id, target id, link type, strength) of this tenant's typed links
+    with either end in *ids*; the learned ASSOCIATED links left out. One query."""
+    if not ids:
+        return []
+    stmt = (
+        select(
+            MemoryLink.source_memory_id,
+            MemoryLink.target_memory_id,
+            MemoryLink.link_type,
+            MemoryLink.strength,
+        )
+        .where(MemoryLink.tenant_id == tenant_id)
+        .where(or_(MemoryLink.source_memory_id.in_(ids), MemoryLink.target_memory_id.in_(ids)))
+        .where(MemoryLink.link_type != LEARNED_LINK)
+        .order_by(MemoryLink.source_memory_id, MemoryLink.target_memory_id, MemoryLink.link_type)
+    )
+    async with async_session() as s:
+        return [tuple(r) for r in (await s.execute(stmt)).all()]
+
+
+async def _memories_by_id(tenant_id: str, ids: list[uuid.UUID]) -> list[Any]:
+    """This tenant's active memories with these ids, by id."""
+    if not ids:
+        return []
+    stmt = (
+        select(Memory)
+        .options(defer(Memory.embedding))
+        .where(Memory.tenant_id == tenant_id, Memory.id.in_(ids), Memory.status == "active")
+        .order_by(Memory.id)
+    )
+    async with async_session() as s:
+        return list((await s.execute(stmt)).scalars().all())
+
+
+def linked_memory_ok(m: Any, tenant_id: str, ref: datetime, recorded_ref: datetime) -> bool:
+    """The checks a typed-link neighbour must pass to be pulled in (experiment C).
+
+    The same ones every other memory item passes: this tenant's, active, not
+    someone else's words (hostile), not replaced, valid at *ref* and known now.
+    """
+    own = str(getattr(m, "tenant_id", tenant_id)) == str(tenant_id)
+    return (
+        own
+        and not is_excluded_from_agents(getattr(m, "trust_tier", None))
+        and str(getattr(m, "status", "") or "") == "active"
+        and getattr(m, "superseded_by", None) is None
+        and retrieval.is_valid_at(m, ref)
+        and retrieval.is_known_at(m, recorded_ref)
+    )
+
+
+async def _pull_linked(
+    parts: _Parts,
+    tenant_id: str,
+    items: list[ContextItem],
+    touching: list[tuple[Any, ...]],
+    ref: datetime,
+    budget: Budget,
+    t: xp.Tunables = xp.DEFAULT_TUNABLES,
+) -> list[ContextItem]:
+    """Experiment C: the memories a typed link joins to a top hit, strongest link first."""
+    have = {i.source_ref.id for i in items if i.source_ref.kind == "memory"}
+    strength: dict[str, float] = {}
+    for source, target, _type, value in touching:
+        for end in (str(source), str(target)):
+            if end not in have and _is_uuid(end):
+                strength[end] = max(strength.get(end, 0.0), float(value or 0.0))
+    want = sorted(strength, key=lambda x: (-strength[x], x))[: int(t.link_pull)]
+    recorded_ref = datetime.now(UTC)
+    out: list[ContextItem] = []
+    for m in await _memories_by_id(tenant_id, [uuid.UUID(x) for x in want]):
+        if not linked_memory_ok(m, tenant_id, ref, recorded_ref):
+            continue
+        retrieval._marked([m], xp.LINKED_EVIDENCE)
+        item = memory_item(m, ref, budget)
+        parts.add(item, memory_support_text(m), m)
+        out.append(item)
+    return out
+
+
+def _memory_ids(items: list[ContextItem]) -> list[uuid.UUID]:
+    return [uuid.UUID(i.source_ref.id) for i in items if i.source_ref.kind == "memory"]
+
+
+def _confidences(parts: _Parts) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for key, row in parts.rows.items():
+        value = getattr(row, "confidence", None)
+        if isinstance(value, int | float):
+            out[key] = float(value)
+    return out
+
+
+async def _cosines(tenant_id: str, ids: list[uuid.UUID], vector: list[float]) -> dict[str, float]:
+    """memory id -> cosine similarity of its stored vector to *vector* (this tenant's only).
+
+    Empty when the read fails (no pgvector type, as under pytest): F then
+    falls back to the fused search score and says so in the explanation.
+    """
+    if not ids:
+        return {}
+    try:
+        similarity = 1 - Memory.embedding.cosine_distance(vector)
+        stmt = (
+            select(Memory.id, similarity)
+            .where(Memory.tenant_id == tenant_id, Memory.id.in_(ids))
+            .where(Memory.embedding.is_not(None))
+            .order_by(Memory.id)
+        )
+        async with async_session() as s:
+            return {str(r[0]): float(r[1]) for r in (await s.execute(stmt)).all()}
+    except Exception as exc:  # noqa: BLE001 — eval-only; the fallback is reported
+        logger.warning("Context snapshot experiment: cosine read failed (%s)", type(exc).__name__)
+        return {}
+
+
+#: G's probe embeddings per embedder: memory manager -> (embedding model, vectors).
+#: The probes are fixed strings (no user content), so they are embedded once
+#: per process and embedder, not on every snapshot.
+_PROBE_CACHE: weakref.WeakKeyDictionary[Any, tuple[str, tuple[list[float], ...]]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def clear_probe_cache() -> None:
+    """Forget the cached probe embeddings (the eval calls it when it swaps the embedder)."""
+    _PROBE_CACHE.clear()
+
+
+async def probe_vectors() -> tuple[list[float], ...]:
+    """The embeddings of xp.HUB_PROBES, cached per memory manager and embedding model.
+
+    A probe that cannot be embedded is left out and nothing is cached, so a
+    later call tries again.
+    """
+    manager = runtime.get_memory_manager()
+    model = str(getattr(settings, "embedding_model", ""))
+    try:
+        cached = _PROBE_CACHE.get(manager)
+    except TypeError:  # not weak-referenceable: no cache
+        cached = None
+    if cached is not None and cached[0] == model:
+        return cached[1]
+    vectors = []
+    for probe in xp.HUB_PROBES:
+        vector = await manager.generate_embedding(probe)
+        if vector:
+            vectors.append(list(vector))
+    out = tuple(vectors)
+    if len(out) == len(xp.HUB_PROBES):
+        with contextlib.suppress(TypeError):
+            _PROBE_CACHE[manager] = (model, out)
+    return out
+
+
+async def _relevance(
+    tenant_id: str,
+    items: list[ContextItem],
+    embedding: list[float],
+    hub: bool,
+    t: xp.Tunables = xp.DEFAULT_TUNABLES,
+) -> dict[str, float]:
+    """Experiment F (and G): item key -> cosine to the question, hub-adjusted under G.
+
+    Embeds the fixed hub probes through the normal local path (no other model).
+    """
+    ids = _memory_ids(items)
+    by_id = await _cosines(tenant_id, ids, embedding)
+    if hub and by_id:
+        probes: dict[str, list[float]] = {}
+        for vector in await probe_vectors():
+            for mid, value in (await _cosines(tenant_id, ids, vector)).items():
+                probes.setdefault(mid, []).append(value)
+        by_id = xp.hub_adjusted(by_id, probes, t=t)
+    return {f"memory:{mid}": value for mid, value in by_id.items()}
+
+
+def _experiment_filters(
+    parts: _Parts,
+    query: str,
+    items: list[ContextItem],
+    chosen: frozenset[str],
+    as_of: datetime | None,
+    protected: set[str],
+    links: dict[str, set[str]],
+    relevance: dict[str, float] | None = None,
+    t: xp.Tunables = xp.DEFAULT_TUNABLES,
+) -> list[ContextItem]:
+    """B, C (the drop half), D and F in that order; each left-out item is counted."""
+    if xp.QUERY_TYPE in chosen:
+        types = xp.classify(query, as_of=as_of is not None)
+        items, out, parts.asked = xp.query_type_filter(
+            query, items, parts.support, types, protected
+        )
+        parts.exclude("experiment_query_type", len(out))
+    if xp.LINKS in chosen:
+        items, out = xp.drop_unlinked_neighbours(items, links, protected, t=t)
+        parts.exclude("experiment_links", len(out))
+    if xp.DEDUPE in chosen:
+        ordered = xp.ranked(
+            items, order_key, rank=xp.RANK in chosen, evidence=xp.EVIDENCE in chosen, t=t
+        )
+        items, out = xp.dedupe(ordered, protected, t=t)
+        parts.exclude("experiment_dedupe", len(out))
+    if xp.BUDGET in chosen:
+        cut_t, held = t, set()
+        if chosen & {xp.OVERVIEW, xp.DOMAIN} and xp.is_overview(query):
+            if xp.OVERVIEW in chosen:
+                cut_t = xp.overview_tunables(t)
+            if xp.DOMAIN in chosen:
+                held = _domain_held(parts, items, query)
+        items, out = xp.adaptive_cut(items, protected | held, relevance, t=cut_t)
+        parts.exclude("experiment_budget", len(out))
+    return items
+
+
+def _domain_held(parts: _Parts, items: list[ContextItem], query: str) -> set[str]:
+    """Experiment K: the memory items tagged with a domain the question names."""
+    tags = xp.domain_tags(xp.query_domains(query))
+    if not tags:
+        return set()
+    held: set[str] = set()
+    for item in items:
+        row = parts.rows.get(item.source_ref.key())
+        own = {
+            str(x).strip().lower() for x in (getattr(row, "tags", None) or []) if isinstance(x, str)
+        }
+        if item.source_ref.kind == "memory" and own & tags:
+            held.add(item.source_ref.key())
+    return held
+
+
+async def _undated_intentions(tenant_id: str, ref: datetime, limit: int) -> list[Any]:
+    """Experiment H: this tenant's open intentions with no due time, newest first.
+
+    Open (pending, nudged), not expired at *ref*, no trigger time and no
+    expiry. The promise's ``due_by`` is JSON: :func:`undated_open` drops those
+    (and checks the rest again) in Python.
+    """
+    stmt = (
+        select(Intention)
+        .options(defer(Intention.embedding))
+        .where(Intention.tenant_id == tenant_id)
+        .where(Intention.status.in_(OPEN_INTENTION_STATUSES))
+        .where(Intention.trigger_time.is_(None), Intention.expires_at.is_(None))
+        .order_by(Intention.created_at.desc(), Intention.id)
+        .limit(int(limit))
+    )
+    async with async_session() as s:
+        return list((await s.execute(stmt)).scalars().all())
+
+
+def undated_open(i: Any, tenant_id: str) -> bool:
+    """Experiment H's checks, whatever the read returned: this tenant's, open, no due time."""
+    return (
+        str(getattr(i, "tenant_id", tenant_id)) == str(tenant_id)
+        and str(getattr(i, "status", "")) in OPEN_INTENTION_STATUSES
+        and intention_due(i) is None
+    )
+
+
+async def _pull_undated(
+    parts: _Parts,
+    tenant_id: str,
+    query: str,
+    embedding: list[float],
+    items: list[ContextItem],
+    types: frozenset[str],
+    ref: datetime,
+    budget: Budget,
+    t: xp.Tunables,
+) -> list[ContextItem]:
+    """Experiment H: undated open intentions the question asks for, by kind, words or meaning."""
+    have = {i.source_ref.key() for i in items}
+    whole = xp.asks_for(query, types, xp.COMMITMENT) and not xp.asks_for_due(query)
+    out: list[ContextItem] = []
+    for i in await _undated_intentions(tenant_id, ref, t.side_pull):
+        if f"intention:{i.id}" in have or not undated_open(i, tenant_id):
+            continue
+        item = intention_item(i, ref, budget, xp.UNDATED_INTENTION)
+        support = intention_support_text(i, item)
+        keep = whole or xp.supports(query, support)
+        if not keep:
+            vector = await runtime.get_memory_manager().generate_embedding(
+                str(getattr(i, "content", "") or "")
+            )
+            similarity = xp.cosine(embedding, vector)
+            keep = similarity is not None and similarity >= t.intention_floor
+        if keep:
+            parts.add(item, support)
+            out.append(item)
+    return out
+
+
+async def _goal_memories(tenant_id: str, limit: int) -> list[Any]:
+    """Experiment I: this tenant's active memories that may be goals, newest first."""
+    stmt = (
+        select(Memory)
+        .options(defer(Memory.embedding))
+        .where(Memory.tenant_id == tenant_id, Memory.status == "active")
+        .where(Memory.superseded_by.is_(None))
+        .where(
+            or_(
+                Memory.tags.overlap(sorted(xp.GOAL_TAGS)),
+                Memory.properties["fact_type"].astext == xp.GOAL_FACT_TYPE,
+            )
+        )
+        .order_by(Memory.created_at.desc(), Memory.id)
+        .limit(int(limit))
+    )
+    async with async_session() as s:
+        return list((await s.execute(stmt)).scalars().all())
+
+
+async def _pull_goals(
+    parts: _Parts,
+    tenant_id: str,
+    query: str,
+    items: list[ContextItem],
+    types: frozenset[str],
+    ref: datetime,
+    budget: Budget,
+    t: xp.Tunables,
+) -> list[ContextItem]:
+    """Experiment I: goal records the question asks for as a whole, or whose words support it.
+
+    The same checks as C's pulls (linked_memory_ok): this tenant's, active,
+    not hostile, not replaced, valid now.
+    """
+    have = {i.source_ref.key() for i in items}
+    whole = xp.asks_for(query, types, xp.GOAL)
+    recorded_ref = datetime.now(UTC)
+    out: list[ContextItem] = []
+    for m in await _goal_memories(tenant_id, int(t.goal_pull) * 3):
+        if len(out) >= int(t.goal_pull):
+            break
+        if f"memory:{m.id}" in have or not linked_memory_ok(m, tenant_id, ref, recorded_ref):
+            continue
+        fact_type = _props(m).get("fact_type")
+        if not xp.is_goal_memory(getattr(m, "tags", None), fact_type, str(m.content or "")):
+            continue
+        support = memory_support_text(m)
+        if not (whole or xp.supports(query, support)):
+            continue
+        retrieval._marked([m], xp.GOAL_RECORD)
+        item = memory_item(m, ref, budget)
+        parts.add(item, support, m)
+        out.append(item)
+    return out
+
+
+async def _experiment_cut(
+    parts: _Parts,
+    tenant_id: str,
+    query: str,
+    embedding: list[float],
+    ref: datetime,
+    as_of: datetime | None,
+    budget: Budget,
+    chosen: frozenset[str],
+    t: xp.Tunables = xp.DEFAULT_TUNABLES,
+    *,
+    mode: str = "",
+) -> tuple[list[ContextItem], int, int]:
+    """The candidates cut and ordered by the experiments *chosen*, with *t*'s values.
+
+    *mode* names the precision mode they came from ("" for the eval's own
+    choice); it only changes the explanation's note.
+
+    Then the same hard budget. Typed links are read once over all candidates:
+    a CONTRADICTS link among them is a conflict whether or not both sides
+    survive the cut, and relations are only those between kept items.
+    """
+    with parts.timed("experiments"):
+        items = list(parts.items)
+        seeds = xp.link_seeds(items, order_key, t.link_seeds)
+        touching: list[tuple[Any, ...]] = []
+        if xp.LINKS in chosen:
+            touching = await _links_touching(tenant_id, _memory_ids(seeds))
+            # Not for an as_of question: a link says nothing about when its
+            # end was true, so the pull would need the history reads retrieve does.
+            if as_of is None:
+                items += await _pull_linked(parts, tenant_id, items, touching, ref, budget, t)
+        if chosen & {xp.UNDATED, xp.GOALS} and as_of is None:
+            # Not for an as_of question either: these reads know only what is open now.
+            types = xp.classify(query)
+            if xp.UNDATED in chosen:
+                items += await _pull_undated(
+                    parts, tenant_id, query, embedding, items, types, ref, budget, t
+                )
+            if xp.GOALS in chosen:
+                items += await _pull_goals(parts, tenant_id, query, items, types, ref, budget, t)
+        rows = await _typed_links(tenant_id, _memory_ids(items))
+        _, linked_conflicts = links_to_context(rows, items)
+        protected: set[str] = set()
+        if xp.EVIDENCE in chosen:
+            protected = xp.conflict_sides(parts.conflicts + linked_conflicts)
+        links = xp.linked_to(touching, {i.source_ref.id for i in seeds})
+        relevance = None
+        if xp.BUDGET in chosen:
+            relevance = await _relevance(tenant_id, items, embedding, xp.HUB in chosen, t)
+            if not relevance:
+                parts.notes.append("Experiment F had no cosine; it cut on the fused search score.")
+        items = _experiment_filters(
+            parts, query, items, chosen, as_of, protected, links, relevance, t
+        )
+        order = xp.ranked(
+            items,
+            order_key,
+            rank=xp.RANK in chosen,
+            evidence=xp.EVIDENCE in chosen,
+            confidence=_confidences(parts),
+            t=t,
+        )
+    position = {i.source_ref.key(): n for n, i in enumerate(order)}
+    kept, used, over = apply_budget(order, budget, key=lambda i: position[i.source_ref.key()])
+    with parts.timed("relations"):
+        relations, _ = links_to_context(rows, kept)
+        parts.relations += relations
+        parts.conflicts += linked_conflicts
+    if mode:
+        parts.notes.append(f"Precision mode {mode}: {', '.join(xp.letters(chosen))}.")
+    else:
+        parts.notes.append(f"Eval-only experiments on: {', '.join(xp.letters(chosen))}.")
+    return kept, used, over
 
 
 async def shadow_snapshot(
@@ -1481,6 +2009,106 @@ async def shadow_compact(
     return (await shadow_snapshot(tenant_id, message, history, timeout=timeout))[1]
 
 
+# ── Precision-mode shadow comparison (settings.context_precision_shadow) ──
+
+#: Format of the trace's ``context_precision`` record (:func:`precision_comparison`).
+PRECISION_COMPARE_FORMAT = 1
+#: The error when the turn's default snapshot failed: nothing to compare with.
+NO_BASELINE = "no_baseline"
+
+
+def precision_comparison(
+    default: ContextSnapshot, moded: ContextSnapshot, mode_name: str
+) -> dict[str, Any]:
+    """The trace record comparing a precision-mode snapshot with the default one.
+
+    References, labels and counts only, the same item form as
+    :meth:`ContextSnapshot.compact` (``ref``, labels, ``fp``, ``rec``, ``due``):
+    no content, no query, no missing terms, no explanation. ``kept`` and
+    ``dropped`` are the default snapshot's refs in its order, split by whether
+    the mode kept them; ``added`` the mode's refs the default did not have
+    (typed-link pulls), in the mode's order.
+    """
+    base_refs = [i.source_ref.key() for i in default.items]
+    mode_refs = [i.source_ref.key() for i in moded.items]
+    in_mode, in_base = set(mode_refs), set(base_refs)
+    kept = [r for r in base_refs if r in in_mode]
+    dropped = [r for r in base_refs if r not in in_mode]
+    added = [r for r in mode_refs if r not in in_base]
+    return {
+        "v": PRECISION_COMPARE_FORMAT,
+        "mode": mode_name,
+        "experiments": xp.letters(xp.MODES[mode_name].experiments),
+        "items": moded.compact()["items"],
+        "counts": {
+            "default": len(base_refs),
+            "mode": len(mode_refs),
+            "kept": len(kept),
+            "dropped": len(dropped),
+            "added": len(added),
+        },
+        "kept": kept,
+        "dropped": dropped,
+        "added": added,
+        "exclusions": dict(moded.exclusions),
+        "timings_ms": dict(moded.timings_ms),
+    }
+
+
+async def shadow_precision(
+    tenant_id: str,
+    message: str,
+    history: list[dict[str, Any]] | None,
+    mode_name: str,
+    default: ContextSnapshot | None,
+    *,
+    timeout: float = SHADOW_PRECISION_TIMEOUT_S,
+) -> dict[str, Any]:
+    """The turn's snapshot under precision mode *mode_name*, compared with *default*.
+
+    Shadow only (settings.context_precision_shadow, inside
+    context_snapshot_shadow's personal and local gate): kept in the turn
+    trace as ``context_precision``, never in the prompt. Built for the same
+    question, with the same query embedding and at the same reference time
+    as *default*, time-boxed to *timeout* (its own box,
+    SHADOW_PRECISION_TIMEOUT_S), and it never raises: a failure, a timeout,
+    an unknown mode, or a missing or degraded default snapshot (nothing to
+    compare with: ``no_baseline``) is logged (no content) and recorded as
+    ``{"error": <type>}``.
+    Either way it carries ``mode`` (a known mode name, else "other") and ``ms``.
+    """
+    started = time.monotonic()
+    known = (mode_name or "").strip().lower()
+    out: dict[str, Any]
+    try:
+        picked = xp.mode(known)
+        if picked is None:
+            raise ValueError("no precision mode")
+        if default is None or default.degraded:
+            out = {"error": NO_BASELINE}
+        else:
+            if timeout <= 0:
+                raise TimeoutError
+            ref = datetime.fromisoformat(default.reference_time) if default.reference_time else None
+            with tenant_scope(tenant_id):
+                moded = await asyncio.wait_for(
+                    assemble_context(
+                        search_text(message, history),
+                        now=ref,
+                        mode=picked.name,
+                        query_embedding=default.query_embedding,
+                    ),
+                    timeout,
+                )
+            out = precision_comparison(default, moded, picked.name)
+    except Exception as exc:  # noqa: BLE001 — shadow mode must never cost the turn
+        logger.warning("Context precision (shadow) failed: %s", type(exc).__name__)
+        out = {"error": type(exc).__name__}
+    out.setdefault("mode", known if known in xp.MODES else "other")
+    out["ms"] = round((time.monotonic() - started) * 1000)
+    return out
+
+
 __all__ = [
     "Budget",
     "ContextConflict",
@@ -1491,7 +2119,9 @@ __all__ = [
     "assemble_context",
     "fingerprint",
     "normalise_text",
+    "precision_comparison",
     "shadow_compact",
+    "shadow_precision",
     "shadow_snapshot",
     "without_timings",
 ]
