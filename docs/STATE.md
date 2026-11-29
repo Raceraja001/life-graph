@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-29 08:58 UTC` from `master` @ `772461b`
+Generated `2026-11-29 09:48 UTC` from `master` @ `bda5396`
 
 ---
 
@@ -18,15 +18,15 @@ Generated `2026-11-29 08:58 UTC` from `master` @ `772461b`
 |---|---|
 | HTTP operations | **449** across 386 paths, 49 tags |
 | Database tables | **101** |
-| Migrations | **68** (head: `068_dev_outcome_log`) |
+| Migrations | **69** (head: `069_breaker_auto_pause`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **38** |
-| Config settings | **384** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7394** in 752 files |
+| Config settings | **386** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7451** in 754 files |
 | Dashboard pages | **23** |
-| Python | 605 files, 181,508 lines |
+| Python | 606 files, 182,457 lines |
 
 ---
 
@@ -758,7 +758,7 @@ Generated `2026-11-29 08:58 UTC` from `master` @ `772461b`
 | `conversation_messages` | 8 | ✓ | `027_conversations` |
 | `conversations` | 6 | ✓ | `027_conversations` |
 | `cross_system_syncs` | 20 | ✓ | `017_agent_networks` |
-| `dev_automation_breakers` | 10 | ✓ | `066_dev_automation` |
+| `dev_automation_breakers` | 12 | ✓ | `066_dev_automation` |
 | `dev_automation_settings` | 6 | ✓ | `066_dev_automation` |
 | `dev_backlog` | 14 | ✓ | `066_dev_automation` |
 | `dev_intake_sources` | 15 | ✓ | `066_dev_automation` |
@@ -1113,9 +1113,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-68 revisions, head `068_dev_outcome_log`.
+69 revisions, head `069_breaker_auto_pause`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause`
 
 ---
 
@@ -1125,16 +1125,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 583 | 6302 |
+| `tests/unit/` | 585 | 6359 |
 | `tests/integration/` | 168 | 1080 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **752** | **7394** |
+| **total** | **754** | **7451** |
 
 ---
 
 ## Configuration
 
-384 settings, all overridable by environment variable.
+386 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1376,6 +1376,8 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_REVIEW_PANEL_MIN_LINES` | `150` |
 | `LIFE_GRAPH_DRIVER_PR_DESCRIPTION_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_CODE_CONTEXT_ENABLED` | `True` |
+| `LIFE_GRAPH_DRIVER_TEST_CONTEXT_ENABLED` | `True` |
+| `LIFE_GRAPH_DRIVER_TESTS_START_RUNG` | `'local:ollama_chat/qwen3-coder:30b'` |
 | `LIFE_GRAPH_DRIVER_PR_DESCRIPTION_MODEL` | `—` |
 | `LIFE_GRAPH_DRIVER_GH_BIN` | `'gh'` |
 | `LIFE_GRAPH_POST_MERGE_CI_IGNORED_CHECKS` | `'state-doc'` |
