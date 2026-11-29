@@ -997,3 +997,33 @@ Zero-tolerance counts are all 0.
 - **Settings:** `context_precision_mode=''`, `context_precision_shadow=False`.
 
 **4. Still owner-only:** `LIFE_GRAPH_CONTEXT_PRECISION_SHADOW=true` in the prod `.env`. The session's permission check refused it twice (D37).
+
+## D39 — 2026-11-29: memory delete stays in its tenant; the #440 follow-ups checked
+
+**Decided under the owner's "proceed"** (2026-11-29).
+
+**1. #468, released as `prod-20261129-0327`.**
+- **Rollback:** `fa8013e4`.
+- **Bug found while checking `forget`:** `PostgresMemoryStore.delete` removed the memory's `memory_sessions` rows before the tenant check, with no tenant filter.
+  - A caller in another tenant got `False`, and the memory survived, but it lost its session rows.
+  - The cleanup now runs only on a memory the current tenant owns.
+  - A new PG test fails on master with `(1, 0) == (1, 1)`.
+- **Docstring:** the MCP `forget` docstring said "soft delete, can be unarchived". It is a hard delete, and the docstring now says so and points to `deny`.
+- **Checks:**
+  - no migration, alembic 068;
+  - health and UI 200, 0 log errors;
+  - snapshot 17 items in about 85 ms warm;
+  - the precision settings are still off.
+
+**2. The AGE mirror never deletes edges: not fixed.**
+- In prod the mirror holds **0** `Memory` vertices against 195 `memory_links` rows, so the link mirror (`_sync_link_to_graph`, best-effort, which logs at debug) has never written anything.
+- No code reads `Memory` vertices from AGE.
+- There is nothing to delete. Removing or repairing the mirror is left to the owner, because it deletes code.
+
+**3. Re-approving a rejected memory doesn't restore its links: not fixed.**
+- This is documented behaviour (M8 ADR §5.3, `on_memory_rejected`).
+- Restoring the links means keeping the deleted rows somewhere, which is a design change.
+
+**4. Option H's intention embedding is a no-op in prod today.**
+- Prod has 3 intentions: none pending for raja, none undated, none with an embedding.
+- So there is no cost or latency concern.
