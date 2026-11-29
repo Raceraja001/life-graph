@@ -173,6 +173,10 @@ class VerifierChain:
         self.register("tests_catch_mutants", _proof("tests_catch_mutants"))
         self.register("change_explained", _proof("change_explained"))
         self.register("types_clean_diff", _proof("types_clean_diff"))
+        # Name, fixture and rerun gates (services/dev/resolve_checks.py, 2026-11-29).
+        self.register("names_resolve", _resolve("names_resolve"))
+        self.register("fixtures_resolve", _resolve("fixtures_resolve"))
+        self.register("tests_reliable", _resolve("tests_reliable"))
         self.register("citations_present", _verify_citations_present)
         self.register("style_conforms", _verify_style_conforms)
         self.register("claims_evidenced", _verify_claims_evidenced)
@@ -1302,7 +1306,54 @@ def _test_smells(source: str, local: set[str]) -> list[str]:
         if not used:
             smells.append(f"imports {', '.join(sorted(imported))} but never calls or patches it")
     smells.extend(_calendar_arithmetic(tree))
+    smells.extend(_assertless_tests(tree))
     return smells
+
+
+# Calls that check something: pytest.raises/warns/fail, unittest's self.assert*/self.fail,
+# mock.assert_called_once_with and the like.
+_CHECKING_CALLS = frozenset({"raises", "warns", "fail", "deprecated_call", "fails", "xfail"})
+
+
+def _checks_something(node, helpers: set[str]) -> bool:
+    """Whether *node* (a function) holds an assertion, directly or via a helper that does."""
+    import ast
+
+    for sub in ast.walk(node):
+        if isinstance(sub, (ast.Assert, ast.Raise)):
+            return True
+        if isinstance(sub, ast.Call):
+            name = _call_name(sub.func) or ""
+            if name.startswith("assert") or name in _CHECKING_CALLS or name in helpers:
+                return True
+    return False
+
+
+def _assertless_tests(tree) -> list[str]:
+    """``test_*`` functions that check nothing: no assert, no pytest.raises, no
+    ``mock.assert_*``, no call to a helper of this file that asserts. TestGen-LLM's most
+    common human rejection (arXiv 2402.09171 §3.4): a test with no assertion cannot fail
+    for a wrong result, only for a crash."""
+    import ast
+
+    funcs = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    helpers: set[str] = set()
+    while True:  # helpers that assert, through helpers that call them
+        more = {
+            f.name
+            for f in funcs
+            if not f.name.startswith("test")
+            and f.name not in helpers
+            and _checks_something(f, helpers)
+        }
+        if not more:
+            break
+        helpers |= more
+    return [
+        f"line {f.lineno}: {f.name} asserts nothing, so it cannot fail for a wrong result"
+        for f in funcs
+        if f.name.startswith("test") and not _checks_something(f, helpers)
+    ]
 
 
 _CALENDAR_FIELDS = ("year", "month", "day")
@@ -1462,6 +1513,18 @@ def _proof(name: str):
         from life_graph.services.dev import proof_checks
 
         return await getattr(proof_checks, name)(workdir, ctx)
+
+    run.__name__ = f"_verify_{name}"
+    return run
+
+
+def _resolve(name: str):
+    """A verifier that runs ``resolve_checks.<name>`` (imported lazily, as :func:`_proof`)."""
+
+    async def run(workdir: Path, ctx: dict):
+        from life_graph.services.dev import resolve_checks
+
+        return await getattr(resolve_checks, name)(workdir, ctx)
 
     run.__name__ = f"_verify_{name}"
     return run

@@ -18,12 +18,27 @@ from life_graph.config import settings
 # which is what actually guarantees they run even for a persona that picks
 # its own chain; listed here too so the default chain reads as complete on
 # its own.
+#
+# names_resolve and fixtures_resolve (services/dev/resolve_checks.py) catch
+# what ruff cannot: an import of a name that does not exist (the 2026-11-28
+# night-shift failure) and a fixture no conftest defines. Both pass at once
+# without changed Python files, and skip non-Python projects.
 DEFAULT_VERIFY_CHAIN = [
     "build_ok_diff",
     "lint_clean_diff",
+    "names_resolve",
+    "fixtures_resolve",
     "no_secrets_in_diff",
     "no_vulnerable_deps_in_diff",
 ]
+
+# A change that touches only tests carries no production code for
+# diff_coverage or change_explained to judge, so it used to land on the trust
+# record alone. It must prove the tests themselves: they pass five runs in a
+# row and they catch deliberate bugs in the code they test (review council
+# 2026-11-29, after TestGen-LLM). Added to the chain once the diff is known
+# (with_kind_checks) and required by change_policy.auto_gate.
+TESTS_PROOF_CHECKS = ("tests_reliable", "tests_catch_mutants")
 
 # Appended unconditionally in _with_required_checks, after persona/caller
 # resolution — a persona picking its own verifier_chain (personas.py has
@@ -86,6 +101,27 @@ def _with_required_checks(chain: list[str], project_context: dict) -> list[str]:
     """
     required = [*(project_context.get("required_checks") or []), *_ALWAYS_ON_CHECKS]
     return [*chain, *(c for c in dict.fromkeys(required) if c not in chain)]
+
+
+def with_kind_checks(chain: list[str], workdir) -> list[str]:
+    """*chain* plus TESTS_PROOF_CHECKS when the worktree's change touches only tests.
+
+    Decided from the diff, after the driver ran: the chain is picked before
+    anyone knows what the change will be. A diff that cannot be read leaves
+    the chain as it is: every diff-scoped check in it then fails closed.
+    """
+    from life_graph.services.dev.change_policy import classify
+    from life_graph.services.dev.verifiers import DiffUnavailableError, _changed_files
+
+    if workdir is None:
+        return list(chain)
+    try:
+        files = [f.relative_to(workdir).as_posix() for f in _changed_files(workdir)]
+    except (DiffUnavailableError, OSError, ValueError):
+        return list(chain)
+    if not files or classify(files) != "tests":
+        return list(chain)
+    return [*chain, *(c for c in TESTS_PROOF_CHECKS if c not in chain)]
 
 
 def _resolve_verify_chain(caller_chain: list[str] | None, persona) -> list[str]:

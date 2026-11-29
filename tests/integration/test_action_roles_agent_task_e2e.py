@@ -376,6 +376,8 @@ async def test_approve_dispatches_agent_task_and_ends_success(monkeypatch):
     assert DEFAULT_VERIFY_CHAIN == [
         "build_ok_diff",
         "lint_clean_diff",
+        "names_resolve",
+        "fixtures_resolve",
         "no_secrets_in_diff",
         "no_vulnerable_deps_in_diff",
     ]

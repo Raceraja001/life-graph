@@ -8,6 +8,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select
 
+from life_graph.services.dev.change_policy import TESTS_PROOF_CHECKS
 from tests.integration.conftest import skip_on_db_error
 
 TENANT = f"trust_dispatch_{uuid.uuid4().hex[:8]}"
@@ -214,7 +215,9 @@ async def _land(
             result=DriverResult(success=True, output="done"),
             branch=f"lg/task-{task_id[:8]}",
             repo_path="/mnt/h/DevTools/Projects/demo",
-            checks=checks or ["build_ok_diff"],
+            # A tests-only landing ran the tests proof checks (verify_chain.
+            # with_kind_checks); the default change here is tests-only.
+            checks=checks or ["build_ok_diff", *TESTS_PROOF_CHECKS],
             project_id=project_id,
             session=s,
             verified=verified,

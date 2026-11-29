@@ -393,7 +393,7 @@ def repo_with_changes(tmp_path):
     _git(tmp_path, "commit", "-qm", "init")
     (tmp_path / "tests" / "test_old.py").write_text("def test_a():\n    assert 0\n")
     (tmp_path / "tests" / "unit").mkdir()
-    (tmp_path / "tests" / "unit" / "test_new.py").write_text("def test_b():\n    pass\n")
+    (tmp_path / "tests" / "unit" / "test_new.py").write_text("def test_b():\n    assert True\n")
     (tmp_path / "mod.py").write_text("X = 2\n")
     (tmp_path / "tests" / "test_gone.py").unlink()
     return tmp_path

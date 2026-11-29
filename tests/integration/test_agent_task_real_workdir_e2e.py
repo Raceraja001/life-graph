@@ -178,6 +178,8 @@ async def test_registered_project_resolves_real_uuid_and_requests_isolation(auto
     assert DEFAULT_VERIFY_CHAIN == [
         "build_ok_diff",
         "lint_clean_diff",
+        "names_resolve",
+        "fixtures_resolve",
         "no_secrets_in_diff",
         "no_vulnerable_deps_in_diff",
     ]
@@ -220,6 +222,8 @@ async def test_no_registered_project_falls_back_to_none_and_still_succeeds(auton
     assert DEFAULT_VERIFY_CHAIN == [
         "build_ok_diff",
         "lint_clean_diff",
+        "names_resolve",
+        "fixtures_resolve",
         "no_secrets_in_diff",
         "no_vulnerable_deps_in_diff",
     ]
