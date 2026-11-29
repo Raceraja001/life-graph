@@ -79,7 +79,9 @@ BASELINE = {
     # sandbox_bun and setup_guard lazily, as prepare_env/_check_manifests already
     # do for setup_guard: both import sandbox at module level (SandboxUnavailableError).
     # 629 -> 628: services/contradiction.py imports settings at module level.
-    "services": 627,
+    # 627 -> 626: services/dev/suggestions.py imports services.dev.tasks at
+    # module level (it now also needs the breaker and the automation service).
+    "services": 626,
     "storage": 7,
     "tools": 101,
     "watchers": 28,

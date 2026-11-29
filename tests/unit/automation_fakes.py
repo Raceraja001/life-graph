@@ -249,6 +249,9 @@ class FakeTasks:
         self.cancelled: list[str] = []
         self.task_views: dict[str, dict[str, Any]] = {}
         self.fail_create: str | None = None
+        # Set to make a guarded create (skip_recent_duplicates=True) skip.
+        self.duplicate_reason: str | None = None
+        self.guarded: list[bool] = []
 
     async def project(self, tenant_id, project_id):
         return self.projects.get(project_id)
@@ -257,10 +260,29 @@ class FakeTasks:
         return self.personas.get(persona)
 
     async def create(
-        self, tenant_id, *, project, instruction, persona, mode, start_now, properties
+        self,
+        tenant_id,
+        *,
+        project,
+        instruction,
+        persona,
+        mode,
+        start_now,
+        properties,
+        skip_recent_duplicates=False,
     ):
         if self.fail_create:
             raise RuntimeError(self.fail_create)
+        self.guarded.append(skip_recent_duplicates)
+        if skip_recent_duplicates and self.duplicate_reason:
+            dup = str(uuid.UUID(int=99))
+            return {
+                "id": dup,
+                "status": "failed",
+                "duplicate_of": dup,
+                "skipped": True,
+                "skip_reason": self.duplicate_reason,
+            }
         task_id = str(uuid.uuid4())
         record = {
             "id": task_id,

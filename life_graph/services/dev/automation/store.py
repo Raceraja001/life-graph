@@ -100,6 +100,8 @@ def breaker_from_row(row: DevAutomationBreaker) -> BreakerState:
         tripped_at=row.tripped_at,
         updated_at=row.updated_at,
         counted=[str(x) for x in (row.counted or [])],
+        auto_paused_at=row.auto_paused_at,
+        resumed_at=row.resumed_at,
     )
 
 
@@ -521,6 +523,8 @@ class SqlStore:
             row.last_reason = nxt.last_reason
             row.tripped_at = nxt.tripped_at
             row.counted = list(nxt.counted)
+            row.auto_paused_at = nxt.auto_paused_at
+            row.resumed_at = nxt.resumed_at
             if nxt.updated_at is not None:
                 row.updated_at = nxt.updated_at
             try:
