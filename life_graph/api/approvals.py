@@ -15,6 +15,7 @@ See docs/specs/approvals-feed.md.
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -23,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from life_graph.api.approval_identity import (
     OWNER_REQUIRED,
+    decided_by,
     note_with_claim,
     refuse_self_approval,
     require_owner,
@@ -55,6 +57,10 @@ class ResolveBody(BaseModel):
     # failed part-way or never reported back (services/approvals.py
     # _check_execution). Without it such an item answers 409.
     retry: bool = False
+    # Who decided: "delegate" when an agent acts under the owner's delegation
+    # (it holds the owner's key, so it must say so; X-Decided-By works too).
+    # A non-owner credential is always a delegate. See approval_identity.decided_by.
+    decided_by: Literal["owner", "delegate"] | None = None
 
 
 @router.get("", summary="List items awaiting a decision")
@@ -140,14 +146,16 @@ async def _resolve(
     tenant_id: str,
     session: AsyncSession,
     resolved_by: str | None = None,
+    decider: str | None = None,
 ):
     service = ApprovalService(session)
     note = _note(body)
     retry = {"retry": True} if body is not None and body.retry else {}
     try:
         result = await service.resolve(
-            tenant_id, approval_id, decision, note=note, resolved_by=resolved_by, **retry
-        )
+            tenant_id, approval_id, decision, note=note, resolved_by=resolved_by,
+            decided_by=decider, **retry,
+        )  # fmt: skip
     except LookupError:
         raise HTTPException(status_code=404, detail="Approval not found") from None
     except ApprovalAlreadyResolvedError as exc:
@@ -166,6 +174,7 @@ async def _resolve(
             "kind": result["kind"],
             "status": result["status"],
             "tenant_id": tenant_id,
+            "decided_by": decider,
         },
         source="approvals",
     )
@@ -185,7 +194,10 @@ async def _decide(
         # Withdrawing one's own request (reject) stays allowed: it can only
         # stop work, never start it.
         refuse_self_approval(request, await _requested_by(session, tenant_id, approval_id))
-    return await _resolve(approval_id, decision, body, tenant_id, session, resolver(request))
+    who = decided_by(request, body.decided_by if body is not None else None)
+    return await _resolve(
+        approval_id, decision, body, tenant_id, session, resolver(request), decider=who
+    )
 
 
 @router.post("/{approval_id}/approve", summary="Approve an item (runs its side-effect)")

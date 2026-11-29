@@ -434,6 +434,8 @@ class _DispatchRun:
     persona_model: str | None = None
     second_opinion: dict | None = None
     outcome_logged: bool = False
+    # The review panel's stored record (review_stages._store_panel), for the outcome row.
+    panel_record: dict[str, Any] | None = None
     # Steering messages (2026-11-28, drivers/steering.py): the steering turns
     # this dispatch ran, and the messages its start carried (marked delivered
     # once the driver was called) and where they went.
@@ -944,7 +946,14 @@ class TaskDispatcher(
         if run.task_type == "plan":
             # Parallel plans on: the plan also declares each task's files.
             packet.instruction = (
-                plan_only_prefix(settings.driver_team_max_parallel > 1) + packet.instruction
+                plan_only_prefix(
+                    max(
+                        settings.driver_team_max_parallel,
+                        settings.driver_team_nonlocal_max_parallel,
+                    )
+                    > 1
+                )
+                + packet.instruction
             )
         elif run.spec_first:
             packet.instruction = _SPEC_FIRST_PREFIX + packet.instruction

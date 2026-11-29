@@ -26,6 +26,7 @@ from life_graph.models.db import Approval, Memory, Project
 from life_graph.self_improving.models import OptimizationRun, PromptVersion
 from life_graph.services.dev import teams
 from life_graph.services.dev.autonomy_policy import with_policy_note
+from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
 from life_graph.services.memory import links, supersession
 
 if TYPE_CHECKING:
@@ -239,8 +240,14 @@ class ApprovalService:
         *,
         retry: bool = False,
         durable_claim: bool = True,
+        decided_by: str | None = None,
     ) -> dict[str, Any]:
         """Approve or reject an item; run its side-effect on approve.
+
+        ``decided_by`` (``owner`` | ``delegate``) is stored as
+        ``payload.decided_by``: who made the decision, which the outcome log's
+        calibration reads (services/dev/outcome_log.py). Default: worked out
+        from ``resolved_by`` (``decided_by_for``).
 
         For :data:`DURABLE_CLAIM_KINDS` an approve commits an execution claim
         on the row first (this commits the caller's session), runs the side
@@ -272,6 +279,8 @@ class ApprovalService:
 
         approve = decision == "approve"
         _check_execution(appr, approve, retry)
+        who = decided_by if decided_by in DECIDERS else decided_by_for(resolved_by)
+        appr.payload = {**(appr.payload or {}), "decided_by": who}
         if appr.kind == "autonomous_action":
             await self._check_queue_agrees(tenant_id, appr, approve)
         if approve and durable_claim and appr.kind in DURABLE_CLAIM_KINDS:

@@ -37,7 +37,7 @@ from life_graph.core.events import EventType
 from life_graph.drivers.base import DriverResult
 from life_graph.drivers.verify_chain import runs_on_local_model
 from life_graph.models.db import AgentTask
-from life_graph.services.dev import review_panel, task_events
+from life_graph.services.dev import outcome_log, review_panel, task_events
 from life_graph.services.dev.autonomy_policy import NEUTRAL, EffectivePolicy, load_effective
 from life_graph.services.dev.review_stages import latest_per_stage, reviewer_for, stage_record
 from life_graph.services.dev.risk_report import build_report, summary
@@ -446,7 +446,12 @@ class AutonomyRoundsMixin:
         )  # fmt: skip
 
     async def _store_panel(self, run: _DispatchRun, rec: dict[str, Any]) -> None:
+        run.panel_record = rec
         await self._persist_task_props(run, {review_panel.PANEL_KEY: rec})
+        if run.outcome_logged:
+            # A shadow panel that finished after the dispatch's outcome row
+            # was written: put its verdict on that row too.
+            await outcome_log.attach_panel(self._session_factory, run.tenant_id, run.task_id, rec)
 
     @staticmethod
     def _autonomy_payload(run: _DispatchRun) -> dict[str, Any] | None:

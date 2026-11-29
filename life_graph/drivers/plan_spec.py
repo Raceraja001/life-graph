@@ -114,7 +114,8 @@ def _parse_tasks(spec_text: str | None) -> list[str]:
 
 # Phase 4b (docs/specs/agent-drivers.md): a plan task may declare the files it
 # will change, so tasks that touch different files can run at once. Asked for
-# only when the owner turned parallel plans on (driver_team_max_parallel > 1).
+# only when the owner turned parallel plans on (driver_team_max_parallel or
+# driver_team_nonlocal_max_parallel > 1).
 _FILES_RULE = (
     "- End each task with the files it will change, as paths or globs relative "
     'to the repository root, e.g. "Files: life_graph/api/x.py, tests/unit/test_x.py" '

@@ -212,7 +212,7 @@ def _as(key):
 def calls(monkeypatch):
     seen: list = []
 
-    async def _dismiss(_sf, tenant_id, task_id, *, by, note=None):
+    async def _dismiss(_sf, tenant_id, task_id, *, by, note=None, decided_by=None):
         seen.append((tenant_id, task_id, by, note))
         if task_id != TASK:
             return None

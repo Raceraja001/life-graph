@@ -167,7 +167,9 @@ def feed_calls(monkeypatch):
     calls: list[dict] = []
     requested: dict[str, str | None] = {"by": None}
 
-    async def fake_resolve(self, tenant_id, approval_id, decision, note=None, resolved_by=None):
+    async def fake_resolve(
+        self, tenant_id, approval_id, decision, note=None, resolved_by=None, decided_by=None
+    ):
         calls.append({"decision": decision, "resolved_by": resolved_by})
         return {"id": approval_id, "kind": "driver_merge", "status": decision + "d"}
 

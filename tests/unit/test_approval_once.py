@@ -637,7 +637,7 @@ async def test_a_retry_needs_the_owner_exactly_like_an_approve(identity, monkeyp
         "t",
         FakeSession(),
     )
-    assert calls == [{"note": None, "resolved_by": "owner", "retry": True}]
+    assert calls == [{"note": None, "resolved_by": "owner", "decided_by": "owner", "retry": True}]
 
 
 async def test_a_retry_of_ones_own_request_is_refused_like_an_approve(identity, monkeypatch):
