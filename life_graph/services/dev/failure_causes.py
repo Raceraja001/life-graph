@@ -28,6 +28,8 @@ CAUSES: dict[str, str] = {
     "model_unavailable": "Model unavailable",
     "empty_tool_args": "Tool called with no arguments",
     "tool_error": "A tool call failed",
+    "missing_fixture": "A test asks for a fixture that does not exist",
+    "nonexistent_api": "Code uses a name that does not exist",
     "verification_failed": "Verification failed",
     "cancelled": "Cancelled",
     "other": "Other",
@@ -60,6 +62,25 @@ def failed_verifiers(verification: list[dict]) -> list[str]:
                 if name and name not in names:
                     names.append(name)
     return names
+
+
+def _resolve_cause(verification: list[dict]) -> tuple[str, str] | None:
+    """``missing_fixture`` / ``nonexistent_api`` from names_resolve or fixtures_resolve
+    (services/dev/resolve_checks.py), which file the cause in their evidence."""
+    for attempt in verification or []:
+        for r in attempt.get("results") or []:
+            if r.get("passed") or r.get("inconclusive"):
+                continue
+            if r.get("verifier") not in ("names_resolve", "fixtures_resolve"):
+                continue
+            evidence = r.get("evidence") or {}
+            cause = evidence.get("cause") if isinstance(evidence, dict) else None
+            if cause in ("missing_fixture", "nonexistent_api"):
+                errors = evidence.get("errors") or [
+                    p.get("detail") for p in evidence.get("problems") or []
+                ]
+                return cause, "; ".join(str(e) for e in errors[:3] if e)[:300]
+    return None
 
 
 def classify(
@@ -119,6 +140,9 @@ def classify(
     failing = [s for s in steps if _failed_result(s)]
     if failing:
         matches.append(("tool_error", failing[0].get("tool")))
+    resolved = _resolve_cause(verification or [])
+    if resolved:
+        matches.append(resolved)
     if verifiers or "verification failed" in low:
         matches.append(("verification_failed", ", ".join(verifiers) or None))
     if status == "cancelled":

@@ -142,8 +142,16 @@ PROOF = ["build_ok_diff", *cp.CODE_PROOF_CHECKS]
 
 async def test_auto_gate(monkeypatch):
     _records(monkeypatch, {"local": (8, 1), "local:code": (2, 0)})
-    ok, why, _ = await cp.auto_gate(FakeSession(), "raja", _payload("tests"))
+    ok, why, _ = await cp.auto_gate(
+        FakeSession(), "raja", _payload("tests", checks=cp.TESTS_PROOF_CHECKS)
+    )
     assert ok and "8/9 tests PRs merged" in why
+    # A tests change proves its tests (reruns, mutants) before it lands unattended.
+    ok, why, _ = await cp.auto_gate(FakeSession(), "raja", _payload("tests"))
+    assert not ok and why == (
+        "needs review: no proof checks ran for this tests change: "
+        "tests_reliable, tests_catch_mutants"
+    )
 
     ok, why, _ = await cp.auto_gate(FakeSession(), "raja", _payload("code", checks=PROOF))
     assert not ok and why.startswith("not yet trusted for code changes")
@@ -163,7 +171,7 @@ async def test_code_without_proof_checks_never_lands_unattended(monkeypatch):
     )
 
     ok, why, _ = await cp.auto_gate(FakeSession(), "raja", _payload("tests", ["touches uv.lock"]))
-    assert not ok and why == "needs review: touches uv.lock"
+    assert not ok and why.startswith("needs review: touches uv.lock")
 
 
 async def test_auto_gate_describes_an_old_payload_from_git(monkeypatch):

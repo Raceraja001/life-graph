@@ -49,6 +49,10 @@ CODE_MIN_OUTCOMES = 5
 # A code change lands unattended only if these ran (and passed: a landing
 # with a failed or inconclusive check is never verified).
 CODE_PROOF_CHECKS = ("diff_coverage", "change_explained")
+# A tests-only change has no production code to cover or explain; it proves
+# the tests instead: five clean runs and mutants caught (review council
+# 2026-11-29). Mirrors drivers/verify_chain.TESTS_PROOF_CHECKS.
+TESTS_PROOF_CHECKS = ("tests_reliable", "tests_catch_mutants")
 _REVIEW_DIFF_MAX = 30_000
 
 # Paths no agent change lands on unattended, in any project (fnmatch globs,
@@ -227,13 +231,19 @@ async def auto_gate(
             payload.get("head_commit"),
         )
     reasons = list(change.get("review_reasons") or [])
-    if change.get("kind", "code") == "code":
+    kind = change.get("kind", "code")
+    checks = set(payload.get("checks") or [])
+    if kind == "code":
         # Production code lands unattended only with proof it is covered and
         # understood (services/dev/proof_checks.py), never on "tests pass" alone.
-        checks = set(payload.get("checks") or [])
         missing = [c for c in CODE_PROOF_CHECKS if c not in checks]
         if missing:
             reasons.append(f"no proof checks ran for this code change: {', '.join(missing)}")
+    elif kind == "tests":
+        # Tests land unattended only if they pass reliably and can fail.
+        missing = [c for c in TESTS_PROOF_CHECKS if c not in checks]
+        if missing:
+            reasons.append(f"no proof checks ran for this tests change: {', '.join(missing)}")
     if reasons:
         return False, "needs review: " + "; ".join(reasons), {}
     driver = payload.get("driver") or "unknown"
