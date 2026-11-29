@@ -155,7 +155,7 @@ def test_reads_carry_no_paths_and_errors_map(client, owner, monkeypatch):
 
     assert home["home_root"] == str(homes.root()) and Path(home["home_root"]).is_absolute()
     assert home["env"] == {"CODEX_HOME": "/private/home/dir"}
-    assert home["login_command"] == ["codex", "login"]
+    assert home["login_command"] == ["codex", "login", "--device-auth"]
 
 
 def test_conflict_and_validation_errors(client, owner, monkeypatch):

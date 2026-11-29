@@ -969,7 +969,7 @@ account overlay; an overlay name not on the driver×kind allowlist is refused.
 | `GET /limits?driver=` | tenant | → `{accounts: Limits[]}` |
 | `GET /{id}` | tenant | → `Account` (404 for another tenant's id or a malformed one) |
 | `GET /{id}/limits?refresh=` | tenant; `refresh=true` owner | → `Limits` (+ `refresh: {kind, reason?, observed_at?}`) |
-| `GET /{id}/home` | owner | → `{id, driver, home_dir, home_root, env: {CODEX_HOME: …}, login_command: ["codex","login"]}` — `home_root` is `driver_accounts_home_root`, absolute and normalised (`~` expanded, symlinks resolved), so a client can check `home_dir` lies under it |
+| `GET /{id}/home` | owner | → `{id, driver, home_dir, home_root, env: {CODEX_HOME: …}, login_command: ["codex","login","--device-auth"]}` — `home_root` is `driver_accounts_home_root`, absolute and normalised (`~` expanded, symlinks resolved), so a client can check `home_dir` lies under it |
 | `POST` | owner | `{driver, name, kind, enabled?, priority?, identity?, properties?}` (unknown fields → 422, so a key cannot ride along) → 201 `Account`; 400 driver/kind/name/properties, 409 name or identity taken |
 | `PATCH /{id}` | owner | `{name?, enabled?, priority?, identity? ("" clears), properties?}` → `Account` |
 | `POST /{id}/enable`, `/{id}/disable` | owner | → `Account` |
@@ -991,7 +991,8 @@ Run metadata gains `account: {id, name, kind, env: [names], cooldown_until?, nex
 
 life-graph never logs a CLI in. race-app's PTY runs `login_command` from `GET .../home`
 with `env` set (`CLAUDE_CONFIG_DIR=<home> claude auth login`, `CODEX_HOME=<home> codex
-login`, `GEMINI_CLI_HOME=<home> gemini`); the CLI writes its login into the home and
+login --device-auth` — Codex's device-code login, so the owner can finish it from a phone;
+plain `codex login` waits on a loopback callback — `GEMINI_CLI_HOME=<home> gemini`); the CLI writes its login into the home and
 life-graph only ever points the next run at it.
 
 ### Part 2 hooks (the design; built as specified in "Phase 3b part 2" below)

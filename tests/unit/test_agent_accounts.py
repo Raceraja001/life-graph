@@ -611,3 +611,14 @@ async def test_gemini_sign_in_check_follows_the_account_home(tmp_path):
     assert await driver.login_check("gemini", {"HOME": str(tmp_path / "none")}) is False
     env = {"HOME": str(tmp_path / "none"), "GEMINI_CLI_HOME": str(home)}
     assert await driver.login_check("gemini", env) is True
+
+
+def test_login_commands_are_the_phone_friendly_argv_race_app_allows():
+    """race-app runs a sign-in only when ``login_command`` equals its own allowlisted argv."""
+    from life_graph.services.agent_accounts.catalog import LOGIN_COMMAND
+
+    assert LOGIN_COMMAND["codex"] == ["codex", "login", "--device-auth"]
+    assert LOGIN_COMMAND["claude_code"] == ["claude", "auth", "login"]
+    assert LOGIN_COMMAND["gemini"] == ["gemini"]
+    for argv in LOGIN_COMMAND.values():
+        assert all(part and part.replace("-", "").isalnum() for part in argv), argv
