@@ -367,7 +367,10 @@ async def forget(
     memory_id: str,
     tenant_id: str | None = None,
 ) -> ToolResult:
-    """Delete a specific memory by ID (soft delete — can be unarchived later).
+    """Permanently delete one memory by ID (a hard delete: it cannot be undone).
+
+    The memory, its links and its session rows are removed. To mark a fact as
+    no longer true while keeping its history, use ``deny`` instead.
 
     Args:
         memory_id: UUID of the memory to delete
