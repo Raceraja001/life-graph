@@ -461,6 +461,27 @@ async def _sync_base_branch(repo: str | Path, base_branch: str) -> None:
 # ── Post-merge CI safety net ────────────────────────────────────
 
 _COMMIT_STATUS_OK = frozenset({"SUCCESS", "NEUTRAL", "SKIPPED", "EXPECTED"})
+#: Conclusions that say the code is broken: a test, build or lint step failed
+#: (or hung). Anything else that is not OK -- cancelled (a newer push
+#: superseded the run), stale, action_required -- says nothing about the
+#: commit, so it never triggers a revert.
+_COMMIT_STATUS_BROKEN = frozenset({"FAILURE", "TIMED_OUT", "STARTUP_FAILURE"})
+
+
+def ignored_check(name: str | None) -> bool:
+    """Whether the post-merge check ignores the CI job *name* entirely.
+
+    Matches a job name from ``post_merge_ci_ignored_checks`` exactly, or as
+    the base of a matrix job (``state-doc (3.12)``), case-insensitively.
+    """
+    run = (name or "").strip().lower()
+    if not run:
+        return False
+    for raw in (settings.post_merge_ci_ignored_checks or "").split(","):
+        job = raw.strip().lower()
+        if job and (run == job or run.startswith(job + " (")):
+            return True
+    return False
 
 
 async def commit_ci_status(payload: dict[str, Any]) -> str:
@@ -485,19 +506,28 @@ async def commit_ci_status(payload: dict[str, Any]) -> str:
 
     gh = settings.driver_gh_bin
     code, out, err = await _run(
-        [gh, "api", f"repos/{{owner}}/{{repo}}/commits/{sha}/check-runs"],
+        [gh, "api", f"repos/{{owner}}/{{repo}}/commits/{sha}/check-runs?per_page=100"],
         cwd=repo,
     )
     if code != 0:
         raise PullRequestError(f"could not read check runs for {sha[:8]}: {(err or out)[-300:]}")
-    runs = (json.loads(out) or {}).get("check_runs") or []
+    # Jobs that only maintain the repository (state-doc) are left out: their
+    # failure is a race with the next merge, not a broken commit.
+    runs = [
+        r
+        for r in (json.loads(out) or {}).get("check_runs") or []
+        if not ignored_check(r.get("name"))
+    ]
     if not runs:
         return "pending"
-    for run in runs:
-        if run.get("status") != "completed":
-            return "pending"
-        if (run.get("conclusion") or "").upper() not in _COMMIT_STATUS_OK:
-            return "failure"
+    if any(run.get("status") != "completed" for run in runs):
+        return "pending"
+    broken = [r for r in runs if (r.get("conclusion") or "").upper() in _COMMIT_STATUS_BROKEN]
+    if broken:
+        return "failure"
+    if not any((r.get("conclusion") or "").upper() in _COMMIT_STATUS_OK for r in runs):
+        # Every run was cancelled or stale: nothing says the commit is good or bad.
+        return "pending"
     return "success"
 
 

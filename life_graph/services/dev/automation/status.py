@@ -99,3 +99,29 @@ def item_status_for(view: dict[str, Any] | None) -> tuple[str, str | None]:
     if stage in ("pr_rejected", "closed"):
         return "failed", f"the change was {'rejected' if stage == 'pr_rejected' else 'closed'}"
     return "running", None
+
+
+def bad_outcome(view: dict[str, Any] | None) -> str | None:
+    """``failed`` / ``dismissed`` / ``rejected`` for a task that went wrong, else None.
+
+    For the source auto-pause (breaker.Breaker.auto_pause): failed (status
+    failed, or its checks failed twice: needs_review), dismissed by the owner,
+    or its PR rejected or closed. A plan waiting for approval is not bad.
+    """
+    if not view:
+        return None
+    stage, status = view.get("stage"), view.get("status")
+    if stage == "dismissed":
+        return "dismissed"
+    if stage in ("pr_rejected", "closed"):
+        return "rejected"
+    if status == "failed":
+        return "failed"
+    if stage == "needs_review" and not _planned(view):
+        return "failed"
+    return None
+
+
+def settled(view: dict[str, Any] | None) -> bool:
+    """Whether the task's outcome is known: not still to run, not cancelled."""
+    return bool(view) and not active(view) and (view or {}).get("status") != "cancelled"

@@ -233,6 +233,9 @@ class DevAutomationBreaker(Base):
     tripped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Task ids already counted (newest last, capped): each outcome counts once.
     counted: Mapped[list] = mapped_column(JSONB, nullable=False, server_default="[]")
+    # Source auto-pause (069): set while auto-paused; the owner's last reset.
+    auto_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
     )

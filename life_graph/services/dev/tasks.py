@@ -21,8 +21,9 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -73,6 +74,128 @@ def instruction_key(instruction: str) -> str:
     """A short key for "the same instruction": whitespace and case folded."""
     folded = " ".join(instruction.split()).lower()
     return hashlib.sha256(folded.encode()).hexdigest()[:16]
+
+
+# ── The unattended duplicate guard (2026-11-29) ────────────────
+#
+# About 15 of the night's tasks were duplicates: the same work queued again by
+# the night shift, an intake source or a schedule while an earlier copy was
+# still open, waiting for its PR, or had just failed. Work nobody asked for
+# right now is skipped when its normalised instruction, or its project and
+# normalised title, match a task that is still open or awaiting its PR, or
+# that failed or was rejected in the last DUPLICATE_WINDOW. Owner-started
+# tasks are never guarded (create_dev_task(skip_recent_duplicates=False)).
+DUPLICATE_WINDOW = timedelta(days=7)
+#: Stages that block a new copy whatever their age: still to run or running,
+#: or waiting for the owner (services/night_shift.WAITING, plus an open PR).
+GUARD_OPEN_STAGES = frozenset(
+    {
+        "queued",
+        "running",
+        PARKED,
+        "awaiting_pr",
+        "pr_open",
+        "awaiting_merge",
+        "needs_review",
+        "landed",
+    }
+)
+#: Stages that block a new copy for DUPLICATE_WINDOW: failed (status failed, or
+#: its checks failed twice: needs_review), dismissed, or its PR rejected/closed.
+GUARD_BAD_STAGES = frozenset({"failed", "needs_review", "dismissed", "pr_rejected", "closed"})
+_GUARD_CANDIDATES = 25
+_NORM_DROP = re.compile(r"[`'\"“”‘’*]+")
+_NORM_SPLIT = re.compile(r"[^\w/.-]+")
+
+
+def normalise_text(text: str | None) -> str:
+    """Lower case, quotes and markdown marks dropped, punctuation and whitespace
+    collapsed: "Write tests for `f`." and "write tests for f" are the same."""
+    folded = _NORM_DROP.sub("", (text or "").lower())
+    words = [w.strip(".-") for w in _NORM_SPLIT.split(folded)]
+    return " ".join(w for w in words if w)
+
+
+def normalised_key(text: str | None) -> str:
+    """A short key over :func:`normalise_text` ("" for empty text)."""
+    norm = normalise_text(text)
+    return hashlib.sha256(norm.encode()).hexdigest()[:16] if norm else ""
+
+
+def task_title(instruction: str) -> str:
+    """A task's title: the first line of its instruction (what create_dev_task stores)."""
+    return instruction.strip().splitlines()[0][:200] if instruction.strip() else "Dev task"
+
+
+def duplicate_reason(task: AgentTask, stage: str, now: datetime) -> str | None:
+    """Why *task* (same normalised instruction or title) blocks a new copy, or None."""
+    short = str(task.id)[:8]
+    if task.status in OPEN_STATUSES or stage in GUARD_OPEN_STAGES:
+        label = {
+            "awaiting_pr": "waiting for its PR approval",
+            "awaiting_merge": "waiting for its merge approval",
+            "pr_open": "open as a PR",
+            "needs_review": "waiting for review",
+        }.get(stage, stage)
+        return f"duplicate of task {short}, still {label}"
+    created = task.created_at
+    if created is not None and created.tzinfo is None:
+        created = created.replace(tzinfo=UTC)
+    recent = created is None or now - created <= DUPLICATE_WINDOW
+    bad = task.status == "failed" or stage in GUARD_BAD_STAGES
+    if recent and bad:
+        what = {
+            "pr_rejected": "had its PR rejected",
+            "closed": "had its PR closed",
+            "dismissed": "failed and was dismissed",
+            "needs_review": "failed its checks twice",
+        }.get(stage, "failed")
+        day = created.date().isoformat() if created is not None else "recently"
+        days = DUPLICATE_WINDOW.days
+        return f"duplicate of task {short}, which {what} on {day} (within {days} days)"
+    return None
+
+
+async def _recent_duplicate(
+    session: AsyncSession,
+    tenant_id: str,
+    project_id: uuid.UUID,
+    keys: tuple[str, str, str],
+) -> tuple[AgentTask, str] | None:
+    """The newest task matching one of *keys* (plain instruction key, normalised
+    instruction key, normalised title key) that blocks a new copy."""
+    plain, norm, title = keys
+    matches = [AgentTask.properties["instruction_key"].astext == plain]
+    if norm:
+        matches.append(AgentTask.properties["norm_instruction_key"].astext == norm)
+    if title:
+        matches.append(AgentTask.properties["norm_title_key"].astext == title)
+    rows = list(
+        (
+            await session.execute(
+                select(AgentTask)
+                .where(
+                    AgentTask.tenant_id == tenant_id,
+                    AgentTask.project_id == project_id,
+                    _kind_filter(),
+                    or_(*matches),
+                )
+                .order_by(AgentTask.created_at.desc())
+                .limit(_GUARD_CANDIDATES)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not rows:
+        return None
+    approvals = await _approvals_by_task(session, tenant_id, [str(r.id) for r in rows])
+    now = datetime.now(UTC)
+    for row in rows:
+        reason = duplicate_reason(row, _stage(row, approvals.get(str(row.id), [])), now)
+        if reason:
+            return row, reason
+    return None
 
 
 def _kind_filter():
@@ -140,6 +263,7 @@ async def create_dev_task(
     timeout_seconds: int | None = None,
     depends_on: list[str] | None = None,
     dedupe_scope: str | None = None,
+    skip_recent_duplicates: bool = False,
 ) -> dict[str, Any]:
     """Record a dev task and hand it to the dev-task runner.
 
@@ -158,12 +282,21 @@ async def create_dev_task(
     :class:`~life_graph.services.dev.dependencies.DependencyError` (nothing is
     created). ``dedupe_scope`` makes the duplicate check per scope (an arena
     races the same instruction several times on purpose).
+
+    ``skip_recent_duplicates`` (unattended work only: the night shift, intake,
+    schedules): also skip the task when its normalised instruction, or its
+    normalised title in this project, matches a task still open or waiting
+    for its PR, or one that failed or was rejected in the last
+    :data:`DUPLICATE_WINDOW`. Nothing is created; the result is the matching
+    task with ``duplicate_of``, ``skipped: True`` and ``skip_reason``.
     """
     from life_graph.services.dev import dependencies
 
     task_id = uuid.uuid4()
-    title = instruction.strip().splitlines()[0][:200] if instruction.strip() else "Dev task"
+    title = task_title(instruction)
     key = instruction_key(f"{dedupe_scope}\n{instruction}" if dedupe_scope else instruction)
+    norm_key = "" if dedupe_scope else normalised_key(instruction)
+    title_key = "" if dedupe_scope else normalised_key(title)
     async with session_factory() as session:
         held = await dependencies.validate_dependencies(
             session, tenant_id, depends_on, new_id=str(task_id)
@@ -202,6 +335,21 @@ async def create_dev_task(
             data = serialize(existing, [])
             data["duplicate_of"] = str(existing.id)
             return data
+        if skip_recent_duplicates:
+            found = await _recent_duplicate(
+                session, tenant_id, uuid.UUID(project["id"]), (key, norm_key, title_key)
+            )
+            if found is not None:
+                dup, reason = found
+                logger.info(
+                    "Dev task skipped (%s, %s): %s",
+                    (properties or {}).get("origin", "unattended"),
+                    project.get("name"),
+                    reason,
+                )
+                data = serialize(dup, [])
+                data.update(duplicate_of=str(dup.id), skipped=True, skip_reason=reason)
+                return data
         task = AgentTask(
             id=task_id,
             tenant_id=tenant_id,
@@ -218,6 +366,8 @@ async def create_dev_task(
                 **(properties or {}),
                 "kind": KIND,
                 "instruction_key": key,
+                **({"norm_instruction_key": norm_key} if norm_key else {}),
+                **({"norm_title_key": title_key} if title_key else {}),
                 "project_name": project["name"],
                 "run_mode": QUEUE_MODE,
                 **({"start_now": True} if start else {}),
