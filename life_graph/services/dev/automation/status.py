@@ -90,6 +90,8 @@ def item_status_for(view: dict[str, Any] | None) -> tuple[str, str | None]:
         return "skipped", reason[:500]
     if stage in ("merged", "landed", "completed") and status == "completed":
         return "done", None
+    if stage == "dismissed":
+        return "failed", "the owner dismissed the task"
     if status == "failed":
         return "failed", str(view.get("error") or "the task failed")[:500]
     if status == "cancelled":
