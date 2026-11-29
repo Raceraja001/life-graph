@@ -41,6 +41,9 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import func, select
 
 from life_graph.models.db import AgentTask, Project
+from life_graph.services.dev import tasks as dev_tasks
+from life_graph.services.dev.automation import service as automation_service
+from life_graph.services.dev.automation.breaker import AUTO_PAUSE_WINDOW, Breaker, nightly_key
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -456,8 +459,6 @@ async def nightly_views(
     since: datetime,
 ) -> list[dict[str, Any]]:
     """The project's night-shift tasks created since *since*, as task views."""
-    from life_graph.services.dev import tasks as dev_tasks
-
     async with session_factory() as session:
         rows = list(
             (
@@ -501,17 +502,9 @@ async def nightly_paused(
     start (StartGate, CHARTER invariant 5): a check that cannot run queues
     nothing tonight and says why.
     """
-    from life_graph.services.dev.automation.breaker import (
-        AUTO_PAUSE_WINDOW,
-        Breaker,
-        nightly_key,
-    )
-
     try:
         if automation is None:
-            from life_graph.services.dev.automation.service import get_service
-
-            automation = get_service()
+            automation = automation_service.get_service()
         doc = await automation.store.get_settings(tenant_id)
         now = automation.clock()
         breaker = Breaker(automation.store, automation.notifier, tenant_id, doc.breaker, now)
@@ -538,7 +531,6 @@ async def queue_suggestions(
 ) -> dict[str, Any]:
     """Queue dev tasks for new findings, respecting the per-project cap."""
     from life_graph.runtime import get_persona_service
-    from life_graph.services.dev import tasks as dev_tasks
 
     meta = project.get("scan_metadata") or {}
     max_tasks = max(1, min(int(meta.get("nightly_max_tasks") or DEFAULT_MAX_TASKS), MAX_TASKS_CAP))
