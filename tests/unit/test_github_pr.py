@@ -759,6 +759,95 @@ async def test_commit_ci_status_failure_on_any_failed_check(revert_env):
     assert await github_pr.commit_ci_status(revert_env.payload) == "failure"
 
 
+async def test_commit_ci_status_ignores_a_failed_state_doc_job(revert_env):
+    # 2026-11-29: state-doc lost a push race to the next merge and the check
+    # opened three false reverts (#492-#494).
+    revert_env.set_check_runs(
+        [
+            {"name": "unit-tests", "status": "completed", "conclusion": "success"},
+            {"name": "lint", "status": "completed", "conclusion": "success"},
+            {"name": "state-doc", "status": "completed", "conclusion": "failure"},
+        ]
+    )
+    assert await github_pr.commit_ci_status(revert_env.payload) == "success"
+
+
+async def test_commit_ci_status_does_not_wait_for_state_doc(revert_env):
+    revert_env.set_check_runs(
+        [
+            {"name": "unit-tests", "status": "completed", "conclusion": "success"},
+            {"name": "state-doc", "status": "in_progress", "conclusion": None},
+        ]
+    )
+    assert await github_pr.commit_ci_status(revert_env.payload) == "success"
+
+
+async def test_commit_ci_status_only_state_doc_is_pending(revert_env):
+    revert_env.set_check_runs(
+        [{"name": "state-doc", "status": "completed", "conclusion": "failure"}]
+    )
+    assert await github_pr.commit_ci_status(revert_env.payload) == "pending"
+
+
+async def test_commit_ci_status_real_failure_still_counts(revert_env):
+    revert_env.set_check_runs(
+        [
+            {"name": "unit-tests", "status": "completed", "conclusion": "failure"},
+            {"name": "state-doc", "status": "completed", "conclusion": "success"},
+        ]
+    )
+    assert await github_pr.commit_ci_status(revert_env.payload) == "failure"
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "timed_out", "startup_failure"])
+async def test_commit_ci_status_broken_conclusions(revert_env, conclusion):
+    revert_env.set_check_runs(
+        [
+            {"name": "lint", "status": "completed", "conclusion": "success"},
+            {"name": "integration-tests", "status": "completed", "conclusion": conclusion},
+        ]
+    )
+    assert await github_pr.commit_ci_status(revert_env.payload) == "failure"
+
+
+async def test_commit_ci_status_a_cancelled_job_is_not_a_failure(revert_env):
+    revert_env.set_check_runs(
+        [
+            {"name": "unit-tests", "status": "completed", "conclusion": "success"},
+            {"name": "integration-tests", "status": "completed", "conclusion": "cancelled"},
+        ]
+    )
+    assert await github_pr.commit_ci_status(revert_env.payload) == "success"
+
+
+async def test_commit_ci_status_all_cancelled_stays_pending(revert_env):
+    revert_env.set_check_runs(
+        [{"name": "unit-tests", "status": "completed", "conclusion": "cancelled"}]
+    )
+    assert await github_pr.commit_ci_status(revert_env.payload) == "pending"
+
+
+class TestIgnoredCheck:
+    def test_default_ignores_state_doc(self):
+        assert github_pr.ignored_check("state-doc")
+        assert github_pr.ignored_check("State-Doc")
+        assert github_pr.ignored_check("state-doc (3.12)")
+
+    def test_real_jobs_are_not_ignored(self):
+        for name in ("unit-tests", "lint", "integration-tests", "state-docs", "", None):
+            assert not github_pr.ignored_check(name)
+
+    def test_the_list_is_configurable(self, monkeypatch):
+        from life_graph.config import settings
+
+        monkeypatch.setattr(settings, "post_merge_ci_ignored_checks", "docs, deploy-preview")
+        assert github_pr.ignored_check("deploy-preview")
+        assert github_pr.ignored_check("docs")
+        assert not github_pr.ignored_check("state-doc")
+        monkeypatch.setattr(settings, "post_merge_ci_ignored_checks", "")
+        assert not github_pr.ignored_check("state-doc")
+
+
 # ── pr_state ──────────────────────────────────────────────────
 
 

@@ -242,6 +242,12 @@ class DriverSettings(BaseModel):
     # GitHub CLI used to push approved task branches and open PRs; it must be
     # logged in (`gh auth login`) as the user this process runs as.
     driver_gh_bin: str = "gh"
+    # Post-merge CI check (services/dev/outcomes.check_post_merge_ci): CI jobs
+    # whose result never makes a merge commit "broken", comma-separated job
+    # names. state-doc only regenerates docs/STATE.md after a merge and loses
+    # push races to back-to-back merges; it opened three false reverts
+    # (#492-#494, 2026-11-29).
+    post_merge_ci_ignored_checks: str = "state-doc"
     # Where verifiers execute agent-written code (tests, linters). "none" runs
     # them on the host as this process's user; "docker" runs each check in a
     # locked-down container (life_graph/services/dev/sandbox.py). With "docker",
