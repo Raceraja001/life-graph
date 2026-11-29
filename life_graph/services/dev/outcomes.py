@@ -64,8 +64,14 @@ async def record_outcome(
     *,
     source: str,
     note: str | None = None,
+    decided_by: str | None = None,
 ) -> bool:
-    """Record a task's final outcome once. Returns False if already recorded."""
+    """Record a task's final outcome once. Returns False if already recorded.
+
+    *decided_by* (``owner`` | ``delegate``; None = unknown, e.g. settled on
+    GitHub) goes on the outcome log row; only an owner's decision is compared
+    with the review panel (``owner_agreement``).
+    """
     from life_graph.autonomy.trust.service import TrustScoreService
     from life_graph.services.capture import CaptureService
 
@@ -136,7 +142,13 @@ async def record_outcome(
     panel = review_panel.panel_for_outcome(task.properties if task is not None else None)
     if panel is not None:
         # Shadow mode's whole point: how often the panel agreed with the owner.
-        panel["owner_agreement"] = review_panel.agreement(panel.get("verdict"), outcome)
+        # A delegate's (an agent's) decision is not the owner's: no agreement.
+        panel["decided_by"] = decided_by
+        panel["owner_agreement"] = (
+            review_panel.agreement(panel.get("verdict"), outcome)
+            if decided_by == outcome_log.OWNER
+            else None
+        )
         logger.info(
             "Review panel (%s) on task %s: %s vs owner %s -> %s",
             panel.get("mode"),
@@ -145,7 +157,9 @@ async def record_outcome(
             outcome,
             panel["owner_agreement"],
         )
-    await outcome_log.record_owner_decision(session, tenant_id, task_id, outcome, panel=panel)
+    await outcome_log.record_decision(
+        session, tenant_id, task_id, outcome, decided_by=decided_by, panel=panel, note=note
+    )
 
     logger.info("Dev task %s outcome: %s (%s, driver=%s)", task_id, outcome, source, driver)
     return True
@@ -206,19 +220,48 @@ class DevOutcomeRecorder:
         appr = await session.get(Approval, uuid.UUID(approval_id))
         if appr is None:
             return None
+        decided_by = approval_decided_by(appr)
+        task_id = (appr.payload or {}).get("task_id")
         if appr.kind == "driver_pr" and appr.status == "rejected":
             await record_outcome(
-                session, appr, "pr_rejected", source="approval", note=appr.resolution_note
-            )
+                session, appr, "pr_rejected", source="approval",
+                note=appr.resolution_note, decided_by=decided_by,
+            )  # fmt: skip
             return "pr_rejected"
+        if appr.kind == "driver_pr" and appr.status == "approved":
+            # Not the change's fate (the merge is), but a decision: who opened it.
+            await outcome_log.record_decision(
+                session, appr.tenant_id, task_id, "pr_opened", decided_by=decided_by
+            )
+            return "pr_opened"
         if appr.kind == "driver_merge" and appr.status == "approved":
             pr = await _pr_approval_for(session, appr.tenant_id, appr.source_ref)
             if pr is not None:
                 await record_outcome(
-                    session, pr, "merged", source="approval", note=appr.resolution_note
-                )
+                    session, pr, "merged", source="approval",
+                    note=appr.resolution_note, decided_by=decided_by,
+                )  # fmt: skip
                 return "merged"
+        if appr.kind == "driver_merge" and appr.status == "rejected":
+            # Not an outcome (the owner may merge by hand), but who declined it.
+            await outcome_log.record_decision(
+                session, appr.tenant_id, task_id, "merge_declined", decided_by=decided_by
+            )
+            return "merge_declined"
         return None
+
+
+def approval_decided_by(appr: Approval) -> str:
+    """``owner`` | ``delegate`` for a resolved approval.
+
+    The resolving route stores ``payload.decided_by`` (api/approval_identity
+    ``decided_by``); without it the resolver label decides
+    (outcome_log.decided_by_for).
+    """
+    stored = (appr.payload or {}).get("decided_by")
+    if stored in outcome_log.DECIDERS:
+        return str(stored)
+    return outcome_log.decided_by_for(appr.resolved_by)
 
 
 dev_outcome_recorder = DevOutcomeRecorder()

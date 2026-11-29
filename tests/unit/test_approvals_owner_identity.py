@@ -60,7 +60,9 @@ def resolved(monkeypatch):
     """Capture what the route hands the service, and skip the database."""
     calls: list[dict] = []
 
-    async def fake_resolve(self, tenant_id, approval_id, decision, note=None, resolved_by=None):
+    async def fake_resolve(
+        self, tenant_id, approval_id, decision, note=None, resolved_by=None, decided_by=None
+    ):
         calls.append({"decision": decision, "note": note, "resolved_by": resolved_by})
         return {"id": approval_id, "kind": "merge", "status": decision + "d", "title": "x"}
 

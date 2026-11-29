@@ -27,7 +27,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import Integer, and_, func, or_, select, text
 
 from life_graph.autonomy.approvals.durable_store import StoreUnavailableError
 from life_graph.autonomy.kill_switch import autonomy_stopped, revoke_live_capabilities
@@ -35,7 +35,7 @@ from life_graph.config import settings
 from life_graph.drivers.dispatch_stats import MAX_WIP_PER_PROJECT, MAX_WIP_PER_TENANT
 from life_graph.drivers.execution_guard import recover_interrupted_dispatch
 from life_graph.models.db import AgentTask, Approval, VerificationRun
-from life_graph.services.dev import task_events
+from life_graph.services.dev import outcome_log, task_events
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import (
@@ -1478,12 +1478,19 @@ async def _running_counts(session: AsyncSession) -> tuple[dict, dict]:
     return tenant, project
 
 
-async def _running_team_workers(session: AsyncSession) -> dict[str, int]:
-    """Running workers per parallel plan (plan_group_id)."""
+async def _running_team_workers(session: AsyncSession) -> dict[str, tuple[int, int]]:
+    """Running workers per parallel plan (plan_group_id): ``(count, lowest limit)``.
+
+    The lowest ``team_max_parallel`` of the running workers: a non-local wave
+    (limit 2) must not start beside a still-running local worker (limit 1).
+    """
     group = AgentTask.properties["plan_group_id"].astext
+    limit = func.min(
+        func.coalesce(AgentTask.properties["team_max_parallel"].astext.cast(Integer), 1)
+    )
     rows = (
         await session.execute(
-            select(group, func.count(AgentTask.id))
+            select(group, func.count(AgentTask.id), limit)
             .where(
                 _kind_filter(),
                 AgentTask.status == "running",
@@ -1492,7 +1499,7 @@ async def _running_team_workers(session: AsyncSession) -> dict[str, int]:
             .group_by(group)
         )
     ).all()
-    return {str(g): int(n) for g, n in rows if g}
+    return {str(g): (int(n), int(m or 1)) for g, n, m in rows if g}
 
 
 async def claim_next_queued(
@@ -1600,9 +1607,12 @@ async def claim_next_queued(
             if task.tenant_id in paused:
                 continue
             if props.get("team_role") == "worker":
-                # A parallel plan runs at most team_max_parallel workers at once.
+                # A parallel plan runs at most team_max_parallel workers at once
+                # (the lowest of this worker's and the running ones').
                 group = str(props.get("plan_group_id"))
-                if team_running.get(group, 0) >= max(1, int(props.get("team_max_parallel") or 1)):
+                running, running_limit = team_running.get(group, (0, 0))
+                own = max(1, int(props.get("team_max_parallel") or 1))
+                if running >= (min(own, running_limit) if running else own):
                     continue
             if (
                 tenant_wip.get(task.tenant_id, 0) >= MAX_WIP_PER_TENANT
@@ -1936,11 +1946,16 @@ async def dismiss_task(
     *,
     by: str,
     note: str | None = None,
+    decided_by: str | None = None,
 ) -> dict[str, Any] | None:
     """The owner's "dismiss": a finished task stuck in ``needs_review`` or
     ``failed`` is acknowledged and leaves the waiting lists.
 
-    Records ``properties["dismissed"] = {by, at, note}`` (its stage becomes
+    *decided_by* (``owner`` | ``delegate``, api/approval_identity.decided_by;
+    default from *by*) is kept on the record and on the outcome log row
+    (decision ``dismissed``).
+
+    Records ``properties["dismissed"] = {by, decided_by, at, note}`` (its stage becomes
     :data:`DISMISSED`) and a ``dismissed`` task event. Returns None for no such
     task of this tenant; ``dismissed: False`` with ``status``/``stage``/``reason``
     when it cannot be dismissed (still running, another stage, already
@@ -1965,8 +1980,12 @@ async def dismiss_task(
             return {**refusal, "reason": f"Dev task is {task.status} at stage {stage}"}
         if any(a.status == "pending" for a in approvals):
             return {**refusal, "reason": "Dev task has a pending approval; decide that instead"}
-        record = {"by": by, "at": datetime.now(UTC).isoformat(), "note": note}
+        who = decided_by if decided_by in outcome_log.DECIDERS else outcome_log.decided_by_for(by)
+        record = {"by": by, "decided_by": who, "at": datetime.now(UTC).isoformat(), "note": note}
         task.properties = {**(task.properties or {}), "dismissed": record}
+        await outcome_log.record_decision(
+            session, tenant_id, task_id, "dismissed", decided_by=who, note=note
+        )
         await session.commit()
         data = serialize(task, approvals)
     task_events.emit(

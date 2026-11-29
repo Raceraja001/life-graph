@@ -119,3 +119,19 @@ def parallel_waves(scopes: Sequence[Sequence[str]]) -> list[list[int]]:
     for j, w in enumerate(wave):
         out[w].append(j)
     return out
+
+
+def wave_limits(
+    scopes: Sequence[Sequence[str]], nonlocal_workers: Sequence[bool], base: int, nonlocal_max: int
+) -> list[int]:
+    """Each worker's at-once limit: *nonlocal_max* when every worker of its wave
+    runs on a non-local driver (and that is above *base*), else *base* (pure)."""
+    base = max(1, int(base))
+    limits = [base] * len(scopes)
+    if int(nonlocal_max) <= base:
+        return limits
+    for wave in parallel_waves(scopes):
+        if wave and all(nonlocal_workers[i] for i in wave):
+            for i in wave:
+                limits[i] = int(nonlocal_max)
+    return limits

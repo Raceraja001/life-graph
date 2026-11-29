@@ -113,6 +113,12 @@ class DriverSettings(BaseModel):
     # its own branch, then ONE integration task files the single PR approval.
     # 1 = today's sequential, merge-gated fan-out, unchanged.
     driver_team_max_parallel: int = 1
+    # Workers at once in a team wave whose every worker runs on a non-local
+    # driver (a pinned cloud or subscription CLI: no shared GPU to fight over).
+    # 0 = off: driver_team_max_parallel applies to every wave. Above
+    # driver_team_max_parallel it also turns parallel plans on; a wave with any
+    # local (or not-yet-chosen) worker still runs driver_team_max_parallel at once.
+    driver_team_nonlocal_max_parallel: int = Field(0, ge=0, le=4)
     # Team upgrades (docs/specs/agent-drivers.md, "Team upgrades (2026-11-28)"):
     # a team worker that ends failed (or timed out) -- not one that was
     # cancelled -- is retried this many times as a fresh worker on the next

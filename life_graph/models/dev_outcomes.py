@@ -8,9 +8,10 @@ verification and review verdicts, the final outcome, the owner's decision once
 known, duration, cost -- and the tier a future rules router *would* have picked
 (``shadow_tier``, never consulted).
 
-Migration 068 creates it. Tenant-scoped (CHARTER invariant 4). ``task_id`` is a
-plain string with no foreign key: the dispatch test endpoint's throwaway ids
-have no ``agent_tasks`` row and are logged too.
+Migration 068 creates it; 070 adds ``decided_by`` and the keep-sample
+columns. Tenant-scoped (CHARTER invariant 4). ``task_id`` is a plain string
+with no foreign key: the dispatch test endpoint's throwaway ids have no
+``agent_tasks`` row and are logged too.
 """
 
 from __future__ import annotations
@@ -70,11 +71,20 @@ class DevOutcomeLog(Base):
     review_verdict: Mapped[str] = mapped_column(String(16), nullable=False, default="not_reviewed")
     # landed | succeeded | no_changes | needs_human | parked | budget_denied | failed | error
     outcome: Mapped[str] = mapped_column(String(24), nullable=False)
-    # merged | pr_rejected | closed, from record_outcome; null while unknown.
+    # merged | pr_rejected | closed | dismissed (the latest decision); null while unknown.
+    # Despite the name, a delegate's decision lands here too: ``decided_by`` says whose.
     owner_decision: Mapped[str | None] = mapped_column(String(24), nullable=True)
     owner_decided_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # owner (a person) | delegate (an agent under the owner's delegation, or a
+    # policy) for the latest decision; null while undecided or unknown (GitHub).
+    # Calibration and agreement read only "owner" (migration 070).
+    decided_by: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # The owner's answer to the weekly keep-sample, and when it was drawn/answered.
+    keep: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    keep_decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    keep_sampled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     cost_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     # SHADOW: the tier the future rules router would have picked; never used.
@@ -94,4 +104,5 @@ class DevOutcomeLog(Base):
         Index("ix_dev_outcome_log_tenant_created", "tenant_id", "created_at"),
         Index("ix_dev_outcome_log_task", "tenant_id", "task_id"),
         Index("ix_dev_outcome_log_instruction", "tenant_id", "project_id", "instruction_sha"),
+        Index("ix_dev_outcome_log_keep_sample", "tenant_id", "keep_sampled_at"),
     )

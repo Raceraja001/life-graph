@@ -74,6 +74,26 @@ def label_of(ingress: Ingress, request: Request) -> str:
     return key_label(request)
 
 
+DECIDED_BY_HEADER = "X-Decided-By"
+
+
+def decided_by(request: Request, claimed: str | None = None) -> str:
+    """Whether a person (``owner``) or a delegate made this decision.
+
+    The owner's key does not say who holds it: an agent acting under the
+    owner's delegation uses the same key. So automation must say so --
+    ``decided_by="delegate"`` in the body or an ``X-Decided-By: delegate``
+    header -- and anything that is not the owner's credential (a service
+    key) is a delegate whatever it claims. Everything else (an owner key with
+    no claim, a paired phone, a dev stack with auth off) is ``owner``.
+    Calibration and the panel's agreement count only ``owner`` decisions.
+    """
+    said = (claimed or request.headers.get(DECIDED_BY_HEADER) or "").strip().lower()
+    if not ingress_for(request).is_owner or said == "delegate":
+        return "delegate"
+    return "owner"
+
+
 def require_owner(request: Request) -> None:
     """403 unless the caller is the owner — only when the setting is on."""
     if settings.approvals_require_owner and not ingress_for(request).is_owner:
