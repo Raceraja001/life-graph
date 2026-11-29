@@ -16,6 +16,16 @@ be read, the verdict is ``NOT_REVIEWED`` — the task goes to a person, never
 auto-lands. Off, or an empty diff, is ``SKIPPED`` (lands as before). The
 verdict type and its contract live in
 :mod:`life_graph.services.dev.second_opinion`.
+
+What vetoes (review council 2026-11-29, after PR-Agent's own ``review.md``).
+PR-Agent is asked for a merge recommendation and a risk level
+(``require_merge_recommendation``, ``require_risk_assessment``), and only two
+things object: ``changes_required``, or a security concern. ``needs_review``,
+and a ``high`` risk level without either, go to a person (``NEEDS_PERSON``:
+no fix round). ``key_issues_to_review`` alone no longer vetoes -- up to six of
+them come back on almost any diff, so one nitpick used to start a fix round;
+they are kept on the verdict for the record. A review without a readable
+recommendation is ``NOT_REVIEWED``: it was asked for and did not come.
 """
 
 from __future__ import annotations
@@ -35,6 +45,13 @@ __all__ = ["PRAgentReviewer", "ReviewStatus", "ReviewVerdict"]
 logger = logging.getLogger(__name__)
 
 _TIMEOUT_SECONDS = 180
+
+# Asked of PR-Agent on every review (its pr_reviewer settings, configuration.toml).
+REVIEW_FLAGS = (
+    "--pr_reviewer.require_merge_recommendation=true",
+    "--pr_reviewer.require_risk_assessment=true",
+)
+_RECOMMENDATIONS = ("no_concerns_found", "needs_review", "changes_required")
 
 
 def _pr_agent_env() -> dict[str, str]:
@@ -76,7 +93,14 @@ class PRAgentReviewer:
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 json_path = Path(tmp) / "review.json"
-                argv = [self._bin, "--json-output", str(json_path), "--stdin", "review"]
+                argv = [
+                    self._bin,
+                    "--json-output",
+                    str(json_path),
+                    "--stdin",
+                    "review",
+                    *REVIEW_FLAGS,
+                ]
                 env = _pr_agent_env()
                 if self._model:
                     # fallback_models=[] -- a cheap reviewer silently escalating
@@ -135,28 +159,46 @@ class PRAgentReviewer:
 
     @staticmethod
     def _parse(data: dict) -> ReviewVerdict:
-        """Turn PR-Agent's review JSON into a verdict.
+        """Turn PR-Agent's review JSON into a verdict (see the module docstring).
 
-        PR-Agent's own reviewer prompt already filters for genuine issues —
-        ``key_issues_to_review`` isn't a nitpick list — so any non-empty
-        result here is treated as a concrete concern, same bar
-        SecondOpinionReviewer held its thin LLM skim to.
+        Objects only on ``merge_recommendation == "changes_required"`` or a
+        security concern; ``needs_review`` (or a ``high`` risk level) goes to a
+        person; ``no_concerns_found`` approves even with key issues listed.
         """
         review = (data or {}).get("review") or {}
-        issues = review.get("key_issues_to_review") or []
-        security = str(review.get("security_concerns") or "").strip().lower().rstrip(".")
-        has_security_concern = security not in ("", "no", "none")
+        issues = [i for i in review.get("key_issues_to_review") or [] if isinstance(i, dict)]
+        security = str(review.get("security_concerns") or "").strip()
+        has_security_concern = security.lower().rstrip(".") not in ("", "no", "none")
+        recommendation = str(review.get("merge_recommendation") or "").strip().lower()
+        risk = str(review.get("risk_level") or "").strip().lower()
 
-        if not issues and not has_security_concern:
-            return ReviewVerdict.approve()
+        if has_security_concern or recommendation == "changes_required":
+            parts: list[str] = []
+            if has_security_concern:
+                parts.append(f"SECURITY: {security}")
+            if recommendation == "changes_required":
+                parts.append("PR-Agent: changes required")
+            parts += [_issue_text(issue) for issue in issues]
+            return ReviewVerdict.objected("; ".join(parts)[:2000] or None, issues=issues)
+        if recommendation not in _RECOMMENDATIONS:
+            shown = recommendation or "none"
+            return ReviewVerdict.not_reviewed(f"pr-agent gave no merge recommendation ({shown})")
+        if recommendation == "needs_review" or risk == "high":
+            why = (
+                "PR-Agent: needs review"
+                if recommendation == "needs_review"
+                else ("PR-Agent: high risk")
+            )
+            if risk:
+                why += f" (risk {risk})"
+            text = "; ".join([why, *(_issue_text(issue) for issue in issues)])[:2000]
+            return ReviewVerdict.needs_person(text, issues=issues)
+        # no_concerns_found: listed key issues are kept for the record, never a veto.
+        return ReviewVerdict(status="approved", issues=issues)
 
-        parts: list[str] = []
-        if has_security_concern:
-            parts.append(f"SECURITY: {str(review.get('security_concerns', '')).strip()}")
-        for issue in issues:
-            file_ = str(issue.get("relevant_file") or "?").strip()
-            header = str(issue.get("issue_header") or "").strip()
-            content = str(issue.get("issue_content") or "").strip()
-            parts.append(f"{file_}: {header} — {content}")
-        concern = "; ".join(parts)[:2000]
-        return ReviewVerdict.objected(concern or None, issues=issues)
+
+def _issue_text(issue: dict) -> str:
+    file_ = str(issue.get("relevant_file") or "?").strip()
+    header = str(issue.get("issue_header") or "").strip()
+    content = str(issue.get("issue_content") or "").strip()
+    return f"{file_}: {header} — {content}"

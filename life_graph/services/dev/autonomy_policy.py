@@ -417,6 +417,8 @@ def _reviewed(payload: dict[str, Any], change: dict[str, Any]) -> tuple[bool, li
             problems.append(f"review stage '{s.get('name')}' objected")
         elif verdict == "unavailable":
             problems.append(f"review stage '{s.get('name')}' could not run")
+        elif verdict == "needs_person":
+            problems.append(f"review stage '{s.get('name')}' asks a person to review")
     note = str(change.get("second_opinion") or "")
     if note.startswith("second opinion: ok"):
         looked = True

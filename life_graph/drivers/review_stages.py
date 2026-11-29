@@ -12,7 +12,9 @@ docs/specs/agent-drivers.md, "Autonomy policy" (2026-11-27, owner decision D2):
   verification attempt (``_bounce_task`` re-runs the verifier chain), and
   **never approves** anything: the single approval path is untouched;
 * a review stage can only object; an objection goes back to the author while
-  review-fix rounds last, then to a person, exactly like today's dissent.
+  review-fix rounds last, then to a person, exactly like today's dissent. A
+  stage that asks for a person without naming a defect (``needs_person``)
+  starts no fix round: a person decides.
 
 The two-model review panel (services/dev/review_panel.py, amendment
 2026-11-28) hooks in after the risk report: off by default; in shadow mode it
@@ -166,6 +168,16 @@ class AutonomyRoundsMixin:
                 verdict = await reviewer.review(
                     run.task_type, run.instruction, diff_text, focus=stage.focus
                 )
+                if getattr(verdict, "status", None) == "needs_person":
+                    # Attention asked, no defect named: a person decides, no fix
+                    # round (the auto-gate refuses on this stage's record).
+                    run.review_results.append(
+                        stage_record(
+                            index, stage, "needs_person", concern=verdict.concern,
+                            fix_round=fix_round,
+                        )
+                    )  # fmt: skip
+                    break
                 if not verdict.ran:
                     run.review_results.append(
                         stage_record(
@@ -339,7 +351,8 @@ class AutonomyRoundsMixin:
     async def _review_panel(
         self, run: _DispatchRun, diff_text: str | None, report: dict[str, Any] | None
     ) -> None:
-        """Step 6b': the two-model review panel on a risky diff (review_panel.py).
+        """Step 6b': the two-model review panel on a risky diff (review_panel.py);
+        in shadow mode also on every local-driver code diff.
 
         ``driver_review_panel_mode``: ``off`` does nothing; ``shadow`` starts
         the panel in the background and returns at once -- it records its
@@ -358,6 +371,14 @@ class AutonomyRoundsMixin:
                 diff_text,
                 protected_globs=[str(p) for p in ctx.get("protected_paths") or []],
             )
+            if (
+                not risky
+                and mode == "shadow"
+                and review_panel.local_code_diff(getattr(run.driver, "name", None), diff_text)
+            ):
+                # Shadow reviews every local-driver code diff (review council
+                # 2026-11-29): the agreement data needs ordinary changes too.
+                risky = ["local-driver code diff"]
             if not risky:
                 await self._store_panel(run, review_panel.record(mode, None, skipped="not risky"))
                 return
