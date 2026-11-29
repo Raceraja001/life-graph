@@ -23,6 +23,8 @@ WAITING = ("awaiting_pr", "awaiting_merge", "needs_review", "landed")
 #: changing (services/dev/tasks.NO_CHANGES): listed as "no changes needed", never
 #: as failed.
 NO_CHANGES = "no_changes"
+#: A failed task the owner dismissed (services/dev/tasks.DISMISSED): not listed.
+DISMISSED = "dismissed"
 _MAX_LINES = 8
 _SUMMARY_MAX = 160
 _TEST_TITLE = re.compile(r"for `([\w.]+)` in ([\w/.]+)")
@@ -101,6 +103,8 @@ async def report(
                 no_changes.append({**item, "reason": summary_of(t.get("output"))})
         elif t["stage"] in WAITING:
             waiting.append({**item, "reason": await _waiting_reason(session, tenant_id, t)})
+        elif t["stage"] == DISMISSED:
+            continue  # acknowledged by the owner: neither waiting nor news
         elif t["status"] == "failed" and settled and settled >= since:
             row = await session.get(AgentTask, uuid.UUID(t["id"]))
             cause = await cause_of(session, tenant_id, row) if row else {}
