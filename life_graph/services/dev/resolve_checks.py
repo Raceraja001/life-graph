@@ -38,6 +38,8 @@ from hashlib import sha256
 from pathlib import Path, PurePosixPath
 
 from life_graph.services.dev import sandbox
+from life_graph.services.dev.code_graph import _python_files
+from life_graph.services.dev.proof_checks import _test_root, changed_lines
 from life_graph.services.dev.verifiers import (
     _HOST_EXECUTION_REFUSED,
     _bun_plan,
@@ -262,8 +264,6 @@ def _module_of(rel: str) -> str:
 def find_definitions(workdir: Path, name: str, limit: int = 3) -> list[dict]:
     """Where *name* is really defined at module level in the repository (code-graph walk,
     vendored dirs pruned), production code before tests. Bounded by a time budget."""
-    from life_graph.services.dev.code_graph import _python_files
-
     pattern = re.compile(
         rf"^(?:(?:async\s+)?def|class)\s+{re.escape(name)}\b|^{re.escape(name)}\s*[:=]", re.M
     )
@@ -396,8 +396,6 @@ def parse_name_errors(
 
 async def names_resolve(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
     """Every name a changed line imports or uses from this repository must exist."""
-    from life_graph.services.dev.proof_checks import changed_lines
-
     if not _python_toolchain(ctx):
         return True, {"skipped": True, "note": "not a Python project: names_resolve does not apply"}
     files = _changed_py(workdir)
@@ -586,12 +584,6 @@ _PYTEST_LOOP = (
     "if [ $rc -ne 0 ]; then tail -c {tail} /tmp/rel.txt; break; fi; done"
 )
 _RUN_ROW = re.compile(r"^@@RUN (\d+) (\d+)$", re.M)
-
-
-def _test_root(ctx: dict) -> str:
-    from life_graph.services.dev.proof_checks import _test_root as root
-
-    return root(ctx)
 
 
 async def _pytest_reruns(workdir: Path, ctx: dict, tests: list[str]) -> tuple[list[int], str]:

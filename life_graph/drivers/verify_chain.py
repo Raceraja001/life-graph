@@ -5,6 +5,8 @@ dispatch runs only on local models (split out of dispatcher.py, 2026-10-25)."""
 from __future__ import annotations
 
 from life_graph.config import settings
+from life_graph.services.dev.change_policy import classify
+from life_graph.services.dev.verifiers import DiffUnavailableError, _changed_files
 
 # Diff-scoped on purpose: the whole-repo variants lint every file in the
 # project, so on any codebase with pre-existing debt they fail on files the
@@ -110,9 +112,6 @@ def with_kind_checks(chain: list[str], workdir) -> list[str]:
     anyone knows what the change will be. A diff that cannot be read leaves
     the chain as it is: every diff-scoped check in it then fails closed.
     """
-    from life_graph.services.dev.change_policy import classify
-    from life_graph.services.dev.verifiers import DiffUnavailableError, _changed_files
-
     if workdir is None:
         return list(chain)
     try:

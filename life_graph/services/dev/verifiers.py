@@ -1505,29 +1505,23 @@ async def _verify_diff_within_scope(workdir: Path, ctx: dict) -> tuple[bool, dic
     return not out_of_scope, evidence
 
 
-def _proof(name: str):
-    """A verifier that runs ``proof_checks.<name>`` (imported lazily: that
-    module imports this one)."""
+def _proof(name: str, module: str = "proof_checks"):
+    """A verifier that runs ``proof_checks.<name>`` (or ``resolve_checks.<name>``),
+    imported lazily: both modules import this one."""
 
     async def run(workdir: Path, ctx: dict):
-        from life_graph.services.dev import proof_checks
+        from life_graph.services.dev import proof_checks, resolve_checks
 
-        return await getattr(proof_checks, name)(workdir, ctx)
+        mod = resolve_checks if module == "resolve_checks" else proof_checks
+        return await getattr(mod, name)(workdir, ctx)
 
     run.__name__ = f"_verify_{name}"
     return run
 
 
 def _resolve(name: str):
-    """A verifier that runs ``resolve_checks.<name>`` (imported lazily, as :func:`_proof`)."""
-
-    async def run(workdir: Path, ctx: dict):
-        from life_graph.services.dev import resolve_checks
-
-        return await getattr(resolve_checks, name)(workdir, ctx)
-
-    run.__name__ = f"_verify_{name}"
-    return run
+    """A verifier that runs ``resolve_checks.<name>`` (services/dev/resolve_checks.py)."""
+    return _proof(name, "resolve_checks")
 
 
 # Python, JS and JUnit (Kotlin/Java) forms. Without the JUnit ones a Kotlin
