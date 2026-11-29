@@ -48,6 +48,9 @@ logger = logging.getLogger(__name__)
 
 #: A predecessor run older than this never triggers its chain.
 CHAIN_WINDOW = timedelta(hours=24)
+#: The outcome of an automatic run skipped as a duplicate of open or recently
+#: failed work (services/dev/tasks.create_dev_task, skip_recent_duplicates).
+SKIPPED_DUPLICATE = "skipped_duplicate"
 
 
 class ScheduleError(Exception):
@@ -150,11 +153,21 @@ class Scheduler:
                         **({"after_task_id": after_task} if after_task else {}),
                     },
                 },
+                # An automatic run skips a copy of open or just-failed work;
+                # "Run now" always starts.
+                skip_recent_duplicates=automatic,
             )
         except Exception as exc:  # noqa: BLE001
             detail = str(exc)[:500] or type(exc).__name__
             await self.breaker.record_failure(schedule_key(job.id), job.name, detail)
             return StartResult("failed", detail=detail)
+        if task.get("skipped"):
+            # No task id: the run did not start one (the duplicate is named in
+            # the detail), so chains and the overlap check never read it as this run's.
+            return StartResult(
+                SKIPPED_DUPLICATE,
+                detail=str(task.get("skip_reason") or "duplicate of a recent task")[:500],
+            )
         return StartResult("started", task_id=str(task.get("duplicate_of") or task["id"]))
 
     async def _start(
@@ -200,8 +213,9 @@ class Scheduler:
             if run_id is None:
                 continue  # an overlapping tick claimed it
             result = await self._start(job, run_id, automatic=True, after_task=run.task_id)
-            if result.outcome.startswith("skipped"):
+            if result.outcome.startswith("skipped") and result.outcome != SKIPPED_DUPLICATE:
                 # Refused between the check and the start: release so it retries.
+                # (A duplicate keeps its claim: retrying would only skip again.)
                 await self.store.release_run(self.tenant, run_id)
             results.append({"jobId": job.id, "date": date, **result.dump()})
         return results

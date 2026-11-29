@@ -75,6 +75,7 @@ class DevTasks:
         mode: str,
         start_now: bool,
         properties: dict[str, Any],
+        skip_recent_duplicates: bool = False,
     ) -> dict[str, Any]:
         if not await self.persona_driver(tenant_id, persona):
             raise ValueError(f"Persona {persona!r} not found or has no driver")
@@ -90,6 +91,7 @@ class DevTasks:
             verify_chain=["no_diff_in_plan"] if plan else None,
             start=start_now,
             properties=properties,
+            skip_recent_duplicates=skip_recent_duplicates,
         )
 
     async def cancel(self, tenant_id: str, task_id: str) -> dict[str, Any] | None:

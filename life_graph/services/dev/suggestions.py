@@ -449,6 +449,87 @@ async def collect_findings(repo_path: str, meta: dict[str, Any]) -> list[Finding
 # ── Queueing ─────────────────────────────────────────────────
 
 
+async def nightly_views(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: str,
+    project_id: uuid.UUID,
+    since: datetime,
+) -> list[dict[str, Any]]:
+    """The project's night-shift tasks created since *since*, as task views."""
+    from life_graph.services.dev import tasks as dev_tasks
+
+    async with session_factory() as session:
+        rows = list(
+            (
+                await session.execute(
+                    select(AgentTask)
+                    .where(
+                        AgentTask.tenant_id == tenant_id,
+                        AgentTask.project_id == project_id,
+                        AgentTask.properties["kind"].astext == dev_tasks.KIND,
+                        AgentTask.properties["origin"].astext == "nightly",
+                        AgentTask.created_at >= since,
+                    )
+                    .order_by(AgentTask.created_at.desc())
+                    .limit(500)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if not rows:
+            return []
+        approvals = await dev_tasks._approvals_by_task(
+            session, tenant_id, [str(r.id) for r in rows]
+        )
+    return [dev_tasks.serialize(r, approvals.get(str(r.id), [])) for r in rows]
+
+
+async def nightly_paused(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: str,
+    project: dict[str, Any],
+    *,
+    automation: Any = None,
+) -> str | None:
+    """Why the night shift may not queue for *project*, or None.
+
+    Its breaker (``nightly:<project id>``, Settings → Automation) is tripped,
+    or this call auto-paused it: of the project's night-shift tasks in the
+    last 7 days, at least 10 settled and 70% or more failed, were dismissed or
+    rejected (``Breaker.auto_pause``). Fails closed, like every automatic
+    start (StartGate, CHARTER invariant 5): a check that cannot run queues
+    nothing tonight and says why.
+    """
+    from life_graph.services.dev.automation.breaker import (
+        AUTO_PAUSE_WINDOW,
+        Breaker,
+        nightly_key,
+    )
+
+    try:
+        if automation is None:
+            from life_graph.services.dev.automation.service import get_service
+
+            automation = get_service()
+        doc = await automation.store.get_settings(tenant_id)
+        now = automation.clock()
+        breaker = Breaker(automation.store, automation.notifier, tenant_id, doc.breaker, now)
+        key = nightly_key(str(project["id"]))
+        label = f"Night shift · {project.get('name') or project['id']}"
+        views = await nightly_views(
+            session_factory, tenant_id, uuid.UUID(str(project["id"])), now - AUTO_PAUSE_WINDOW
+        )
+        await breaker.auto_pause(key, label, views)
+        if await breaker.is_tripped(key):
+            state = await automation.store.get_breaker(tenant_id, key)
+            return (state.last_reason if state else None) or "its circuit breaker is tripped"
+    except Exception as exc:  # noqa: BLE001 — fail closed, see above
+        logger.warning("Night-shift pause check failed for %s", project.get("name"), exc_info=True)
+        return f"the pause check could not run: {str(exc)[:200] or type(exc).__name__}"
+    return None
+
+
 async def queue_suggestions(
     session_factory: async_sessionmaker[AsyncSession],
     tenant_id: str,
@@ -467,6 +548,10 @@ async def queue_suggestions(
         return {"skipped": f"persona {persona_name!r} missing or has no driver"}
 
     project_id = uuid.UUID(project["id"])
+    paused = await nightly_paused(session_factory, tenant_id, project)
+    if paused:
+        logger.warning("Nightly suggestions for %s paused: %s", project.get("name"), paused)
+        return {"paused": paused}
     since = datetime.now(UTC) - timedelta(days=RESUGGEST_AFTER_DAYS)
     async with session_factory() as session:
         seen = set(
@@ -497,6 +582,7 @@ async def queue_suggestions(
 
     budget = max_tasks - open_nightly
     queued = []
+    skipped: list[dict[str, str]] = []
     for f in findings:
         if budget <= 0:
             break
@@ -510,11 +596,21 @@ async def queue_suggestions(
             persona_name=persona_name,
             start=False,
             properties={"origin": "nightly", "finding_key": f.key, "finding_kind": f.kind},
+            # Unattended: no second copy of work still open or that just failed.
+            skip_recent_duplicates=True,
         )
         seen.add(f.key)
+        if task.get("skipped"):
+            skipped.append({"title": f.title, "reason": str(task.get("skip_reason") or "")})
+            continue
         queued.append(task["id"])
         budget -= 1
-    return {"findings": len(findings), "queued": len(queued), "open_before": open_nightly}
+    return {
+        "findings": len(findings),
+        "queued": len(queued),
+        "open_before": open_nightly,
+        **({"duplicates": skipped} if skipped else {}),
+    }
 
 
 async def run_nightly(session_factory: async_sessionmaker[AsyncSession]) -> dict[str, Any]:

@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from life_graph.services.dev.automation import sources as src
-from life_graph.services.dev.automation.breaker import Breaker, intake_key
+from life_graph.services.dev.automation.breaker import AUTO_PAUSE_WINDOW, Breaker, intake_key
 from life_graph.services.dev.automation.clock import start_of_local_day
 from life_graph.services.dev.automation.settings import tenant_zone
 from life_graph.services.dev.automation.status import active, item_status_for
@@ -112,6 +112,8 @@ class PollReport:
     synced: int = 0
     reconciled: int = 0
     started: int = 0
+    #: Automatic starts skipped as duplicates of open or recently failed work.
+    skipped: int = 0
     polled: list[str] = field(default_factory=list)
     errors: dict[str, str] = field(default_factory=dict)
     blocked: list[str] = field(default_factory=list)
@@ -122,6 +124,7 @@ class PollReport:
             "synced": self.synced,
             "reconciled": self.reconciled,
             "started": self.started,
+            "skipped": self.skipped,
             "polled": self.polled,
             "errors": self.errors,
             "blocked": self.blocked,
@@ -365,6 +368,9 @@ class Intake:
                     },
                     **({"requested_by": by} if by != "auto" else {}),
                 },
+                # An automatic start never queues a second copy of open or just
+                # failed work; the owner's "Start now" always starts.
+                skip_recent_duplicates=by == "auto",
             )
         except Exception as exc:
             message = str(exc)[:500] or type(exc).__name__
@@ -372,6 +378,14 @@ class Intake:
             await self.breaker.record_failure(intake_key(source.id), label, message)
             logger.warning("Intake could not start %s: %s", item.id, message)
             raise
+        if task.get("skipped"):
+            reason = str(task.get("skip_reason") or "duplicate of a recent task")[:500]
+            # Not started: it does not count toward maxPerDay either.
+            skipped = await self.store.update_item(
+                self.tenant, item.id, status="skipped", reason=reason, started_at=None
+            )
+            logger.info("Intake skipped %s: %s", item.id, reason)
+            return skipped or claimed
         task_id = str(task.get("duplicate_of") or task["id"])
         updated = await self.store.update_item(self.tenant, item.id, task_id=task_id)
         result = updated or claimed
@@ -390,14 +404,17 @@ class Intake:
         if room <= 0:
             return 0
         enabled = {s.id: s for s in intake.sources if s.enabled and s.id}
+        waiting = [
+            i
+            for i in await self.store.list_items(self.tenant, status="new", limit=500)
+            if i.source_id in enabled
+        ]
+        # A source with work to start whose last week was mostly bad pauses itself.
+        await self._auto_pause([enabled[sid] for sid in sorted({i.source_id for i in waiting})])
         tripped = {sid for sid in enabled if await self.breaker.is_tripped(intake_key(sid))}
         if tripped:
             report.blocked.append(f"breaker tripped: {', '.join(sorted(tripped))}")
-        candidates = [
-            i
-            for i in await self.store.list_items(self.tenant, status="new", limit=500)
-            if i.source_id in enabled and i.source_id not in tripped
-        ]
+        candidates = [i for i in waiting if i.source_id not in tripped]
         candidates.sort(key=lambda i: (i.created_at is None, i.created_at))
         started = 0
         checked: dict[str | None, list[str]] = {}
@@ -413,12 +430,45 @@ class Intake:
                 report.blocked.extend(r for r in checked[persona] if r not in report.blocked)
                 continue
             try:
-                await self._launch(item, source, by="auto")
+                launched = await self._launch(item, source, by="auto")
+                if launched.status == "skipped":
+                    report.skipped += 1
+                    continue  # a duplicate: nothing started, the room stays
                 started += 1
             except Exception:  # noqa: BLE001 — logged and marked failed in _launch
                 pass
             room -= 1
         return started
+
+    async def _auto_pause(self, sources: list[IntakeSource]) -> None:
+        """Feed each source's tasks of the last week to ``Breaker.auto_pause``."""
+        if not sources:
+            return
+        try:
+            since = self.now - AUTO_PAUSE_WINDOW
+            wanted = {s.id for s in sources}
+            items = [
+                i
+                for i in await self.store.list_items(self.tenant, None, limit=1000)
+                if i.source_id in wanted
+                and i.task_id
+                and (i.started_at or i.created_at or since) >= since
+            ]
+            if not items:
+                return
+            views = await self.tasks.views(self.tenant, [str(i.task_id) for i in items])
+            for source in sources:
+                mine = [
+                    views[str(i.task_id)]
+                    for i in items
+                    if i.source_id == source.id and str(i.task_id) in views
+                ]
+                if mine:
+                    await self.breaker.auto_pause(
+                        intake_key(str(source.id)), await self._label(source), mine
+                    )
+        except Exception:  # noqa: BLE001 — a failed check never stops the intake
+            logger.warning("Intake auto-pause check failed for %s", self.tenant, exc_info=True)
 
     # ── entry points ─────────────────────────────────────
 
