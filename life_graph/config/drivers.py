@@ -238,6 +238,15 @@ class DriverSettings(BaseModel):
     # Give the driver the definitions/callers/callees of symbols its
     # instruction names, from a stdlib-ast graph of the worktree (no model).
     driver_code_context_enabled: bool = True
+    # For a "write tests for X" task, also give it X's real source and
+    # signature, the conftest fixture names and one sibling test file
+    # (services/dev/test_target.py; from the worktree only, no memories).
+    driver_test_context_enabled: bool = True
+    # The rung a test-writing task starts on when cheapest-first selection put
+    # it on a weaker model of the same driver (drivers/ladder_steps.py). The
+    # 2026-11-29 queue: 61 nightly test tasks failed twice on gpt-oss:20b.
+    # Empty = off.
+    driver_tests_start_rung: str = "local:ollama_chat/qwen3-coder:30b"
     driver_pr_description_model: str | None = None  # None = agent_llm_model
     # GitHub CLI used to push approved task branches and open PRs; it must be
     # logged in (`gh auth login`) as the user this process runs as.
