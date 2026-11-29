@@ -14,7 +14,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
-from life_graph.api.approval_identity import owner_only
+from life_graph.api.approval_identity import owner_only, resolver
 from life_graph.api.responses import success_response
 from life_graph.config import settings
 from life_graph.core.tenant import get_current_tenant_id
@@ -762,6 +762,41 @@ async def resume_parked_dev_task(task_id: str, request: Request) -> dict[str, An
         raise HTTPException(status_code=404, detail="Dev task not found")
     if not state.get("resumed"):
         raise HTTPException(status_code=409, detail=f"Dev task is {state['status']}, not parked")
+    return success_response(data=state)
+
+
+class DismissRequest(BaseModel):
+    """Why the owner is dismissing a failed task (kept on the task and its timeline)."""
+
+    model_config = {"extra": "forbid"}
+
+    note: str | None = Field(None, max_length=1000)
+
+
+@router.post(
+    "/tasks/{task_id}/dismiss",
+    summary="Dismiss a failed or needs-review dev task from the waiting lists (owner)",
+)
+async def dismiss_dev_task(
+    task_id: str, request: Request, body: DismissRequest | None = None
+) -> dict[str, Any]:
+    """For a finished task stuck in ``needs_review`` (its checks failed twice)
+    or ``failed``, with nothing left to approve or cancel: records who dismissed
+    it, when and the note, and its stage becomes ``dismissed``, so the night
+    shift's waiting list and the needs-review counts no longer show it. 409
+    when the task is not in one of those stages (or has a pending approval)."""
+    owner_only(request, "Dismissing a dev task")
+    state = await _dev_tasks.dismiss_task(
+        async_session,
+        get_current_tenant_id(),
+        _task_uuid(task_id),
+        by=resolver(request),
+        note=body.note if body else None,
+    )
+    if state is None:
+        raise HTTPException(status_code=404, detail="Dev task not found")
+    if not state.get("dismissed"):
+        raise HTTPException(status_code=409, detail=state["reason"])
     return success_response(data=state)
 
 

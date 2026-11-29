@@ -59,6 +59,12 @@ PARKED = "parked"
 # in its own words, nothing needed changing (drivers/dispatcher.NO_CHANGES_OUTCOME):
 # status "completed", error null, the agent's message as the output.
 NO_CHANGES = "no_changes"
+# The stage of a failed task the owner dismissed (dismiss_task): acknowledged,
+# no longer waiting for anyone. Recorded in ``properties["dismissed"]``.
+DISMISSED = "dismissed"
+# What the owner may dismiss: a finished task stuck in one of these stages.
+DISMISSABLE_STATUSES = frozenset({"completed", "failed"})
+DISMISSABLE_STAGES = frozenset({"needs_review", "failed"})
 # A task parks at most this many times; the next rate limit fails it as before.
 MAX_PARKS_PER_TASK = 5
 
@@ -819,6 +825,8 @@ def _stage(task: AgentTask, approvals: list[Approval]) -> str:
         return NO_CHANGES  # finished normally; the run said nothing needed changing
     if (task.result or {}).get("metadata", {}).get("landed_branch"):
         return "landed"  # verified branch, but no PR approval was filed
+    if (getattr(task, "properties", None) or {}).get("dismissed"):
+        return DISMISSED  # the owner acknowledged it (dismiss_task)
     if (task.result or {}).get("metadata", {}).get("needs_human") or any(
         a.status == "pending" for a in approvals
     ):
@@ -1229,7 +1237,7 @@ _PLAN_PREDECESSOR_DONE = frozenset({"merged", "completed", "no_changes"})
 # Stages a predecessor can't get out of without a person re-dispatching it:
 # the rest of the plan is stopped rather than left waiting forever.
 _PLAN_PREDECESSOR_DEAD = frozenset(
-    {"closed", "pr_rejected", "failed", "cancelled", "needs_review", "landed"}
+    {"closed", "pr_rejected", "failed", "cancelled", "needs_review", "landed", DISMISSED}
 )
 
 
@@ -1769,6 +1777,53 @@ async def resume_parked(
     await _emit_bus("TASK_UNPARKED", {"tenant_id": tenant_id, "task_id": task_id, "by": "owner"})
     await notify_runner()
     return {**data, "resumed": True}
+
+
+async def dismiss_task(
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: str,
+    task_id: str,
+    *,
+    by: str,
+    note: str | None = None,
+) -> dict[str, Any] | None:
+    """The owner's "dismiss": a finished task stuck in ``needs_review`` or
+    ``failed`` is acknowledged and leaves the waiting lists.
+
+    Records ``properties["dismissed"] = {by, at, note}`` (its stage becomes
+    :data:`DISMISSED`) and a ``dismissed`` task event. Returns None for no such
+    task of this tenant; ``dismissed: False`` with ``status``/``stage``/``reason``
+    when it cannot be dismissed (still running, another stage, already
+    dismissed, or a pending approval the owner should decide instead).
+    """
+    pk = uuid.UUID(task_id)
+    task_id = str(pk)
+    async with session_factory() as session:
+        task = (
+            await session.execute(
+                select(AgentTask)
+                .where(AgentTask.id == pk, AgentTask.tenant_id == tenant_id, _kind_filter())
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if task is None:
+            return None
+        approvals = (await _approvals_by_task(session, tenant_id, [task_id])).get(task_id, [])
+        stage = _stage(task, approvals)
+        refusal = {"id": task_id, "status": task.status, "stage": stage, "dismissed": False}
+        if task.status not in DISMISSABLE_STATUSES or stage not in DISMISSABLE_STAGES:
+            return {**refusal, "reason": f"Dev task is {task.status} at stage {stage}"}
+        if any(a.status == "pending" for a in approvals):
+            return {**refusal, "reason": "Dev task has a pending approval; decide that instead"}
+        record = {"by": by, "at": datetime.now(UTC).isoformat(), "note": note}
+        task.properties = {**(task.properties or {}), "dismissed": record}
+        await session.commit()
+        data = serialize(task, approvals)
+    task_events.emit(
+        tenant_id, task_id, "dismissed", note or "dismissed by the owner",
+        data={**record, "from_stage": stage}, source="api",
+    )  # fmt: skip
+    return {**data, "dismissed": True, "dismissal": record}
 
 
 async def list_parked(session: AsyncSession, tenant_id: str) -> list[dict[str, Any]]:
