@@ -28,7 +28,7 @@ from life_graph.config import settings
 from life_graph.core.budget import BudgetCategory
 from life_graph.drivers import accounts_hook, escalation
 from life_graph.drivers.registry import billing_of, driver_registry
-from life_graph.services.dev import outcome_log, task_events
+from life_graph.services.dev import outcome_log, task_events, test_target
 from life_graph.services.governor import governor
 
 if TYPE_CHECKING:
@@ -292,12 +292,10 @@ class LadderMixin:
         on a stronger rung or another driver (the floor sent it to the top,
         the router to the cloud) is left alone.
         """
-        from life_graph.services.dev.test_target import is_test_task
-
         spec = (settings.driver_tests_start_rung or "").strip()
         if not spec or run.driver_pin or run.task_type not in _FLOOR_TASK_TYPES:
             return
-        if not is_test_task(run.instruction):
+        if not test_target.is_test_task(run.instruction):
             return
         rungs = escalation.parse_ladder(spec)
         if not rungs:

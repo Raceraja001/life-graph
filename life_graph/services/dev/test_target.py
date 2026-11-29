@@ -26,6 +26,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from life_graph.services.dev.code_graph import _python_files, build_graph
+
 logger = logging.getLogger(__name__)
 
 #: The whole block never exceeds this many characters (the caller may ask less).
@@ -136,8 +138,6 @@ def resolve_path(root: Path, path: str | None) -> str | None:
     direct = root / clean
     if _inside(root, direct) and direct.is_file():
         return clean
-    from life_graph.services.dev.code_graph import _python_files
-
     suffix = "/" + clean
     matches = [
         p.relative_to(root).as_posix() for p in _python_files(root) if p.as_posix().endswith(suffix)
@@ -148,8 +148,6 @@ def resolve_path(root: Path, path: str | None) -> str | None:
 
 def _locate(root: Path, symbol: str) -> str | None:
     """The one non-test file defining *symbol*, via the code graph."""
-    from life_graph.services.dev.code_graph import build_graph
-
     graph = build_graph(root)
     files = sorted({d.file for d in graph.find(symbol) if not _is_test_path(d.file)})
     return files[0] if len(files) == 1 else None

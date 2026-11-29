@@ -90,7 +90,7 @@ from life_graph.drivers.workdir import (
     resolve_workdir,
     worktree_intact,
 )
-from life_graph.services.dev import task_events, team_rungs
+from life_graph.services.dev import task_events, team_rungs, test_target
 from life_graph.services.dev.autonomy_policy import NEUTRAL, EffectivePolicy
 from life_graph.services.dev.change_policy import policy_from_project
 from life_graph.services.dev.second_opinion import ReviewVerdict
@@ -297,12 +297,10 @@ async def _test_target_context(workdir: Path, instruction: str, budget: int) -> 
     if not settings.driver_test_context_enabled or budget <= 0:
         return ""
     try:
-        from life_graph.services.dev.test_target import build_context, is_test_task
-
-        if not is_test_task(instruction):
+        if not test_target.is_test_task(instruction):
             return ""
         return await asyncio.wait_for(
-            asyncio.to_thread(build_context, workdir, instruction, budget),
+            asyncio.to_thread(test_target.build_context, workdir, instruction, budget),
             timeout=_CODE_CONTEXT_TIMEOUT_SECONDS,
         )
     except Exception:
