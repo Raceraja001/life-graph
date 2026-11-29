@@ -35,7 +35,7 @@ from life_graph.config import settings
 from life_graph.drivers.dispatch_stats import MAX_WIP_PER_PROJECT, MAX_WIP_PER_TENANT
 from life_graph.drivers.execution_guard import recover_interrupted_dispatch
 from life_graph.models.db import AgentTask, Approval, VerificationRun
-from life_graph.services.dev import task_events
+from life_graph.services.dev import outcome_log, task_events
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import (
@@ -1980,8 +1980,6 @@ async def dismiss_task(
             return {**refusal, "reason": f"Dev task is {task.status} at stage {stage}"}
         if any(a.status == "pending" for a in approvals):
             return {**refusal, "reason": "Dev task has a pending approval; decide that instead"}
-        from life_graph.services.dev import outcome_log
-
         who = decided_by if decided_by in outcome_log.DECIDERS else outcome_log.decided_by_for(by)
         record = {"by": by, "decided_by": who, "at": datetime.now(UTC).isoformat(), "note": note}
         task.properties = {**(task.properties or {}), "dismissed": record}

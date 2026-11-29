@@ -56,6 +56,7 @@ from life_graph.drivers.plan_spec import (
     parse_task_files,
     parse_task_tier,
 )
+from life_graph.drivers.registry import billing_of, driver_registry
 from life_graph.models.db import AgentTask, DevTaskGroup
 from life_graph.models.dev_outcomes import DevOutcomeLog
 from life_graph.services.dev import tasks as dev_tasks
@@ -332,8 +333,6 @@ class _WorkerChooser:
         and that driver is registered and not billed ``local``. Anything else
         (selection decides at dispatch) counts as local.
         """
-        from life_graph.drivers.registry import billing_of, driver_registry
-
         name = extra.get("driver_pin") or team_rungs.persona_pins(await self._persona(persona))
         driver = driver_registry.get(str(name)) if name else None
         return driver is not None and billing_of(driver) != "local"

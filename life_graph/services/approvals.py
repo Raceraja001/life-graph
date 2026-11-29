@@ -26,6 +26,7 @@ from life_graph.models.db import Approval, Memory, Project
 from life_graph.self_improving.models import OptimizationRun, PromptVersion
 from life_graph.services.dev import teams
 from life_graph.services.dev.autonomy_policy import with_policy_note
+from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
 from life_graph.services.memory import links, supersession
 
 if TYPE_CHECKING:
@@ -278,8 +279,6 @@ class ApprovalService:
 
         approve = decision == "approve"
         _check_execution(appr, approve, retry)
-        from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
-
         who = decided_by if decided_by in DECIDERS else decided_by_for(resolved_by)
         appr.payload = {**(appr.payload or {}), "decided_by": who}
         if appr.kind == "autonomous_action":

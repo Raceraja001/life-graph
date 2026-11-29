@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import String, cast, func, select
 
+from life_graph.models.db import AgentTask
 from life_graph.models.dev_outcomes import DevOutcomeLog
 
 if TYPE_CHECKING:
@@ -411,8 +412,6 @@ async def close_gaps(
     least *settle_seconds* ago (the dispatcher's own write has landed). Returns
     the rows written; never raises.
     """
-    from life_graph.models.db import AgentTask
-
     now = datetime.now(UTC)
     try:
         async with session_factory() as session:
