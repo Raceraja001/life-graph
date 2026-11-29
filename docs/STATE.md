@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-29 05:15 UTC` from `master` @ `3299689`
+Generated `2026-11-29 05:40 UTC` from `master` @ `9698d76`
 
 ---
 
@@ -16,7 +16,7 @@ Generated `2026-11-29 05:15 UTC` from `master` @ `3299689`
 
 | | |
 |---|---|
-| HTTP operations | **448** across 385 paths, 49 tags |
+| HTTP operations | **449** across 386 paths, 49 tags |
 | Database tables | **101** |
 | Migrations | **68** (head: `068_dev_outcome_log`) |
 | Event types | **96** |
@@ -24,15 +24,15 @@ Generated `2026-11-29 05:15 UTC` from `master` @ `3299689`
 | Agent tools | **15** |
 | Scheduled jobs | **38** |
 | Config settings | **383** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7328** in 750 files |
+| Test functions | **7341** in 751 files |
 | Dashboard pages | **23** |
-| Python | 604 files, 180,329 lines |
+| Python | 604 files, 180,425 lines |
 
 ---
 
 ## HTTP API
 
-448 operations, grouped by OpenAPI tag.
+449 operations, grouped by OpenAPI tag.
 
 ### `assistant` — 41
 
@@ -80,7 +80,7 @@ Generated `2026-11-29 05:15 UTC` from `master` @ `3299689`
 | POST | `/api/v1/study/generate` | Generate Cards |
 | GET | `/api/v1/study/progress` | Study Progress |
 
-### `drivers` — 40
+### `drivers` — 41
 
 | Method | Path | Summary |
 |---|---|---|
@@ -115,6 +115,7 @@ Generated `2026-11-29 05:15 UTC` from `master` @ `3299689`
 | POST | `/api/v1/kernel/drivers/tasks/{task_id}/conformance` | Re-check a task's spec against the project's current code |
 | POST | `/api/v1/kernel/drivers/tasks/{task_id}/continue` | Continue a finished dev task in its own session and worktree (owner) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/diff` | The change a landed dev task made, as a unified diff |
+| POST | `/api/v1/kernel/drivers/tasks/{task_id}/dismiss` | Dismiss a failed or needs-review dev task from the waiting lists (owner) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/events` | The task's live session events after a sequence number (long-poll) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/events/stream` | The task's live session as Server-Sent Events (resumes from Last-Event-ID) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/messages` | A dev task's steering messages |
@@ -1124,10 +1125,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 581 | 6236 |
+| `tests/unit/` | 582 | 6249 |
 | `tests/integration/` | 168 | 1080 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **750** | **7328** |
+| **total** | **751** | **7341** |
 
 ---
 
