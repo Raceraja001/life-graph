@@ -2,7 +2,7 @@
 
 Each account gets ``<driver_accounts_home_root>/<tenant>/<driver>/<account id>``,
 created mode 0700. The CLI writes its own login there when the owner signs in
-(race-app runs ``claude auth login`` / ``codex login`` / ``gemini`` in its PTY
+(race-app runs ``claude auth login`` / ``codex login --device-auth`` / ``gemini`` in its PTY
 with the home variable set); life-graph never reads what is inside. A path
 from the database is used only when it still resolves under the root, so an
 edited row cannot point a run at ``~/.ssh``.

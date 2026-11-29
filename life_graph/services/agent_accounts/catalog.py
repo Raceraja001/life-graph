@@ -95,10 +95,13 @@ CREDENTIAL_ENV: dict[str, tuple[str, ...]] = {
     "opencode": (),
 }
 
-#: How the owner signs an account's home in, on the host, in race-app's PTY.
+#: How the owner signs an account's home in, on the host, in race-app's PTY. Codex uses its
+#: device-code login: plain ``codex login`` waits on a 127.0.0.1:1455 callback that the owner's
+#: phone cannot reach (race-app docs/research/2026-11-29-remote-sign-in, step 7). The owner turns
+#: device-code login on once in ChatGPT → Settings → Security.
 LOGIN_COMMAND: dict[str, list[str]] = {
     "claude_code": ["claude", "auth", "login"],
-    "codex": ["codex", "login"],
+    "codex": ["codex", "login", "--device-auth"],
     "gemini": ["gemini"],
 }
 

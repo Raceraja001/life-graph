@@ -8,7 +8,7 @@ Prefix: /kernel/agent-accounts. Spec: docs/specs/agent-drivers.md, "Phase 3b
 - Everything that creates, changes or reveals how an account signs in is
   **owner only** (api/approval_identity.owner_only): create, update, delete,
   the API key (write-only), pool order, enable/disable, cooldown reset, the
-  home directory race-app launches ``claude auth login`` / ``codex login`` in,
+  home directory race-app launches ``claude auth login`` / ``codex login --device-auth`` in,
   and a live limits refresh.
 - The API key goes in through ``PUT .../secret`` into the vault and never
   comes back out: no route returns it, its length or its vault handle.
