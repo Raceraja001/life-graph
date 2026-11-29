@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-29 14:47 UTC` from `feat/outcome-measurement` @ `37aa7f1b`
+Generated `2026-11-29 15:19 UTC` from `master` @ `51f0c6a`
 
 ---
 
@@ -26,7 +26,7 @@ Generated `2026-11-29 14:47 UTC` from `feat/outcome-measurement` @ `37aa7f1b`
 | Config settings | **387** (prefix `LIFE_GRAPH_`) |
 | Test functions | **7479** in 756 files |
 | Dashboard pages | **23** |
-| Python | 608 files, 183,389 lines |
+| Python | 608 files, 183,383 lines |
 
 ---
 
