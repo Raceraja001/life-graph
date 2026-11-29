@@ -25,7 +25,7 @@ from life_graph.core.tenant import tenant_scope
 from life_graph.drivers.base import DriverResult
 from life_graph.drivers.dispatcher import DispatchError, TaskDispatcher, _DispatchRun
 from life_graph.models.dev_outcomes import DevOutcomeLog
-from life_graph.services.dev import outcome_log
+from life_graph.services.dev import outcome_log, routing_stats
 from life_graph.services.dev.verifiers import VerifierResult
 from tests.unit.fakes import FakeResult, FakeSession, sql
 from tests.unit.test_dispatcher_spec_first import _FakeSession, _wire
@@ -272,6 +272,8 @@ def test_summarize_counts():
         "review_skipped": 0,
         "shadow_agrees": 1,
         "shadow_compared": 1,
+        "reverted": 0,
+        "measures": routing_stats.measures(rows),
     }
 
 
@@ -415,6 +417,7 @@ def test_outcomes_route_is_registered():
 
 #: Columns migration 070 adds (who decided, the weekly keep-sample).
 _ADDED_BY_070 = {"decided_by", "keep", "keep_decided_at", "keep_sampled_at"}
+_ADDED_BY_071 = {"reverted", "reverted_at"}
 
 
 def test_migration_068_renders_and_matches_the_model():
@@ -427,7 +430,7 @@ def test_migration_068_renders_and_matches_the_model():
     assert "CREATE TABLE dev_outcome_log" in ddl
     body = ddl.split("CREATE TABLE dev_outcome_log (", 1)[1].split(");", 1)[0]
     rendered = {line.strip().split()[0] for line in body.splitlines() if line.strip()} - {"PRIMARY"}
-    assert rendered == set(DevOutcomeLog.__table__.columns.keys()) - _ADDED_BY_070
+    assert rendered == set(DevOutcomeLog.__table__.columns.keys()) - _ADDED_BY_070 - _ADDED_BY_071
     for index in DevOutcomeLog.__table__.indexes:
         if index.name != "ix_dev_outcome_log_keep_sample":
             assert f"CREATE INDEX {index.name} ON dev_outcome_log" in ddl
@@ -551,3 +554,54 @@ async def test_team_worker_skips_the_second_opinion(monkeypatch):
     assert run.second_opinion["verdict"] == "skipped"
     assert run.result.metadata["second_opinion_status"] == "skipped"
     assert "integration" in run.result.metadata["second_opinion_reason"]
+
+
+# ── Router v2, measurement only (2026-11-29) ─────────────────
+
+
+async def test_a_failed_run_says_why_it_did_not_climb(logged, monkeypatch):
+    disp, _, rows = logged
+    fail = VerifierResult("tests_pass", False, {"stdout": "1 failed"})
+
+    async def _chain(*_a, **_k):
+        return [fail]
+
+    async def _no_fix(*_a, **_k):
+        return {}
+
+    async def _noop(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(disp_mod.verifier_chain, "run_chain", _chain)
+    monkeypatch.setattr(disp_mod, "mechanical_autofix", _no_fix)
+    monkeypatch.setattr(disp, "_create_approval_entry", _noop)
+    monkeypatch.setattr(disp, "_record_verification", _noop)
+    await disp.dispatch_task(
+        tenant_id="t1", task_id=str(uuid.uuid4()), instruction="x", verify_chain=["tests_pass"]
+    )
+    (row,) = rows
+    # It climbed to the top (a local top rung), then had nowhere left to go.
+    assert row["properties"]["climb"] == {
+        "would_climb": False,
+        "failure_class": "capability",
+        "blocked_by": "top",
+    }
+    assert row["properties"]["billing"] == "local"
+    assert "pin_override" not in row["properties"]  # not pinned
+
+
+async def test_a_pinned_run_records_the_pin_against_the_shadow_tier(logged, monkeypatch):
+    disp, driver, rows = logged
+    monkeypatch.setattr(disp_mod, "driver_registry", _Registry(driver))
+    await disp.dispatch_task(
+        tenant_id="t1", task_id=str(uuid.uuid4()), instruction="Add a helper", verify_chain=[],
+        driver_pin="local",
+    )  # fmt: skip
+    (row,) = rows
+    assert row["start_reason"] == "pinned" and row["properties"]["pinned"] is True
+    assert row["properties"]["pin_override"] == {
+        "start_tier": row["start_tier"],
+        "shadow_tier": "cheap",
+        "direction": "same" if row["start_tier"] == "cheap" else "shadow_cheaper",
+    }
+    assert "climb" not in row["properties"]  # it succeeded: nothing to explain

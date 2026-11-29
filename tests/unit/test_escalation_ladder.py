@@ -233,8 +233,9 @@ async def test_climb_swaps_the_local_model_then_goes_to_claude_code(disp):
     assert run.driver.name == "claude_code" and run.reached_top
     # A driver-only rung restores the persona's own model.
     assert run.packet.persona_model == Q14
-    await d._climb(run, 4, [FAIL])  # already at the top: nothing more
-    assert run.driver.name == "claude_code" and len(run.escalations) == 2
+    await d._climb(run, 4, [FAIL])  # already at the top: nothing more, but said so
+    assert run.driver.name == "claude_code" and len(run.escalations) == 3
+    assert run.escalations[-1]["to"] is None and run.escalations[-1]["block"] == "top"
 
 
 async def test_climb_skips_an_unavailable_rung(disp, monkeypatch):
@@ -278,6 +279,7 @@ async def test_kill_switch_stops_the_climb(disp):
             "to": None,
             "reason": "verification failed (tests_pass)",
             "blocked": "autonomy is paused",
+            "block": "policy",
         }
     ]
 
@@ -317,7 +319,11 @@ async def test_pins_do_not_climb_unless_allowed(disp):
     run = _run(reg.get("local"), Q14)
     run.pinned, run.pin_allows_escalation = True, False
     await d._climb(run, 2, [FAIL])
-    assert run.packet.persona_model == Q14 and run.escalations == []
+    # The refusal is recorded (measurement), the run stays where it was.
+    assert run.packet.persona_model == Q14
+    assert [(e["to"], e["blocked"], e["block"]) for e in run.escalations] == [
+        (None, "pinned", "pinned")
+    ]
     run.pin_allows_escalation = True
     await d._climb(run, 2, [FAIL])
     assert run.packet.persona_model == Q30
@@ -327,11 +333,15 @@ async def test_disabled_ladder_and_off_ladder_drivers_do_not_climb(disp, monkeyp
     d, reg, _ = disp
     off = _run(_D("opencode", "local"), None)
     await d._climb(off, 2, [FAIL])
-    assert off.driver.name == "opencode" and off.escalations == []
+    assert off.driver.name == "opencode"
+    assert [(e["to"], e["block"]) for e in off.escalations] == [(None, "off_ladder")]
     monkeypatch.setattr(settings, "driver_escalation_enabled", False)
     run = _run(reg.get("local"), Q14)
     await d._climb(run, 2, [FAIL])
-    assert run.packet.persona_model == Q14 and run.escalations == []
+    assert run.packet.persona_model == Q14
+    assert [(e["to"], e["blocked"], e["block"]) for e in run.escalations] == [
+        (None, "escalation is off", "policy")
+    ]
 
 
 # ── Inside the bounce loop: limits and rounds unchanged ──────

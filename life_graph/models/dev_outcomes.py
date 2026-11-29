@@ -9,7 +9,7 @@ known, duration, cost -- and the tier a future rules router *would* have picked
 (``shadow_tier``, never consulted).
 
 Migration 068 creates it; 070 adds ``decided_by`` and the keep-sample
-columns. Tenant-scoped (CHARTER invariant 4). ``task_id`` is a plain string
+columns; 071 the ``reverted`` flag. Tenant-scoped (CHARTER invariant 4). ``task_id`` is a plain string
 with no foreign key: the dispatch test endpoint's throwaway ids have no
 ``agent_tasks`` row and are logged too.
 """
@@ -85,6 +85,13 @@ class DevOutcomeLog(Base):
     keep: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     keep_decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     keep_sampled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The change was reverted after it merged (a ``git revert`` of its merge
+    # commit, or the post-merge CI revert PR merging): migration 071.
+    # ``properties.revert`` holds how it was seen.
+    reverted: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    reverted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     cost_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     # SHADOW: the tier the future rules router would have picked; never used.

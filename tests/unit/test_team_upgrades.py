@@ -718,3 +718,77 @@ async def test_the_dispatcher_hook_runs_the_rungs_model_and_counts_the_top():
     assert run.reached_top is False
     run.driver_pin = None
     await team_rungs.apply_team_rung(run)  # not pinned: nothing to do
+
+
+# ── A retry is an escalation (measurement, 2026-11-29) ────────
+
+
+async def test_a_retry_is_recorded_as_an_escalation_of_the_failed_attempt(made):
+    group, a, b, integ = _team()
+    rows = [a, b, integ]
+    await teams.reconcile(session_factory(FakeSession([group], rows, [], [group], rows)))
+    esc = made.calls[0]["properties"]["team_escalation"]
+    assert esc["kind"] == "team_retry" and esc["replaces"] == str(a.id) and esc["by"] == "team"
+    assert esc["attempt"] == 2 and esc["plan_task_id"] == a.properties.get("plan_task_id")
+    assert esc["from"] == "local:ollama_chat/qwen3:14b"
+    assert esc["to"] == "local:ollama_chat/qwen3-coder:30b" and "blocked" not in esc
+    assert "verification failed (pytest)" in esc["reason"]
+
+
+async def test_a_retry_that_could_not_climb_says_why(made):
+    made.ladder.refuse["local:ollama_chat/qwen3-coder:30b"] = "not available"
+    made.ladder.refuse["claude_code"] = "top-rung cap reached (3 of 4 today)"
+    group, a, b, integ = _team()
+    rows = [a, b, integ]
+    await teams.reconcile(session_factory(FakeSession([group], rows, [], [group], rows)))
+    esc = made.calls[0]["properties"]["team_escalation"]
+    assert esc["to"] is None and esc["block"] == "cap"
+    assert "no higher rung may run" in esc["blocked"]
+
+
+@pytest.mark.parametrize(
+    ("why", "tier", "block"),
+    [
+        ("retry with the persona's own driver (claude_code)", None, "pinned"),
+        ("retry on the same rung (already the top)", None, "top"),
+        ("retry on the same rung (escalation is off)", None, "policy"),
+        ("retry on the same rung (autonomy is paused)", None, "policy"),
+        ("retry: not on the ladder, same driver selection", None, "off_ladder"),
+        ("tier cheap", "cheap", "policy"),
+    ],
+)
+def test_retry_escalation_blocks(why, tier, block):
+    choice = team_rungs.RungChoice(LADDER[0], 0, "cheap", why)
+    esc = team_rungs.retry_escalation(
+        LADDER, LADDER[2], choice, attempt=2, replaces="old", plan_task_id="p",
+        reason="boom", by="owner", tier=tier,
+    )  # fmt: skip
+    assert esc["to"] is None and esc["block"] == block and esc["from"] == "claude_code"
+
+
+async def test_the_hook_records_a_retry_and_counts_a_top_rung_retry(monkeypatch):
+    monkeypatch.setattr(team_rungs.escalation, "configured_ladder", lambda _r: list(LADDER))
+    group = _group()
+    esc = {"attempt": 2, "from": "local:ollama_chat/qwen3-coder:30b", "to": "claude_code",
+           "kind": "team_retry", "replaces": "old"}  # fmt: skip
+    # Persona-pinned (no driver_pin): still recorded, and the top rung counts.
+    task = _task(group, team_attempt=2, team_escalation=esc)
+
+    def run_for(billing, name="claude_code"):
+        return SimpleNamespace(
+            driver_pin=None, packet=SimpleNamespace(persona_model=None),
+            session=FakeSession(objects={(AgentTask, task.id): task}), task_id=str(task.id),
+            tenant_id="t1", driver=SimpleNamespace(name=name, billing=billing),
+            reached_top=False, escalations=[], team_retry=None,
+        )  # fmt: skip
+
+    run = run_for("subscription")
+    await team_rungs.apply_team_rung(run)
+    assert run.escalations == [esc] and run.team_retry == esc and run.reached_top is True
+    local = run_for("local", "local")
+    await team_rungs.apply_team_rung(local)
+    assert local.escalations == [esc] and local.reached_top is False
+    task.properties["team_attempt"] = 1  # a first attempt is never a retry
+    first = run_for("subscription")
+    await team_rungs.apply_team_rung(first)
+    assert first.escalations == [] and first.reached_top is False

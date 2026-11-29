@@ -30,6 +30,7 @@ from sqlalchemy import func, select, text
 
 from life_graph.models.db import AgentTask, Approval
 from life_graph.models.dev_outcomes import DevOutcomeLog
+from life_graph.services.dev import routing_stats
 from life_graph.services.dev.outcome_log import OWNER
 
 if TYPE_CHECKING:
@@ -123,10 +124,26 @@ async def _draw(
     latest: dict[str, DevOutcomeLog] = {}
     for r in rows:  # newest first: one row per task, its latest dispatch
         latest.setdefault(r.task_id, r)
-    picked = stratified_pick(list(latest.values()), SAMPLE_SIZE, rng, _stratum)
+    pool = list(latest.values())
+    picked = stratified_pick(pool, SAMPLE_SIZE, rng, _stratum)
+    sizes, picks = _counts(pool), _counts(picked)
     for r in picked:
         r.keep_sampled_at = now
+        key = _stratum(r)
+        # The stratum and its size at draw time: the overall keep rate weights
+        # each answer by size / picks (routing_stats.weighted_rate).
+        r.properties = {
+            **(r.properties or {}),
+            "keep_stratum": {"key": "/".join(key), "size": sizes[key], "picks": picks[key]},
+        }
     return picked
+
+
+def _counts(rows: Sequence[DevOutcomeLog]) -> dict[tuple[str, str], int]:
+    out: dict[tuple[str, str], int] = {}
+    for r in rows:
+        out[_stratum(r)] = out.get(_stratum(r), 0) + 1
+    return out
 
 
 async def _context(
@@ -205,22 +222,29 @@ def item(row: DevOutcomeLog, task: AgentTask | None, pr_url: str | None) -> dict
 
 
 def _rate(kept: int, total: int) -> dict[str, Any]:
-    return {"kept": kept, "total": total, "rate": round(kept / total, 3) if total else None}
+    """``{kept, total, rate}`` plus n, the Wilson interval and "too few labels"."""
+    return {"kept": kept, "total": total, **routing_stats.rate(kept, total, labels=True)}
 
 
-def compute_stats(
-    answers: Sequence[tuple[bool, str | None, str | None, str, str | None]],
-) -> dict[str, Any]:
+def compute_stats(answers: Sequence[tuple[Any, ...]]) -> dict[str, Any]:
     """Keep rates and panel agreement over the owner's answers (pure).
 
-    *answers*: ``(keep, driver, tier, source, panel_verdict)`` per answered row.
-    Agreement: a panel ``objection`` (a veto) agrees with a thumbs-down, an
-    ``approve`` with a thumbs-up; a panel that did not review has no say.
+    *answers*: ``(keep, driver, tier, source, panel_verdict[, weight])`` per
+    answered row; *weight* is the row's Horvitz-Thompson weight (stratum size /
+    picks, 1 when unknown). The overall ``keep_rate`` is weighted (the draw
+    over-samples rare strata); the per-group rates are plain (unbiased
+    within a stratum, and a tier is one). Every rate carries n, a Wilson 95%
+    interval and ``enough`` (routing_stats). Agreement: a panel ``objection``
+    (a veto) agrees with a thumbs-down, an ``approve`` with a thumbs-up; a
+    panel that did not review has no say.
     """
     groups: dict[str, dict[str, list[int]]] = {"by_driver": {}, "by_tier": {}, "by_source": {}}
     agreement = {"veto_and_down": 0, "veto_and_up": 0, "approve_and_down": 0, "approve_and_up": 0}
     kept_total = 0
-    for keep, driver, tier, source, panel in answers:
+    weighted: list[tuple[bool, float]] = []
+    for answer in answers:
+        keep, driver, tier, source, panel = answer[:5]
+        weighted.append((bool(keep), float(answer[5]) if len(answer) > 5 else 1.0))
         kept_total += int(keep)
         for name, value in (
             ("by_driver", driver or "unknown"),
@@ -238,7 +262,14 @@ def compute_stats(
     return {
         "window_days": STATS_DAYS,
         "decided": len(answers),
-        "keep_rate": _rate(kept_total, len(answers)),
+        # Weighted by stratum (Horvitz-Thompson): the honest overall rate;
+        # ``kept`` / ``total`` stay the raw counts, ``unweighted`` their ratio.
+        "keep_rate": {
+            "kept": kept_total,
+            "total": len(answers),
+            **routing_stats.weighted_rate(weighted),
+            "unweighted": round(kept_total / len(answers), 3) if answers else None,
+        },
         **{
             name: {k: _rate(v[0], v[1]) for k, v in sorted(cells.items())}
             for name, cells in groups.items()
@@ -246,6 +277,7 @@ def compute_stats(
         "panel_agreement": {
             "compared": compared,
             "agree": agree,
+            **routing_stats.rate(agree, compared, labels=True),
             "rate": round(agree / compared, 3) if compared else None,
             **agreement,
         },
@@ -279,6 +311,7 @@ async def stats(session: AsyncSession, tenant_id: str, now: datetime) -> dict[st
                 r.final_tier,
                 source_of(tasks.get(r.task_id)),
                 _panel_verdict(r),
+                routing_stats.keep_weight((r.properties or {}).get("keep_stratum")),
             )
             for r in owners
         ]

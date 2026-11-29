@@ -286,7 +286,10 @@ def test_compute_stats_rates_and_agreement():
         ]
     )
     assert stats["decided"] == 4 and stats["keep_rate"]["rate"] == 0.5
-    assert stats["by_driver"]["claude_code"] == {"kept": 1, "total": 2, "rate": 0.5}
+    cell = stats["by_driver"]["claude_code"]
+    assert (cell["kept"], cell["total"], cell["rate"], cell["n"]) == (1, 2, 0.5, 2)
+    assert cell["enough"] is False and cell["note"] == "too few labels"
+    assert 0 < cell["low"] < 0.5 < cell["high"] < 1
     assert stats["by_source"]["schedule"]["rate"] == 1.0
     agreement = stats["panel_agreement"]
     assert agreement["compared"] == 3 and agreement["agree"] == 2

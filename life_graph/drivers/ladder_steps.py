@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 from life_graph.autonomy.kill_switch import autonomy_stopped
 from life_graph.config import settings
 from life_graph.core.budget import BudgetCategory
-from life_graph.drivers import accounts_hook, escalation
+from life_graph.drivers import accounts_hook, climb_audit, escalation
 from life_graph.drivers.registry import billing_of, driver_registry
 from life_graph.services.dev import outcome_log, task_events, test_target
 from life_graph.services.governor import governor
@@ -356,19 +356,28 @@ class LadderMixin:
     async def _climb(
         self, run: _DispatchRun, attempt: int, failures: list[VerifierResult] | None = None
     ) -> None:
-        """Move *run* one rung up for this bounce/round, or leave it where it is."""
+        """Move *run* one rung up for this bounce/round, or leave it where it is.
+
+        A climb that does not happen is recorded too (``to`` None, ``blocked``
+        the why, ``block`` its class: climb_audit.BLOCKS) -- measurement only:
+        the bounce runs exactly as it would have.
+        """
+        failed = [r.verifier for r in failures or [] if not r.passed]
+        reason = f"verification failed ({', '.join(failed[:3]) or 'checks'})"
+        frm = escalation.Rung(getattr(run.driver, "name", "?"), self._current_model(run)).label
         if not settings.driver_escalation_enabled:
+            self._note_escalation(run, attempt, frm, None, reason, "escalation is off")
             return
         if run.pinned and not run.pin_allows_escalation:
+            self._note_escalation(run, attempt, frm, None, reason, "pinned")
             return
         try:
             ladder = self._ladder()
             here = self._position(run, ladder)
             if here is None or here >= len(ladder) - 1:
+                why = "not on the ladder" if here is None else "already the top"
+                self._note_escalation(run, attempt, frm, None, reason, why)
                 return
-            failed = [r.verifier for r in failures or [] if not r.passed]
-            reason = f"verification failed ({', '.join(failed[:3]) or 'checks'})"
-            frm = escalation.Rung(getattr(run.driver, "name", "?"), self._current_model(run)).label
             if await autonomy_stopped(run.tenant_id):
                 self._note_escalation(run, attempt, frm, None, reason, "autonomy is paused")
                 return
@@ -402,6 +411,7 @@ class LadderMixin:
         entry: dict[str, Any] = {"attempt": attempt, "from": frm, "to": to, "reason": reason}
         if blocked:
             entry["blocked"] = blocked
+            entry["block"] = climb_audit.block_of(blocked)
         if skipped:
             entry["skipped"] = skipped
         run.escalations.append(entry)
@@ -443,6 +453,25 @@ class LadderMixin:
         result = run.result
         cost = float(getattr(result, "cost_usd", 0.0) or 0.0)
         msg = str(error) if error is not None else getattr(result, "error", None)
+        outcome = _final_outcome(run, error)
+        start_tier = escalation.tier_of(start_pos, size)
+        climb = climb_audit.explain(
+            outcome=outcome,
+            error=msg,
+            failed_gates=[
+                r.verifier
+                for r in run.verifier_results or []
+                if not r.passed and not r.inconclusive
+            ],
+            inconclusive=bool(run.unverifiable),
+            review_verdict=verdict,
+            escalations=run.escalations,
+            pinned=run.pinned,
+            pin_allows_escalation=run.pin_allows_escalation,
+            ladder_enabled=bool(settings.driver_escalation_enabled),
+            final_index=final_pos,
+            ladder_size=size,
+        )
         return {
             "tenant_id": run.tenant_id,
             "task_id": str(run.task_id),
@@ -452,7 +481,7 @@ class LadderMixin:
             "instruction_sha": outcome_log.instruction_fingerprint(run.instruction),
             "start_driver": run.start_driver,
             "start_model": _clip(run.start_model, 120),
-            "start_tier": escalation.tier_of(start_pos, size),
+            "start_tier": start_tier,
             "start_reason": (run.start_reason or "")[:300],
             "final_driver": getattr(run.driver, "name", None),
             # The model the run reports (a CLI's own choice, e.g. claude-sonnet-…), else the
@@ -469,7 +498,7 @@ class LadderMixin:
             "verification": _verification(run),
             "reviews": reviews,
             "review_verdict": verdict,
-            "outcome": _final_outcome(run, error),
+            "outcome": outcome,
             "duration_ms": int(
                 getattr(result, "duration_ms", 0) or (time.monotonic() - run.started_at) * 1000
             ),
@@ -484,6 +513,14 @@ class LadderMixin:
                     "pinned": run.pinned or None,
                     "continuation": run.continuation_round or None,
                     "second_opinion": (run.second_opinion or {}).get("verdict"),
+                    # Measurement only (climb_audit): why it did not climb, the
+                    # pin vs the shadow tier, and what kind of compute it ran on.
+                    "climb": climb,
+                    "pin_override": (
+                        climb_audit.pin_override(start_tier, shadow) if run.pinned else None
+                    ),
+                    "billing": billing_of(run.driver) if run.driver is not None else None,
+                    "team_retry": run.team_retry,
                 }.items()
                 if v is not None
             },

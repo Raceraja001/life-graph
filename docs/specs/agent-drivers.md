@@ -2058,3 +2058,37 @@ collected, this records that data. No behaviour changes except one: team paralle
 - **Team waves.** `driver_team_nonlocal_max_parallel` (default 0 = off) lets a wave run up to that many workers at
   once when every worker in it is pinned to a non-local driver. Other waves use `driver_team_max_parallel`.
   A worker never starts beside a running worker whose limit is lower.
+
+## Router v2, measurement only (2026-11-29)
+
+**Status: Built.** race-app `docs/research/2026-11-29-router-v2/04-decision.md`, "Build now — measurement only",
+items 1–6. Nothing here changes which driver or model a task runs on, unpins anything, or changes when the ladder
+climbs or a team retries. Review of the "after data" changes is due 2026-12-27.
+
+- **Every non-climb is explained** (`drivers/climb_audit.py`). `_climb` now records a climb that does not happen —
+  ladder off, pinned, off the ladder, already the top — as an `escalations` entry with `to: null`, `blocked` (the
+  why) and `block` (`pinned` | `cap` | `policy` | `unavailable` | `top` | `off_ladder`); refusals it already
+  recorded gain `block` too. Every row that did not land gets `properties.climb`: `failure_class` (`capability` /
+  `policy` / `infra`, null for `no_changes`), `would_climb` (the cascade rule we would apply: a capability failure
+  below the top rung) and `blocked_by`. A pinned dispatch gets `properties.pin_override` `{start_tier, shadow_tier,
+  direction}`; every row gets `properties.billing`.
+- **Team retries are escalations** (`team_rungs.retry_escalation`). A retry stores `properties.team_escalation`
+  `{attempt, from, to, reason, kind: "team_retry", replaces, plan_task_id, by, blocked?, block?}` (`replaces` = the
+  failed attempt). When the retry dispatches, the entry joins its row's `escalations` and `properties.team_retry`, and
+  a retry on a non-local top rung sets `reached_top`, so it counts toward the daily top-rung cap.
+- **Shadow-tier probes.** `tests/unit/test_shadow_tier_probes.py`: ~30 fixed probes pin `shadow_tier`'s answers, no
+  model call. `escalation.strip_harness_blocks` removes `<system-reminder>`-style harness blocks and the team-notes /
+  previous-failure blocks before it scores. Ideas from vllm-project/semantic-router (Apache-2.0) and LiteLLM
+  `complexity_router` (MIT); no code copied.
+- **Honest statistics** (`services/dev/routing_stats.py`). Every rate is `{k, n, rate, low, high, enough, note}`:
+  a Wilson 95% interval, and `enough` only from 20 observations (`note` "too few labels" / "too few runs"). The
+  keep-sample stores `properties.keep_stratum {key, size, picks}` at draw time; the overall `keep_rate` is weighted
+  by size ÷ picks (Horvitz–Thompson, Kish effective n for the interval; `unweighted` kept beside it).
+- **`reverted`** (`dev_outcome_log.reverted` / `reverted_at`, migration 071; `properties.revert {how, sha, at}`):
+  set by `outcomes.record_reverts` (a `git revert` of the merge commit, `how: git_revert`) and by
+  `check_rollforward` once the post-merge CI revert PR merges (`revert_pr`).
+- **The routing card's numbers.** `GET /kernel/drivers/outcomes` → `summary.measures`: `top_tier_share`,
+  `escalation_rate`, `blocked_climb_rate`, `shadow_agreement` (+ `shadow_cheaper` / `shadow_dearer`),
+  `pinned_share`, `reverted`, `keep_rate` and `cost_per_kept` `{notional_usd, gpu_minutes, landed, kept_estimate,
+  usd, gpu_minutes_per_kept, n, enough, note}`. Rows carry `climb`, `pin_override`, `billing`, `team_retry`,
+  `reverted`, `keep_by` and `keep_weight`.
