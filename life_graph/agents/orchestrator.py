@@ -13,6 +13,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
+from life_graph.agents import truncated_tool_call
 from life_graph.config import Settings
 from life_graph.connectors.locality import audience_for_model
 from life_graph.core.personal_run import in_personal_run, personal_run_scope
@@ -177,6 +178,7 @@ class AgentOrchestrator:
 
         total_tokens = 0
         self._retry_count = 0
+        truncation_recoveries = 0
         from life_graph.agents import condenser
         from life_graph.agents.stuck import StuckDetector, nudge_text
 
@@ -524,6 +526,31 @@ class AgentOrchestrator:
                 return
 
             except Exception as exc:
+                if (
+                    truncated_tool_call.is_truncated_tool_call(exc)
+                    and truncation_recoveries < truncated_tool_call.MAX_RECOVERIES
+                ):
+                    # The same request would be cut off at the same place:
+                    # more output room plus "make smaller edits" instead.
+                    truncation_recoveries += 1
+                    self.max_tokens = truncated_tool_call.next_max_tokens(self.max_tokens)
+                    budget = condenser.budget_for(self.context_tokens, self.max_tokens)
+                    working_messages.append({"role": "user", "content": truncated_tool_call.NUDGE})
+                    logger.warning(
+                        "Tool call cut off (recovery %d/%d, max_tokens now %d): %s",
+                        truncation_recoveries,
+                        truncated_tool_call.MAX_RECOVERIES,
+                        self.max_tokens,
+                        str(exc)[:200],
+                    )
+                    yield _sse(
+                        {
+                            "type": "status",
+                            "message": "Tool call was cut off; retrying in smaller steps...",
+                        }
+                    )
+                    continue
+
                 # Unknown errors — retry once, then fail
                 retry_count = self._retry_count
                 self._retry_count = retry_count + 1
