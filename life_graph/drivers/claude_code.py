@@ -430,7 +430,15 @@ class ClaudeCodeDriver:
 
     name = "claude_code"
     max_concurrency = 2
-    supports_resume = True
+
+    @property
+    def supports_resume(self) -> bool:
+        """Only host-mode runs keep a session: a task-runtime container's config
+        dir is thrown away after each run. Saying True there made stall retries
+        and continues call ``resume``, which is refused, so the retry failed at
+        once and hid the run's own error (race-app health check, 2026-11-29).
+        Callers then re-dispatch with the continuation text instead."""
+        return not sandbox.driver_sandbox_enabled()
 
     def __init__(self, binary: str | None = None) -> None:
         self._binary = binary or getattr(settings, "driver_claude_code_bin", "claude")
