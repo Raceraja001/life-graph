@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-29 09:48 UTC` from `master` @ `bda5396`
+Generated `2026-11-29 11:07 UTC` from `feat/codex-device-auth-login` @ `555c018c`
 
 ---
 
@@ -24,9 +24,9 @@ Generated `2026-11-29 09:48 UTC` from `master` @ `bda5396`
 | Agent tools | **15** |
 | Scheduled jobs | **38** |
 | Config settings | **386** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7451** in 754 files |
+| Test functions | **7452** in 754 files |
 | Dashboard pages | **23** |
-| Python | 606 files, 182,457 lines |
+| Python | 606 files, 182,460 lines |
 
 ---
 
@@ -1125,10 +1125,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 585 | 6359 |
+| `tests/unit/` | 585 | 6360 |
 | `tests/integration/` | 168 | 1080 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **754** | **7451** |
+| **total** | **754** | **7452** |
 
 ---
 
