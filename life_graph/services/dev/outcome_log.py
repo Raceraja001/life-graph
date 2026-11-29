@@ -8,6 +8,11 @@ parked, crashed); :func:`record_owner_decision` fills ``owner_decision`` when
 settles the PR. Always on. Every write is best-effort: the log must never fail
 a dispatch or an outcome.
 
+Who decided each approve / reject / dismiss is ``decided_by`` (``owner`` or
+``delegate``, :func:`record_decision`); the review panel's record lands in
+``reviews`` (:func:`panel_review`, :func:`attach_panel`); :func:`close_gaps`
+writes the row of a finished task no dispatch logged.
+
 Read side: :func:`recent_failure` (the starting floor's "failed before"),
 :func:`top_tier_usage` (the ladder's top-rung cap) and :func:`list_outcomes`
 (``GET /kernel/drivers/outcomes``, the cockpit).
@@ -22,8 +27,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import func, literal, select, update
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import String, cast, func, select
 
 from life_graph.models.dev_outcomes import DevOutcomeLog
 
@@ -156,6 +160,97 @@ async def top_tier_usage(session_factory: Any, tenant_id: str) -> tuple[int, int
         return None
 
 
+#: ``decided_by`` values. ``owner``: a person (dashboard, race-app, a paired
+#: phone, Telegram). ``delegate``: an agent acting under the owner's delegation,
+#: or an automatic policy. Calibration and agreement read only ``owner``.
+OWNER = "owner"
+DELEGATE = "delegate"
+DECIDERS = (OWNER, DELEGATE)
+#: Decisions that settle the row (``owner_decision``); others are only appended
+#: to ``properties.decisions`` (e.g. ``pr_opened``: the PR approval, not its fate).
+FINAL_DECISIONS = ("merged", "pr_rejected", "closed", "dismissed")
+
+# resolved_by labels (api/approval_identity.label_of, Telegram) that are a person.
+_OWNER_LABELS = frozenset({"owner", "owner:local", "telegram"})
+
+
+def decided_by_for(resolved_by: str | None) -> str:
+    """``owner`` for a person's resolver label, else ``delegate``.
+
+    A service key, ``auto: ...`` policies and ``system`` are delegates. The
+    owner's own key is ``owner`` unless the caller said ``decided_by=delegate``
+    (api/approval_identity.decided_by), which is stored on the approval.
+    """
+    label = (resolved_by or "").strip()
+    if label in _OWNER_LABELS or label.startswith("phone:"):
+        return OWNER
+    return DELEGATE
+
+
+async def record_decision(
+    session: AsyncSession,
+    tenant_id: str,
+    task_id: Any,
+    decision: str,
+    *,
+    decided_by: str | None,
+    panel: dict[str, Any] | None = None,
+    note: str | None = None,
+) -> bool:
+    """Record a decision on the task's latest logged dispatch (in *session*).
+
+    Every decision is appended to ``properties.decisions`` as ``{decision,
+    decided_by, at, note?}`` and sets ``decided_by``; a final one
+    (:data:`FINAL_DECISIONS`) also sets ``owner_decision`` and its time.
+    *panel* (``review_panel.panel_for_outcome``) is stored as
+    ``properties.review_panel``. ``decided_by`` None = unknown (a PR settled on
+    GitHub directly). True when a row was updated.
+
+    Runs in a savepoint: a failure here never undoes the caller's work.
+    """
+    if not task_id:
+        return False
+    if decided_by is not None and decided_by not in DECIDERS:
+        decided_by = DELEGATE
+    try:
+        async with session.begin_nested():
+            row = (
+                await session.execute(
+                    select(DevOutcomeLog)
+                    .where(
+                        DevOutcomeLog.tenant_id == tenant_id,
+                        DevOutcomeLog.task_id == str(task_id),
+                    )
+                    .order_by(DevOutcomeLog.created_at.desc())
+                    .limit(1)
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if row is None:
+                return False
+            now = datetime.now(UTC)
+            entry: dict[str, Any] = {
+                "decision": decision,
+                "decided_by": decided_by,
+                "at": now.isoformat(),
+            }
+            if note:
+                entry["note"] = str(note)[:300]
+            props = dict(row.properties or {})
+            props["decisions"] = [*list(props.get("decisions") or []), entry][-20:]
+            if panel is not None:
+                props["review_panel"] = panel
+            row.properties = props
+            row.decided_by = decided_by
+            if decision in FINAL_DECISIONS:
+                row.owner_decision = decision
+                row.owner_decided_at = now
+        return True
+    except Exception:
+        logger.debug("Could not log the decision for %s", task_id, exc_info=True)
+        return False
+
+
 async def record_owner_decision(
     session: AsyncSession,
     tenant_id: str,
@@ -163,40 +258,197 @@ async def record_owner_decision(
     decision: str,
     *,
     panel: dict[str, Any] | None = None,
+    decided_by: str | None = None,
 ) -> None:
-    """Set ``owner_decision`` on the task's latest logged dispatch (in *session*).
+    """Back-compat wrapper of :func:`record_decision` (a final decision)."""
+    await record_decision(session, tenant_id, task_id, decision, decided_by=decided_by, panel=panel)
 
-    *panel* (``review_panel.panel_for_outcome``: verdict, members, risky,
-    gated) is stored as ``properties.review_panel`` -- what shadow mode is
-    compared against the owner's decision with.
 
-    Called beside ``record_outcome``, inside its transaction, in a savepoint:
-    a failure here never undoes the trust record.
+# ── The review panel on the row ───────────────────────────────
+
+_PANEL_VERDICTS = {
+    "approve": "approved",
+    "objection": "objected",
+    "not_reviewed": "not_reviewed",
+    "skipped": "skipped",
+}
+
+
+def panel_review(rec: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The review panel's record as one ``reviews`` entry (reviewer ``panel``).
+
+    Each member keeps its model, verdict, ``veto`` (it objected with
+    evidence), evidence, logged score and reason; ``panel_verdict`` is the
+    combined verdict as the panel said it, ``verdict`` the outcome log's word
+    for it. None for no record.
     """
-    if not task_id:
-        return
-    try:
-        async with session.begin_nested():
-            latest = (
-                select(DevOutcomeLog.id)
-                .where(DevOutcomeLog.tenant_id == tenant_id, DevOutcomeLog.task_id == str(task_id))
-                .order_by(DevOutcomeLog.created_at.desc())
-                .limit(1)
-                .scalar_subquery()
-            )
-            values: dict[str, Any] = {
-                "owner_decision": decision,
-                "owner_decided_at": datetime.now(UTC),
+    if not isinstance(rec, dict) or not rec.get("verdict"):
+        return None
+    members = []
+    for m in rec.get("members") or []:
+        if not isinstance(m, dict):
+            continue
+        members.append(
+            {
+                "model": m.get("model"),
+                "verdict": m.get("verdict"),
+                "veto": m.get("verdict") == "objection",
+                "evidence": m.get("evidence"),
+                "score": m.get("score"),
+                "reason": (str(m["reason"])[:300] if m.get("reason") else None),
             }
-            if panel is not None:
-                values["properties"] = DevOutcomeLog.properties.op("||")(
-                    literal({"review_panel": panel}, type_=JSONB)
+        )
+    raw = str(rec["verdict"])
+    entry: dict[str, Any] = {
+        "reviewer": "panel",
+        "verdict": _PANEL_VERDICTS.get(raw, "not_reviewed"),
+        "panel_verdict": raw,
+        "mode": rec.get("mode"),
+        "gated": bool(rec.get("gated")),
+        "risky": list(rec.get("risky") or []),
+        "members": members,
+    }
+    if rec.get("reason"):
+        entry["concern" if raw == "objection" else "reason"] = str(rec["reason"])[:300]
+    return entry
+
+
+async def attach_panel(
+    session_factory: Any, tenant_id: str, task_id: Any, rec: dict[str, Any]
+) -> bool:
+    """Put a panel record that finished after the row was written on that row.
+
+    Shadow panels run in the background and usually finish after the
+    dispatch's row is written: this replaces the row's ``panel`` review entry
+    (the overall ``review_verdict`` is left alone: a shadow verdict gated
+    nothing) and sets ``properties.review_panel``. Best-effort.
+    """
+    entry = panel_review(rec)
+    if entry is None:
+        return False
+    try:
+        async with session_factory() as session:
+            row = (
+                await session.execute(
+                    select(DevOutcomeLog)
+                    .where(
+                        DevOutcomeLog.tenant_id == tenant_id,
+                        DevOutcomeLog.task_id == str(task_id),
+                    )
+                    .order_by(DevOutcomeLog.created_at.desc())
+                    .limit(1)
+                    .with_for_update()
                 )
-            await session.execute(
-                update(DevOutcomeLog).where(DevOutcomeLog.id == latest).values(**values)
+            ).scalar_one_or_none()
+            if row is None:
+                return False
+            reviews = [r for r in (row.reviews or []) if r.get("reviewer") != "panel"]
+            row.reviews = [*reviews, entry]
+            row.properties = {**(row.properties or {}), "review_panel": rec}
+            await session.commit()
+        return True
+    except Exception:
+        logger.debug("Could not attach the panel verdict for %s", task_id, exc_info=True)
+        return False
+
+
+# ── Coverage: a row for every finished dev task ──────────────
+
+#: Outcomes of a task that ended without any dispatch writing a row.
+UNDISPATCHED_OUTCOMES = {"cancelled": "cancelled", "failed": "not_run", "completed": "not_run"}
+
+
+def undispatched_row(task: Any) -> dict[str, Any]:
+    """The outcome row of a finished task no dispatch logged (pure).
+
+    Team workers cancelled before they started, plan tasks stopped by a
+    failed predecessor, runs cancelled mid-dispatch (the dispatcher's
+    ``CancelledError`` skips its own write), tasks failed during restart
+    recovery. ``start_driver`` stays None, so the top-rung cap ignores it, and
+    ``cancelled`` / ``not_run`` are not failures for the starting floor.
+    """
+    props = task.properties or {}
+    history = task.status_history or []
+    note = history[-1].get("note") if history and isinstance(history[-1], dict) else None
+    started = task.started_at or task.created_at
+    ended = task.completed_at or started
+    duration = int((ended - started).total_seconds() * 1000) if started and ended else 0
+    why = task.error or note or task.cancel_reason
+    return {
+        "tenant_id": task.tenant_id,
+        "task_id": str(task.id),
+        "project_id": task.project_id,
+        "task_type": task.task_type or "general",
+        "persona": task.assigned_agent,
+        "instruction_sha": instruction_fingerprint(task.instructions or task.description),
+        "start_reason": "not dispatched",
+        "verification": "not_run",
+        "reviews": [],
+        "review_verdict": "skipped",
+        "outcome": UNDISPATCHED_OUTCOMES.get(task.status, "not_run"),
+        "duration_ms": max(0, duration),
+        "error": str(why)[:300] if why else None,
+        "properties": {
+            "undispatched": True,
+            "status": task.status,
+            **({"origin": props["origin"]} if props.get("origin") else {}),
+        },
+    }
+
+
+async def close_gaps(
+    session_factory: Any,
+    *,
+    settle_seconds: int = 120,
+    lookback_hours: int = 24,
+    limit: int = 200,
+) -> int:
+    """Write the row of every recently finished dev task that has none.
+
+    The dispatcher writes one row per dispatch; a task that finished without
+    one (see :func:`undispatched_row`) gets one here, once. Only tasks that
+    finished in the last *lookback_hours* (nothing older is backfilled) and at
+    least *settle_seconds* ago (the dispatcher's own write has landed). Returns
+    the rows written; never raises.
+    """
+    from life_graph.models.db import AgentTask
+
+    now = datetime.now(UTC)
+    try:
+        async with session_factory() as session:
+            logged = select(DevOutcomeLog.id).where(
+                DevOutcomeLog.tenant_id == AgentTask.tenant_id,
+                DevOutcomeLog.task_id == cast(AgentTask.id, String),
+            )
+            tasks = (
+                (
+                    await session.execute(
+                        select(AgentTask)
+                        .where(
+                            AgentTask.properties["kind"].astext == "dev_task",
+                            AgentTask.status.in_(tuple(UNDISPATCHED_OUTCOMES)),
+                            AgentTask.completed_at.is_not(None),
+                            AgentTask.completed_at >= now - timedelta(hours=lookback_hours),
+                            AgentTask.completed_at <= now - timedelta(seconds=settle_seconds),
+                            ~logged.exists(),
+                        )
+                        .order_by(AgentTask.completed_at)
+                        .limit(limit)
+                    )
+                )
+                .scalars()
+                .all()
             )
     except Exception:
-        logger.debug("Could not log the owner decision for %s", task_id, exc_info=True)
+        logger.debug("Could not look for finished dev tasks without an outcome row", exc_info=True)
+        return 0
+    written = 0
+    for task in tasks:
+        if await write(session_factory, undispatched_row(task)):
+            written += 1
+    if written:
+        logger.info("Outcome log: wrote %d row(s) for dev tasks no dispatch logged", written)
+    return written
 
 
 def _row_dict(r: DevOutcomeLog) -> dict[str, Any]:
@@ -223,6 +475,9 @@ def _row_dict(r: DevOutcomeLog) -> dict[str, Any]:
         "outcome": r.outcome,
         "owner_decision": r.owner_decision,
         "owner_decided_at": r.owner_decided_at.isoformat() if r.owner_decided_at else None,
+        "decided_by": r.decided_by,
+        "decisions": list((r.properties or {}).get("decisions") or []),
+        "keep": r.keep,
         "review_panel": (r.properties or {}).get("review_panel"),
         "duration_ms": r.duration_ms,
         "cost_usd": r.cost_usd,

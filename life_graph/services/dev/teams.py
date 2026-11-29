@@ -60,7 +60,7 @@ from life_graph.models.db import AgentTask, DevTaskGroup
 from life_graph.models.dev_outcomes import DevOutcomeLog
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev import team_notes, team_retry, team_rungs
-from life_graph.services.dev.team_scope import overlap_dependencies, parallel_waves
+from life_graph.services.dev.team_scope import overlap_dependencies, parallel_waves, wave_limits
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -77,7 +77,11 @@ _APPROVAL_STAGES = frozenset({"awaiting_pr", "pr_open", "awaiting_merge", "merge
 def team_mode(items: list[str]) -> bool:
     """Whether an approved plan with these tasks runs as a team."""
     return (
-        int(settings.driver_team_max_parallel) > 1
+        max(
+            int(settings.driver_team_max_parallel),
+            int(settings.driver_team_nonlocal_max_parallel),
+        )
+        > 1
         and len(items) >= 2
         and any(parse_task_files(i) for i in items)
     )
@@ -149,7 +153,13 @@ async def fan_out(
     chooser = _WorkerChooser(session_factory, tenant_id, persona_name, defaults, warnings)
     choices = [await chooser.choose(i + 1, item) for i, item in enumerate(items)]
     deps = overlap_dependencies(scopes)
-    max_parallel = max(1, int(settings.driver_team_max_parallel))
+    limits = wave_limits(
+        scopes,
+        [await chooser.runs_nonlocal(persona, extra) for persona, extra in choices],
+        settings.driver_team_max_parallel,
+        settings.driver_team_nonlocal_max_parallel,
+    )
+    max_parallel = max(limits, default=1)
     count = len(items)
     async with session_factory() as session:
         session.add(
@@ -163,6 +173,7 @@ async def fan_out(
                 source_ref=plan_task_id,
                 properties={
                     "max_parallel": max_parallel,
+                    "wave_limits": limits,
                     "scopes": scopes,
                     "waves": parallel_waves(scopes),
                     "worker_ids": [],
@@ -200,7 +211,7 @@ async def fan_out(
                 "team_role": "worker",
                 "plan_task_index": i + 1,
                 "team_files": scopes[i],
-                "team_max_parallel": max_parallel,
+                "team_max_parallel": limits[i],
                 "seed_from": depends_on,
                 "acceptance_criteria": cited[i],
                 "acceptance_tests": bound_tests(cited[i]),
@@ -313,6 +324,19 @@ class _WorkerChooser:
         if name not in self._personas:
             self._personas[name] = await team_rungs.get_persona(self.sf, self.tenant_id, name)
         return self._personas[name]
+
+    async def runs_nonlocal(self, persona: str, extra: dict[str, Any]) -> bool:
+        """Whether this worker is known to run on a non-local driver.
+
+        Known: a rung pin (``driver_pin``) or a persona that pins its driver,
+        and that driver is registered and not billed ``local``. Anything else
+        (selection decides at dispatch) counts as local.
+        """
+        from life_graph.drivers.registry import billing_of, driver_registry
+
+        name = extra.get("driver_pin") or team_rungs.persona_pins(await self._persona(persona))
+        driver = driver_registry.get(str(name)) if name else None
+        return driver is not None and billing_of(driver) != "local"
 
     async def choose(self, index: int, item: str) -> tuple[str, dict[str, Any]]:
         """``(persona name, extra worker properties)`` for plan task *index*."""

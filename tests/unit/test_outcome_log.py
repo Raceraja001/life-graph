@@ -321,11 +321,19 @@ async def test_recent_failure_and_top_usage_queries():
     assert "start_driver IS NOT NULL" in sql(counted.statements[0])
 
 
+def _logged_row(**kw):
+    return DevOutcomeLog(tenant_id="t1", task_id="task-1", outcome="landed", properties={}, **kw)
+
+
 async def test_owner_decision_updates_the_latest_row():
-    session = _NestedSession()
-    await outcome_log.record_owner_decision(session, "t1", "task-1", "merged")
+    row = _logged_row()
+    session = _NestedSession(FakeResult([row]))
+    assert await outcome_log.record_decision(session, "t1", "task-1", "merged", decided_by="owner")
     text = sql(session.statements[0])
-    assert text.startswith("UPDATE dev_outcome_log") and "'merged'" in text and "'task-1'" in text
+    assert "FROM dev_outcome_log" in text and "'task-1'" in text and "FOR UPDATE" in text
+    assert row.owner_decision == "merged" and row.decided_by == "owner"
+    assert row.owner_decided_at is not None
+    assert row.properties["decisions"][0]["decided_by"] == "owner"
 
 
 async def test_record_outcome_logs_the_owner_decision(monkeypatch):
@@ -341,11 +349,11 @@ async def test_record_outcome_logs_the_owner_decision(monkeypatch):
         async def record_success(self, *a):
             seen.append(("success", a))
 
-    async def _decision(session, tenant, task_id, decision, panel=None):
+    async def _decision(session, tenant, task_id, decision, *, decided_by, panel=None, note=None):
         seen.append(("logged", tenant, task_id, decision))
 
     monkeypatch.setattr(trust_mod, "TrustScoreService", _Trust)
-    monkeypatch.setattr(outcome_log, "record_owner_decision", _decision)
+    monkeypatch.setattr(outcome_log, "record_decision", _decision)
     appr = SimpleNamespace(tenant_id="t1", payload={"task_id": "not-a-uuid", "driver": "local"})
     assert await outcomes.record_outcome(FakeSession(), appr, "merged", source="test")
     assert ("logged", "t1", "not-a-uuid", "merged") in seen
@@ -405,6 +413,10 @@ def test_outcomes_route_is_registered():
 # ── Migration ────────────────────────────────────────────────
 
 
+#: Columns migration 070 adds (who decided, the weekly keep-sample).
+_ADDED_BY_070 = {"decided_by", "keep", "keep_decided_at", "keep_sampled_at"}
+
+
 def test_migration_068_renders_and_matches_the_model():
     proc = subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "067:068", "--sql"],
@@ -415,10 +427,24 @@ def test_migration_068_renders_and_matches_the_model():
     assert "CREATE TABLE dev_outcome_log" in ddl
     body = ddl.split("CREATE TABLE dev_outcome_log (", 1)[1].split(");", 1)[0]
     rendered = {line.strip().split()[0] for line in body.splitlines() if line.strip()} - {"PRIMARY"}
-    assert rendered == set(DevOutcomeLog.__table__.columns.keys())
+    assert rendered == set(DevOutcomeLog.__table__.columns.keys()) - _ADDED_BY_070
     for index in DevOutcomeLog.__table__.indexes:
-        assert f"CREATE INDEX {index.name} ON dev_outcome_log" in ddl
+        if index.name != "ix_dev_outcome_log_keep_sample":
+            assert f"CREATE INDEX {index.name} ON dev_outcome_log" in ddl
     assert "version_num='068'" in ddl
+
+
+def test_migration_070_adds_the_decision_columns():
+    proc = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "069:070", "--sql"],
+        cwd=ROOT, capture_output=True, text=True, timeout=120, check=False,
+    )  # fmt: skip
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    ddl = proc.stdout
+    for column in _ADDED_BY_070:
+        assert f"ALTER TABLE dev_outcome_log ADD COLUMN {column} " in ddl
+    assert "CREATE INDEX ix_dev_outcome_log_keep_sample ON dev_outcome_log" in ddl
+    assert "version_num='070'" in ddl
 
 
 def test_row_for_a_run_with_no_driver_or_packet():
@@ -497,12 +523,12 @@ async def test_second_opinion_statuses_at_the_call_site(
 
 
 async def test_owner_decision_stores_the_panel_verdict():
-    session = _NestedSession()
+    row = _logged_row()
+    session = _NestedSession(FakeResult([row]))
     panel = {"verdict": "objection", "members": [], "risky": ["auth"], "gated": False}
     await outcome_log.record_owner_decision(session, "t1", "task-1", "merged", panel=panel)
-    compiled = session.statements[0].compile()
-    assert "properties" in str(compiled)
-    assert {"review_panel": panel} in compiled.params.values()
+    assert row.properties["review_panel"] == panel
+    assert row.decided_by is None  # unknown unless the caller says
 
 
 async def test_team_worker_skips_the_second_opinion(monkeypatch):

@@ -208,7 +208,7 @@ def _worker(group="g1", max_parallel=2):
 
 async def test_the_claim_bounds_a_team_by_max_parallel(unpaused):
     worker, other = _worker(max_parallel=2), _queued(interactive=False)
-    session = FakeSession([], [worker, other], [("g1", 2)])
+    session = FakeSession([], [worker, other], [("g1", 2, 2)])
 
     claimed = await dev_tasks.claim_next_queued(session_factory(session))
 
@@ -221,11 +221,20 @@ async def test_the_claim_starts_a_team_worker_below_its_limit_beside_other_unatt
     unpaused,
 ):
     worker = _worker(max_parallel=3)
-    session = FakeSession([], [worker], [("g1", 2)])
+    session = FakeSession([], [worker], [("g1", 2, 3)])
 
     claimed = await dev_tasks.claim_next_queued(session_factory(session), allow_unattended=False)
 
     assert claimed is worker and worker.status == "running"
+
+
+async def test_a_nonlocal_worker_waits_while_a_local_worker_of_its_team_runs(unpaused):
+    """Running: 1 worker whose limit is 1 (a local wave); the candidate's own
+    limit is 2 (an all-non-local wave). It waits: the lowest limit wins."""
+    worker = _worker(max_parallel=2)
+    session = FakeSession([], [worker], [("g1", 1, 1)])
+    claimed = await dev_tasks.claim_next_queued(session_factory(session), allow_unattended=False)
+    assert claimed is None and worker.status == "queued"
 
 
 async def test_plain_unattended_work_still_waits_for_the_one_unattended_slot(unpaused):

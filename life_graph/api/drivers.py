@@ -14,7 +14,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
-from life_graph.api.approval_identity import owner_only, resolver
+from life_graph.api.approval_identity import decided_by, owner_only, resolver
 from life_graph.api.responses import success_response
 from life_graph.config import settings
 from life_graph.core.tenant import get_current_tenant_id
@@ -771,6 +771,9 @@ class DismissRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
     note: str | None = Field(None, max_length=1000)
+    # "delegate" when an agent dismisses under the owner's delegation
+    # (api/approval_identity.decided_by; X-Decided-By works too).
+    decided_by: Literal["owner", "delegate"] | None = None
 
 
 @router.post(
@@ -792,6 +795,7 @@ async def dismiss_dev_task(
         _task_uuid(task_id),
         by=resolver(request),
         note=body.note if body else None,
+        decided_by=decided_by(request, body.decided_by if body else None),
     )
     if state is None:
         raise HTTPException(status_code=404, detail="Dev task not found")

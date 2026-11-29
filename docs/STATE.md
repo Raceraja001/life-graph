@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-29 11:07 UTC` from `feat/codex-device-auth-login` @ `555c018c`
+Generated `2026-11-29 14:47 UTC` from `feat/outcome-measurement` @ `37aa7f1b`
 
 ---
 
@@ -16,23 +16,71 @@ Generated `2026-11-29 11:07 UTC` from `feat/codex-device-auth-login` @ `555c018c
 
 | | |
 |---|---|
-| HTTP operations | **449** across 386 paths, 49 tags |
+| HTTP operations | **451** across 388 paths, 49 tags |
 | Database tables | **101** |
-| Migrations | **69** (head: `069_breaker_auto_pause`) |
+| Migrations | **70** (head: `070_outcome_decided_by`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **38** |
-| Config settings | **386** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7452** in 754 files |
+| Config settings | **387** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7479** in 756 files |
 | Dashboard pages | **23** |
-| Python | 606 files, 182,460 lines |
+| Python | 608 files, 183,389 lines |
 
 ---
 
 ## HTTP API
 
-449 operations, grouped by OpenAPI tag.
+451 operations, grouped by OpenAPI tag.
+
+### `drivers` — 43
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/kernel/drivers` | List registered drivers |
+| POST | `/api/v1/kernel/drivers/arena` | Start an arena race (owner) |
+| GET | `/api/v1/kernel/drivers/arena/{arena_id}` | An arena race, its racers side by side |
+| POST | `/api/v1/kernel/drivers/arena/{arena_id}/pick` | Pick the arena's winner (owner) |
+| GET | `/api/v1/kernel/drivers/compute` | Where queued coding work runs right now: local GPU, free cloud model, or later |
+| PUT | `/api/v1/kernel/drivers/compute/presence` | Set the active/away switch (auto clears it) |
+| POST | `/api/v1/kernel/drivers/dispatch` | Dispatch a task to a driver (testing) |
+| GET | `/api/v1/kernel/drivers/failures` | Failed dev tasks with their primary cause |
+| GET | `/api/v1/kernel/drivers/keep-sample` | This week's keep-or-not sample of merged dev tasks, and keep-rate stats |
+| POST | `/api/v1/kernel/drivers/keep-sample/{task_id}` | Answer keep (thumbs up) or not (thumbs down) for one sampled task (owner) |
+| GET | `/api/v1/kernel/drivers/night-shift` | What the coding engines did: merged, waiting for you and why, failed and why |
+| GET | `/api/v1/kernel/drivers/outcomes` | Per dispatch: driver, model, ladder rung and why, verdicts, outcome, shadow tier |
+| GET | `/api/v1/kernel/drivers/plans` | Plan tasks, each with its tasks counted by stage |
+| GET | `/api/v1/kernel/drivers/plans/{plan_id}` | One plan: spec, criteria and its tasks in order |
+| POST | `/api/v1/kernel/drivers/plans/{plan_id}/workers/{task_id}/retry` | Re-run one failed worker of a parallel plan (owner) |
+| GET | `/api/v1/kernel/drivers/pr-watch` | Watched pull requests of the PR feedback loop |
+| POST | `/api/v1/kernel/drivers/pr-watch/poll` | Check every watched PR now (owner) |
+| POST | `/api/v1/kernel/drivers/pr-watch/{task_id}/stop` | Stop watching a task's PR (owner) |
+| POST | `/api/v1/kernel/drivers/projects/bootstrap` | Idea to app: scaffold, version, register and optionally plan a new app |
+| POST | `/api/v1/kernel/drivers/projects/{project_id}/findings` | Report a production failure; queues a fix task (de-duplicated) |
+| GET | `/api/v1/kernel/drivers/scorecards` | Per driver and model: success, bounces, merges, cost |
+| GET | `/api/v1/kernel/drivers/stats` | Driver performance stats |
+| GET | `/api/v1/kernel/drivers/tasks` | List dev tasks with PR and merge state |
+| POST | `/api/v1/kernel/drivers/tasks` | Start a dev task in the background |
+| GET | `/api/v1/kernel/drivers/tasks/auto-merge-status` | Trust-gate numbers auto_open_pr/auto_merge actually check, per persona/project |
+| GET | `/api/v1/kernel/drivers/tasks/dependency-audit-readiness` | Which registered projects can actually run no_vulnerable_deps_in_diff |
+| GET | `/api/v1/kernel/drivers/tasks/parked` | Dev tasks parked until a plan limit resets |
+| GET | `/api/v1/kernel/drivers/tasks/stats` | Merge rate and timing per persona/project, from dev task history |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}` | Get one dev task |
+| POST | `/api/v1/kernel/drivers/tasks/{task_id}/cancel` | Cancel a queued or running dev task |
+| POST | `/api/v1/kernel/drivers/tasks/{task_id}/conformance` | Re-check a task's spec against the project's current code |
+| POST | `/api/v1/kernel/drivers/tasks/{task_id}/continue` | Continue a finished dev task in its own session and worktree (owner) |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/diff` | The change a landed dev task made, as a unified diff |
+| POST | `/api/v1/kernel/drivers/tasks/{task_id}/dismiss` | Dismiss a failed or needs-review dev task from the waiting lists (owner) |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/events` | The task's live session events after a sequence number (long-poll) |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/events/stream` | The task's live session as Server-Sent Events (resumes from Last-Event-ID) |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/messages` | A dev task's steering messages |
+| POST | `/api/v1/kernel/drivers/tasks/{task_id}/messages` | Send a steering message to a queued or running dev task (owner) |
+| POST | `/api/v1/kernel/drivers/tasks/{task_id}/resume` | Resume a parked dev task now, without waiting for its reset (owner) |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/review-stages` | Every review-stage result of a dev task, and the latest per stage |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/risk` | The risk report of a dev task's change |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/steps` | Every recorded step of a dev task's driver runs, in order |
+| GET | `/api/v1/kernel/drivers/templates` | App templates a new project can start from |
 
 ### `assistant` — 41
 
@@ -79,52 +127,6 @@ Generated `2026-11-29 11:07 UTC` from `feat/codex-device-auth-login` @ `555c018c
 | GET | `/api/v1/study/due` | Due Cards |
 | POST | `/api/v1/study/generate` | Generate Cards |
 | GET | `/api/v1/study/progress` | Study Progress |
-
-### `drivers` — 41
-
-| Method | Path | Summary |
-|---|---|---|
-| GET | `/api/v1/kernel/drivers` | List registered drivers |
-| POST | `/api/v1/kernel/drivers/arena` | Start an arena race (owner) |
-| GET | `/api/v1/kernel/drivers/arena/{arena_id}` | An arena race, its racers side by side |
-| POST | `/api/v1/kernel/drivers/arena/{arena_id}/pick` | Pick the arena's winner (owner) |
-| GET | `/api/v1/kernel/drivers/compute` | Where queued coding work runs right now: local GPU, free cloud model, or later |
-| PUT | `/api/v1/kernel/drivers/compute/presence` | Set the active/away switch (auto clears it) |
-| POST | `/api/v1/kernel/drivers/dispatch` | Dispatch a task to a driver (testing) |
-| GET | `/api/v1/kernel/drivers/failures` | Failed dev tasks with their primary cause |
-| GET | `/api/v1/kernel/drivers/night-shift` | What the coding engines did: merged, waiting for you and why, failed and why |
-| GET | `/api/v1/kernel/drivers/outcomes` | Per dispatch: driver, model, ladder rung and why, verdicts, outcome, shadow tier |
-| GET | `/api/v1/kernel/drivers/plans` | Plan tasks, each with its tasks counted by stage |
-| GET | `/api/v1/kernel/drivers/plans/{plan_id}` | One plan: spec, criteria and its tasks in order |
-| POST | `/api/v1/kernel/drivers/plans/{plan_id}/workers/{task_id}/retry` | Re-run one failed worker of a parallel plan (owner) |
-| GET | `/api/v1/kernel/drivers/pr-watch` | Watched pull requests of the PR feedback loop |
-| POST | `/api/v1/kernel/drivers/pr-watch/poll` | Check every watched PR now (owner) |
-| POST | `/api/v1/kernel/drivers/pr-watch/{task_id}/stop` | Stop watching a task's PR (owner) |
-| POST | `/api/v1/kernel/drivers/projects/bootstrap` | Idea to app: scaffold, version, register and optionally plan a new app |
-| POST | `/api/v1/kernel/drivers/projects/{project_id}/findings` | Report a production failure; queues a fix task (de-duplicated) |
-| GET | `/api/v1/kernel/drivers/scorecards` | Per driver and model: success, bounces, merges, cost |
-| GET | `/api/v1/kernel/drivers/stats` | Driver performance stats |
-| GET | `/api/v1/kernel/drivers/tasks` | List dev tasks with PR and merge state |
-| POST | `/api/v1/kernel/drivers/tasks` | Start a dev task in the background |
-| GET | `/api/v1/kernel/drivers/tasks/auto-merge-status` | Trust-gate numbers auto_open_pr/auto_merge actually check, per persona/project |
-| GET | `/api/v1/kernel/drivers/tasks/dependency-audit-readiness` | Which registered projects can actually run no_vulnerable_deps_in_diff |
-| GET | `/api/v1/kernel/drivers/tasks/parked` | Dev tasks parked until a plan limit resets |
-| GET | `/api/v1/kernel/drivers/tasks/stats` | Merge rate and timing per persona/project, from dev task history |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}` | Get one dev task |
-| POST | `/api/v1/kernel/drivers/tasks/{task_id}/cancel` | Cancel a queued or running dev task |
-| POST | `/api/v1/kernel/drivers/tasks/{task_id}/conformance` | Re-check a task's spec against the project's current code |
-| POST | `/api/v1/kernel/drivers/tasks/{task_id}/continue` | Continue a finished dev task in its own session and worktree (owner) |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}/diff` | The change a landed dev task made, as a unified diff |
-| POST | `/api/v1/kernel/drivers/tasks/{task_id}/dismiss` | Dismiss a failed or needs-review dev task from the waiting lists (owner) |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}/events` | The task's live session events after a sequence number (long-poll) |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}/events/stream` | The task's live session as Server-Sent Events (resumes from Last-Event-ID) |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}/messages` | A dev task's steering messages |
-| POST | `/api/v1/kernel/drivers/tasks/{task_id}/messages` | Send a steering message to a queued or running dev task (owner) |
-| POST | `/api/v1/kernel/drivers/tasks/{task_id}/resume` | Resume a parked dev task now, without waiting for its reset (owner) |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}/review-stages` | Every review-stage result of a dev task, and the latest per stage |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}/risk` | The risk report of a dev task's change |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}/steps` | Every recorded step of a dev task's driver runs, in order |
-| GET | `/api/v1/kernel/drivers/templates` | App templates a new project can start from |
 
 ### `autonomy` — 34
 
@@ -762,7 +764,7 @@ Generated `2026-11-29 11:07 UTC` from `feat/codex-device-auth-login` @ `555c018c
 | `dev_automation_settings` | 6 | ✓ | `066_dev_automation` |
 | `dev_backlog` | 14 | ✓ | `066_dev_automation` |
 | `dev_intake_sources` | 15 | ✓ | `066_dev_automation` |
-| `dev_outcome_log` | 31 | ✓ | `068_dev_outcome_log` |
+| `dev_outcome_log` | 35 | ✓ | `068_dev_outcome_log` |
 | `dev_schedule_runs` | 11 | ✓ | `066_dev_automation` |
 | `dev_schedules` | 13 | ✓ | `066_dev_automation` |
 | `dev_task_events` | 9 | ✓ | `060_dev_task_events` |
@@ -1113,9 +1115,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-69 revisions, head `069_breaker_auto_pause`.
+70 revisions, head `070_outcome_decided_by`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by`
 
 ---
 
@@ -1125,16 +1127,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 585 | 6360 |
-| `tests/integration/` | 168 | 1080 |
+| `tests/unit/` | 586 | 6385 |
+| `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **754** | **7452** |
+| **total** | **756** | **7479** |
 
 ---
 
 ## Configuration
 
-386 settings, all overridable by environment variable.
+387 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1334,6 +1336,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_CONTINUE_ENABLED` | `False` |
 | `LIFE_GRAPH_DRIVER_CONTINUE_KEEP_HOURS` | `24` |
 | `LIFE_GRAPH_DRIVER_TEAM_MAX_PARALLEL` | `1` |
+| `LIFE_GRAPH_DRIVER_TEAM_NONLOCAL_MAX_PARALLEL` | `0` |
 | `LIFE_GRAPH_DRIVER_TEAM_WORKER_RETRIES` | `1` |
 | `LIFE_GRAPH_DRIVER_STEER_MAX_TURNS` | `2` |
 | `LIFE_GRAPH_DRIVER_PR_FEEDBACK_ENABLED` | `False` |

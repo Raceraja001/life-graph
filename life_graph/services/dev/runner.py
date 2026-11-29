@@ -197,7 +197,7 @@ class DevTaskRunner:
 
     async def housekeep(self, *, now: float | None = None) -> None:
         """Release parked tasks that are due, settle dependencies and teams;
-        now and then sweep kept worktrees.
+        now and then sweep kept worktrees and write missing outcome rows.
 
         Never raises: a failure here only delays a resume or a cleanup.
         """
@@ -229,6 +229,12 @@ class DevTaskRunner:
             await dev_tasks.sweep_kept_worktrees(self._sf)
         except Exception:
             logger.warning("Sweeping kept dev-task worktrees failed", exc_info=True)
+        # Outcome coverage: every finished dev task gets exactly one outcome
+        # row, also those no dispatch logged (cancelled before they started,
+        # stopped by a plan gate, cancelled mid-run). Never raises.
+        from life_graph.services.dev import outcome_log
+
+        await outcome_log.close_gaps(self._sf)
 
     async def fill(self) -> int:
         """Claim tasks until the limits are reached or nothing is runnable."""

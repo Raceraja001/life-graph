@@ -100,7 +100,15 @@ def _reviews(run: _DispatchRun) -> tuple[list[dict[str, Any]], str]:
                 **({"concern": str(rec["concern"])[:300]} if rec.get("concern") else {}),
             }
         )
+    # Overall: the reviewers that gate. A shadow panel gated nothing, so its
+    # entry (with every member's model, veto, evidence and score) is kept but
+    # does not count; an enforcing panel does.
     verdicts = {r["verdict"] for r in reviews}
+    panel = outcome_log.panel_review(run.panel_record)
+    if panel is not None:
+        reviews.append(panel)
+        if panel.get("mode") == "enforce" and panel["verdict"] != "skipped":
+            verdicts.add(panel["verdict"])
     for overall in ("objected", "needs_person", "not_reviewed", "approved"):
         if overall in verdicts:
             return reviews, overall

@@ -2028,3 +2028,33 @@ and requiring them character for character:
 - a bare `<file>`: the whole file runs.
 
 ACs without a safe bound test are listed as criteria but not in the strict block.
+
+## Measurement: coverage, who decided, the keep sample (2026-11-29)
+
+**Status: Built.** After a review found the team, router and council features measured against data that was never
+collected, this records that data. No behaviour changes except one: team parallelism.
+
+- **Outcome coverage.** Every finished dev task has an outcome row. The dispatcher still writes one row per dispatch;
+  the runner's sweep (`outcome_log.close_gaps`, every 15 minutes, tasks finished 2 minutes to 24 hours ago) writes the
+  row of a task that no dispatch logged — a team worker cancelled before it started, a plan task stopped by its
+  predecessor, a run cancelled mid-dispatch, a restart-recovery failure — with outcome `cancelled` or `not_run`
+  and no `start_driver`, so the floor and the top-rung cap ignore it. Nothing older is backfilled.
+- **Panel on the row.** The review panel's record becomes a `reviews` entry, `reviewer: "panel"`, holding each
+  member's model, verdict, `veto`, evidence, logged score and reason, plus the combined `panel_verdict`, mode and
+  risky reasons. A shadow panel that finishes after the row is written is attached to it then. Only an `enforce`
+  panel counts toward `review_verdict`.
+- **Who decided** (`dev_outcome_log.decided_by`, migration 070). Every approve or reject of a `driver_pr` or
+  `driver_merge`, and every dismiss, is recorded in `properties.decisions` as `{decision, decided_by, at}`.
+  `decided_by` is `owner` for a person (dashboard, race-app, paired phone, Telegram) or `delegate` for an agent acting
+  under delegation, or for a policy. The owner's key cannot tell these apart, so automation sends
+  `decided_by: "delegate"` in the body or `X-Decided-By: delegate`. A non-owner credential is always a delegate.
+  A PR settled on GitHub directly has `decided_by` null. The panel's `owner_agreement` is computed only for `owner`
+  decisions.
+- **Weekly keep-sample.** `GET /kernel/drivers/keep-sample` draws about 8 dev tasks that landed or merged in the past
+  week, once every 7 days, stratified by (final driver, final tier). For each it returns the title, project, PR or
+  diff link, driver, tier and panel verdict. It also returns keep rates by driver, tier and source, and the
+  agreement between a panel veto and a thumbs-down, all over the owner's answers only.
+  `POST /kernel/drivers/keep-sample/{task_id}` `{keep, note?}` records the owner's answer and refuses a delegate.
+- **Team waves.** `driver_team_nonlocal_max_parallel` (default 0 = off) lets a wave run up to that many workers at
+  once when every worker in it is pinned to a non-local driver. Other waves use `driver_team_max_parallel`.
+  A worker never starts beside a running worker whose limit is lower.
