@@ -1027,3 +1027,23 @@ Zero-tolerance counts are all 0.
 **4. Option H's intention embedding is a no-op in prod today.**
 - Prod has 3 intentions: none pending for raja, none undated, none with an embedding.
 - So there is no cost or latency concern.
+
+## D40 — 2026-11-29: precision shadow on in prod
+
+**Owner:** "you do them and confirm" (2026-11-29), about D37 and D39's open owner action.
+
+**Done:**
+- `.env` backed up to `~/life-graph-backups/env-precision-shadow-20261129`, then `LIFE_GRAPH_CONTEXT_PRECISION_SHADOW=true` added.
+- `./dev.sh restart` restarted the API and UI.
+- **Gotcha:** `dev.sh restart` does not restart the worker (`life-graph-dev-runner.service`). It was restarted separately, after checking that no dev task was running.
+- **Confirmed:**
+  - the running API and worker processes both carry the flag;
+  - `settings.context_precision_shadow` is True;
+  - `context_precision_mode` is `''`, so the shadow compares `recall` mode with the default;
+  - health and UI 200, all three units active, 0 errors in the API and worker logs.
+
+**What it does:** it records only ids, counts and timings in the turn's trace, with its own 1 s timeout. The prompt is unchanged.
+
+**Rollback:** delete the line, run `./dev.sh restart`, then restart `life-graph-dev-runner.service`.
+
+**Measure:** around 2026-12-06, run `scripts/shadow_context_structure.py --tenant raja --since 7`: timeout rate, dropped share, recall-mode vs default item counts.
