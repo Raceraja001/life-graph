@@ -133,13 +133,19 @@ async def record_outcome(
     # trust record above: the owner's decision on the task's latest dispatch,
     # with the review panel's verdict as it stood then (its shadow runs finish
     # after the dispatch, so this is where the panel's record is read).
-    await outcome_log.record_owner_decision(
-        session,
-        tenant_id,
-        task_id,
-        outcome,
-        panel=review_panel.panel_for_outcome(task.properties if task is not None else None),
-    )
+    panel = review_panel.panel_for_outcome(task.properties if task is not None else None)
+    if panel is not None:
+        # Shadow mode's whole point: how often the panel agreed with the owner.
+        panel["owner_agreement"] = review_panel.agreement(panel.get("verdict"), outcome)
+        logger.info(
+            "Review panel (%s) on task %s: %s vs owner %s -> %s",
+            panel.get("mode"),
+            task_id,
+            panel.get("verdict"),
+            outcome,
+            panel["owner_agreement"],
+        )
+    await outcome_log.record_owner_decision(session, tenant_id, task_id, outcome, panel=panel)
 
     logger.info("Dev task %s outcome: %s (%s, driver=%s)", task_id, outcome, source, driver)
     return True

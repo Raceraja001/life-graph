@@ -29,6 +29,17 @@ model is never called. Each call runs under ``only_models([model])``, so it
 cannot fail over to a cloud or paid model. The prompt carries the task
 instruction and the diff only: no memories, preferences or procedures.
 
+Evidence, not scores (review council 2026-11-29). An objection counts only if
+it names the concrete failure, who or what it affects, and the file and line
+in the diff (the OpenHands code-review skill's bar for a material finding).
+One without that evidence, or naming a file the diff does not touch, is
+recorded as ``not_reviewed`` ("unsupported objection"): it is not a veto. Each
+member also gives a 1-10 score; it is logged and never gates (a self-score is
+uncalibrated: PR-Agent removed its own after it dropped correct fixes). Shadow
+mode runs on every local-driver code diff, not only risky ones, and the
+outcome log records whether the panel agreed with the owner's decision
+(:func:`agreement`), so moving to ``enforce`` can be decided on data.
+
 The idea (independent proposers, no vote) comes from the Mixture-of-Agents
 study (togethercomputer/MoA, Apache-2.0) and the multi-agent debate paper's
 finding that reviewers who see each other agree too easily; no code was
@@ -48,7 +59,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from life_graph.config import settings
-from life_graph.services.dev.change_policy import protected_hits
+from life_graph.services.dev.change_policy import classify, protected_hits
 from life_graph.services.dev.risk_report import parse_unified_diff
 from life_graph.services.llm.client import get_resilient_llm
 from life_graph.services.llm.resilient import only_models
@@ -93,9 +104,14 @@ The task the agent was given:
 The change (unified diff):
 {diff}
 
-Object only for a concrete, serious problem; name the file and what is wrong. \
+Object only for a concrete, serious problem, with evidence: the failure (what \
+goes wrong, and when), who or what is affected, and the file and line in the \
+diff where it happens. An objection without all three is ignored. Also give a \
+score from 1 (wrong) to 10 (clearly right); the score is only logged.
+
 Answer with JSON only: {{"verdict": "approve" or "object", "reason": "one or \
-two sentences"}}"""
+two sentences", "failure": "what goes wrong", "affected": "who or what it \
+affects", "file": "path/in/the/diff.py", "line": 123, "score": 1-10}}"""
 
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 
@@ -110,6 +126,10 @@ class MemberVerdict:
     verdict: str  # objection | approve | not_reviewed
     reason: str | None = None
     duration_ms: int = 0
+    # An objection's failure / affected / file / line (see the module docstring).
+    evidence: Mapping[str, Any] | None = None
+    # The member's 1-10 score: logged, never gating.
+    score: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -117,6 +137,8 @@ class MemberVerdict:
             "verdict": self.verdict,
             "reason": self.reason,
             "duration_ms": self.duration_ms,
+            "evidence": dict(self.evidence) if self.evidence else None,
+            "score": self.score,
         }
 
 
@@ -201,7 +223,7 @@ def aggregate(members: list[MemberVerdict] | tuple[MemberVerdict, ...]) -> Panel
         return PanelVerdict(NOT_REVIEWED, "the panel has no members", ms)
     objections = [m for m in ms if m.verdict == OBJECTION]
     if objections:
-        why = "; ".join(f"{m.model}: {m.reason or 'objection'}" for m in objections)
+        why = "; ".join(f"{m.model}: {_objection_text(m)}" for m in objections)
         return PanelVerdict(OBJECTION, why[:2000], ms)
     missing = [m for m in ms if m.verdict != APPROVE]
     if missing:
@@ -210,8 +232,53 @@ def aggregate(members: list[MemberVerdict] | tuple[MemberVerdict, ...]) -> Panel
     return PanelVerdict(APPROVE, None, ms)
 
 
-def parse_member(model: str, text: str | None, duration_ms: int = 0) -> MemberVerdict:
-    """A model's JSON answer as a member verdict; unreadable = not reviewed."""
+def _objection_text(m: MemberVerdict) -> str:
+    ev = m.evidence or {}
+    if not ev:
+        return m.reason or "objection"
+    where = f"{ev.get('file')}:{ev.get('line')}"
+    return f"{where}: {ev.get('failure')} (affects {ev.get('affected')})"
+
+
+def _score(value: Any) -> int | None:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if 1 <= n <= 10 else None
+
+
+def _evidence(answer: Mapping[str, Any]) -> dict[str, Any]:
+    line = answer.get("line")
+    try:
+        line = int(line)
+    except (TypeError, ValueError):
+        line = None
+    return {
+        "failure": str(answer.get("failure") or "").strip()[:_REASON_MAX],
+        "affected": str(answer.get("affected") or "").strip()[:300],
+        "file": str(answer.get("file") or "").strip().removeprefix("./")[:300],
+        "line": line if line and line > 0 else None,
+    }
+
+
+def missing_evidence(evidence: Mapping[str, Any], files: set[str] | None = None) -> list[str]:
+    """What an objection lacks to count as a veto (empty = it is evidence-backed)."""
+    missing = [k for k in ("failure", "affected", "file", "line") if not evidence.get(k)]
+    if not missing and files is not None and evidence["file"] not in files:
+        missing.append(f"a file in the diff ({evidence['file']} is not)")
+    return missing
+
+
+def parse_member(
+    model: str, text: str | None, duration_ms: int = 0, files: set[str] | None = None
+) -> MemberVerdict:
+    """A model's JSON answer as a member verdict; unreadable = not reviewed.
+
+    An objection without its evidence (failure, affected, file:line, and with
+    *files* given, a file the diff touches) is recorded as not reviewed: it is
+    not a veto. The score is kept for the log only.
+    """
     body = _THINK.sub("", text or "")
     match = re.search(r"\{.*\}", body, re.DOTALL)
     try:
@@ -222,11 +289,19 @@ def parse_member(model: str, text: str | None, duration_ms: int = 0) -> MemberVe
         answer = {}
     verdict = str(answer.get("verdict") or "").strip().lower()
     reason = str(answer.get("reason") or "").strip()[:_REASON_MAX] or None
+    score = _score(answer.get("score"))
     if verdict in ("approve", "approved", "ok"):
-        return MemberVerdict(model, APPROVE, reason, duration_ms)
+        return MemberVerdict(model, APPROVE, reason, duration_ms, score=score)
     if verdict in ("object", "objection", "block", "request_changes"):
-        return MemberVerdict(model, OBJECTION, reason or "objection", duration_ms)
-    return MemberVerdict(model, NOT_REVIEWED, "no readable verdict", duration_ms)
+        evidence = _evidence(answer)
+        missing = missing_evidence(evidence, files)
+        if missing:
+            why = f"unsupported objection (no {', '.join(missing)}): {reason or 'objection'}"
+            return MemberVerdict(
+                model, NOT_REVIEWED, why[:_REASON_MAX], duration_ms, evidence, score
+            )
+        return MemberVerdict(model, OBJECTION, reason or "objection", duration_ms, evidence, score)
+    return MemberVerdict(model, NOT_REVIEWED, "no readable verdict", duration_ms, score=score)
 
 
 # ── Running it ────────────────────────────────────────────────
@@ -275,7 +350,8 @@ async def review_one(
         ms = int((time.monotonic() - start) * 1000)
         logger.warning("Review panel member %s unavailable: %s", model, exc)
         return MemberVerdict(model, NOT_REVIEWED, f"unavailable ({type(exc).__name__})", ms)
-    return parse_member(model, text, int((time.monotonic() - start) * 1000))
+    files = set(parse_unified_diff(diff_text))
+    return parse_member(model, text, int((time.monotonic() - start) * 1000), files)
 
 
 async def run_panel(
@@ -354,7 +430,11 @@ def panel_for_outcome(task_properties: Mapping[str, Any] | None) -> dict[str, An
         if not isinstance(rec, Mapping) or not rec.get("verdict"):
             return None
         members = [
-            {"model": str(m.get("model")), "verdict": str(m.get("verdict"))}
+            {
+                "model": str(m.get("model")),
+                "verdict": str(m.get("verdict")),
+                "score": m.get("score"),
+            }
             for m in rec.get("members") or []
             if isinstance(m, Mapping)
         ]
@@ -368,6 +448,39 @@ def panel_for_outcome(task_properties: Mapping[str, Any] | None) -> dict[str, An
         }
     except Exception:  # noqa: BLE001 - malformed stored JSON reads as "no record"
         return None
+
+
+# Owner decisions (services/dev/outcomes.FINAL) that accept or refuse the change.
+_ACCEPTED = frozenset({"merged"})
+_REFUSED = frozenset({"pr_rejected", "closed"})
+
+
+def agreement(panel_verdict: str | None, owner_decision: str | None) -> str | None:
+    """Whether the panel agreed with the owner: ``agree`` | ``disagree`` | None.
+
+    An approval agrees with a merge, an objection with a rejection; the
+    reverse disagrees. A panel that did not review (or was skipped), or a
+    decision that is neither, has no agreement to log.
+    """
+    if owner_decision in _ACCEPTED:
+        accepted = True
+    elif owner_decision in _REFUSED:
+        accepted = False
+    else:
+        return None
+    if panel_verdict == APPROVE:
+        return "agree" if accepted else "disagree"
+    if panel_verdict == OBJECTION:
+        return "disagree" if accepted else "agree"
+    return None
+
+
+def local_code_diff(driver_name: str | None, diff_text: str | None) -> bool:
+    """Whether a local-driver change touches code (what shadow mode always reviews)."""
+    if driver_name != "local" or not diff_text:
+        return False
+    files = list(parse_unified_diff(diff_text))
+    return bool(files) and classify(files) == "code"
 
 
 # ── Shadow runs (fire-and-record) ─────────────────────────────
