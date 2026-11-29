@@ -80,6 +80,7 @@ from life_graph.drivers.verify_chain import (  # noqa: F401  (re-exported)
     _resolve_verify_chain,
     _with_required_checks,
     runs_on_local_model,
+    with_kind_checks,
 )
 from life_graph.drivers.workdir import (
     diff_against_head,
@@ -1279,6 +1280,8 @@ class TaskDispatcher(
             **{k: run.packet.project_context.get(k) for k in SANDBOX_SETTINGS},
             "acceptance_tests": run.acceptance_tests or [],
         }
+        # A tests-only change must prove its tests (verify_chain.TESTS_PROOF_CHECKS).
+        run.verify_chain = with_kind_checks(run.verify_chain, run.workdir)
         # The checks run the project's build/tests: minutes, no transaction.
         await self._end_transaction(run.session)
         v_results = await verifier_chain.run_chain(run.verify_chain, run.workdir, task_context)
@@ -1610,6 +1613,30 @@ class TaskDispatcher(
                 }
             return
         result = run.result
+        if status == "needs_person":
+            # The reviewer asked for a person's attention without naming a
+            # defect (PR-Agent's needs_review): not a dissent, not a bounce.
+            reason = verdict.concern or "the reviewer asked for a person"
+            await self._create_dissent_approval_entry(
+                run.tenant_id,
+                run.task_id,
+                driver.name,
+                f"Second opinion asks a person to review: {reason}",
+                run.session,
+            )
+            run.result = DriverResult(
+                success=False,
+                output=result.output,
+                error=f"Second opinion asks a person to review: {reason}",
+                cost_usd=result.cost_usd,
+                duration_ms=result.duration_ms,
+                metadata={
+                    "needs_human": True,
+                    "second_opinion_status": "needs_person",
+                    "second_opinion_reason": verdict.concern,
+                },
+            )
+            return
         if status == "not_reviewed":
             # Fail-closed (decision step 1): a review that was due and produced
             # no verdict is not an approval. A person decides; it is not a

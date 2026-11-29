@@ -150,8 +150,8 @@ def stage_record(
 ) -> dict[str, Any]:
     """One stored stage result (``properties.review_stages`` on the task).
 
-    ``verdict``: ``no_objection`` | ``objection`` | ``unavailable`` | ``human``
-    | ``skipped``. ``fix_round`` 0 is the stage's first review; n is the
+    ``verdict``: ``no_objection`` | ``objection`` | ``needs_person`` |
+    ``unavailable`` | ``human`` | ``skipped``. ``fix_round`` 0 is the stage's first review; n is the
     review after the n-th review-fix round.
     """
     return {

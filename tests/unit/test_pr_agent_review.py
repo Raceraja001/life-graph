@@ -15,53 +15,108 @@ import subprocess
 
 import pytest
 
-from life_graph.services.dev.pr_agent_review import PRAgentReviewer, ReviewStatus, ReviewVerdict
+from life_graph.services.dev.pr_agent_review import (
+    REVIEW_FLAGS,
+    PRAgentReviewer,
+    ReviewStatus,
+    ReviewVerdict,
+)
+
+ISSUE = {
+    "relevant_file": "a.py\n",
+    "issue_header": "Division by Zero\n",
+    "issue_content": "No zero check.\n",
+}
 
 
-def test_parse_approves_when_no_issues_and_no_security_concern():
-    data = {"review": {"key_issues_to_review": [], "security_concerns": "No\n"}}
-    verdict = PRAgentReviewer._parse(data)
+def _review(recommendation="no_concerns_found", risk="low", issues=(), security="No\n"):
+    review = {"key_issues_to_review": list(issues), "security_concerns": security}
+    if recommendation is not None:
+        review["merge_recommendation"] = recommendation
+    if risk is not None:
+        review["risk_level"] = risk
+    return {"review": review}
+
+
+def test_parse_approves_when_no_concerns_are_found():
+    verdict = PRAgentReviewer._parse(_review())
     assert verdict == ReviewVerdict(approved=True, ran=True, issues=[])
 
 
-def test_parse_blocks_on_a_real_issue():
-    data = {
-        "review": {
-            "key_issues_to_review": [
-                {
-                    "relevant_file": "a.py\n",
-                    "issue_header": "Division by Zero\n",
-                    "issue_content": "No zero check.\n",
-                }
-            ],
-            "security_concerns": "No\n",
-        }
-    }
+def test_a_bare_key_issue_no_longer_vetoes():
+    """Review council 2026-11-29: one nitpick used to start a fix round."""
+    data = _review(issues=[ISSUE])
     verdict = PRAgentReviewer._parse(data)
-    assert verdict.approved is False
-    assert verdict.ran is True
-    assert "Division by Zero" in verdict.concern
-    assert "a.py" in verdict.concern
-    assert verdict.issues == data["review"]["key_issues_to_review"]
+    assert verdict.status is ReviewStatus.APPROVED and verdict.may_auto_land
+    assert verdict.issues == [ISSUE]  # kept for the record
 
 
-def test_parse_blocks_on_security_concern_even_with_no_issues():
-    data = {
-        "review": {
-            "key_issues_to_review": [],
-            "security_concerns": "Hardcoded API key in config.py\n",
-        }
-    }
+def test_changes_required_objects_with_the_issues():
+    data = _review("changes_required", "medium", issues=[ISSUE])
     verdict = PRAgentReviewer._parse(data)
-    assert verdict.approved is False
+    assert verdict.status is ReviewStatus.OBJECTED
+    assert "changes required" in verdict.concern
+    assert "Division by Zero" in verdict.concern and "a.py" in verdict.concern
+    assert verdict.issues == [ISSUE]
+
+
+def test_parse_blocks_on_security_concern_even_with_no_concerns_found():
+    verdict = PRAgentReviewer._parse(_review(security="Hardcoded API key in config.py\n"))
+    assert verdict.status is ReviewStatus.OBJECTED
     assert "SECURITY" in verdict.concern
     assert "API key" in verdict.concern
 
 
+@pytest.mark.parametrize(
+    ("recommendation", "risk", "text"),
+    [("needs_review", "medium", "needs review"), ("no_concerns_found", "high", "high risk")],
+)
+def test_needs_review_and_high_risk_go_to_a_person_without_a_fix_round(recommendation, risk, text):
+    verdict = PRAgentReviewer._parse(_review(recommendation, risk, issues=[ISSUE]))
+    assert verdict.status is ReviewStatus.NEEDS_PERSON
+    assert verdict.needs_human and not verdict.may_auto_land
+    assert not verdict.ran  # not an objection: no review-fix round
+    assert text in verdict.concern and "Division by Zero" in verdict.concern
+
+
+@pytest.mark.parametrize("recommendation", [None, "", "looks_fine"])
+def test_a_missing_recommendation_is_not_reviewed(recommendation):
+    verdict = PRAgentReviewer._parse(_review(recommendation, issues=[ISSUE]))
+    assert verdict.status is ReviewStatus.NOT_REVIEWED
+    assert "no merge recommendation" in verdict.concern
+
+
 @pytest.mark.parametrize("security_text", ["No\n", "no", "None.", "", "NO"])
 def test_parse_treats_common_no_concern_spellings_as_clear(security_text):
-    data = {"review": {"key_issues_to_review": [], "security_concerns": security_text}}
-    assert PRAgentReviewer._parse(data).approved is True
+    assert PRAgentReviewer._parse(_review(security=security_text)).approved is True
+
+
+@pytest.mark.asyncio
+async def test_review_asks_for_the_merge_recommendation_and_risk(monkeypatch):
+    import life_graph.services.dev.pr_agent_review as mod
+
+    seen = {}
+
+    async def _fake_exec(*argv, **_k):
+        seen["argv"] = argv
+        out = argv[argv.index("--json-output") + 1]
+
+        class _FakeProc:
+            returncode = 0
+
+            async def communicate(self, _input=None):
+                from pathlib import Path
+
+                Path(out).write_text(json.dumps(_review()), encoding="utf-8")
+                return b"", b""
+
+        return _FakeProc()
+
+    monkeypatch.setattr(mod.asyncio, "create_subprocess_exec", _fake_exec)
+    verdict = await PRAgentReviewer(enabled=True).review("code_change", "x", "diff --git a b\n+x\n")
+    assert verdict.status is ReviewStatus.APPROVED
+    assert "--pr_reviewer.require_merge_recommendation=true" in seen["argv"]
+    assert "--pr_reviewer.require_risk_assessment=true" in seen["argv"]
 
 
 @pytest.mark.asyncio
@@ -207,9 +262,9 @@ async def test_real_review_catches_an_obvious_bug():
     reviewer = PRAgentReviewer(enabled=True, model="ollama_chat/qwen3:4b")
     verdict = await reviewer.review("code_change", "add a divide helper", diff_text)
 
-    assert verdict.ran is True
     # A real model reading real code -- allow it to phrase the finding
-    # differently, but it must have found SOMETHING and blocked on it.
+    # differently, but it must not let it land unattended.
+    assert verdict.status in (ReviewStatus.OBJECTED, ReviewStatus.NEEDS_PERSON)
     assert verdict.approved is False
     assert verdict.concern
 
@@ -240,6 +295,7 @@ def test_json_schema_assumption_still_holds():
                 str(json_path),
                 "--stdin",
                 "review",
+                *REVIEW_FLAGS,
                 "--config.model=ollama_chat/qwen3:4b",
             ],
             # PR-Agent >= 0.50 forbids --config.fallback_models on the CLI.
@@ -252,3 +308,8 @@ def test_json_schema_assumption_still_holds():
         assert "review" in data
         assert "key_issues_to_review" in data["review"]
         assert "security_concerns" in data["review"]
+        assert data["review"].get("merge_recommendation") in (
+            "no_concerns_found",
+            "needs_review",
+            "changes_required",
+        )

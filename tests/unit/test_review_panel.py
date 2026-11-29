@@ -9,6 +9,7 @@ but a unanimous approval to a person and never approves.
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 
 import pytest
@@ -34,8 +35,13 @@ def _m(model: str, verdict: str, reason: str | None = None) -> rp.MemberVerdict:
     return rp.MemberVerdict(model, verdict, reason)
 
 
-def _answer(verdict: str, reason: str = "because") -> str:
-    return f'{{"verdict": "{verdict}", "reason": "{reason}"}}'
+def _answer(verdict: str, reason: str = "because", file: str = "app/x.py", **extra) -> str:
+    """A member's JSON answer; an objection carries its evidence unless told otherwise."""
+    answer: dict = {"verdict": verdict, "reason": reason}
+    if verdict == "object":
+        answer.update(failure=reason, affected="every tenant", file=file, line=1)
+    answer.update(extra)
+    return json.dumps(answer)
 
 
 class _Chat:
@@ -267,7 +273,10 @@ def test_panel_for_outcome():
     assert got["mode"] == "shadow"
     assert got["verdict"] == OBJ
     assert got["gated"] is False
-    assert got["members"] == [{"model": Q14, "verdict": A}, {"model": Q30, "verdict": OBJ}]
+    assert got["members"] == [
+        {"model": Q14, "verdict": A, "score": None},
+        {"model": Q30, "verdict": OBJ, "score": None},
+    ]
     assert got["risky"] == ["risk report: 0 block, 1 warn"]
     skipped = rp.panel_for_outcome({rp.PANEL_KEY: rp.record("shadow", None, skipped="not risky")})
     assert skipped is not None and skipped["verdict"] == rp.SKIPPED
@@ -342,7 +351,9 @@ async def test_off_mode_never_runs(hook, monkeypatch):
 async def test_shadow_does_not_wait_and_never_gates(hook, monkeypatch):
     d, state = hook
     monkeypatch.setattr(settings, "driver_review_panel_mode", "shadow")
-    state["chat"] = _Chat({Q14: _answer("object", "deletes the tenant filter")})
+    state["chat"] = _Chat(
+        {Q14: _answer("object", "deletes the tenant filter", file="pyproject.toml")}
+    )
     state["chat"].gate = asyncio.Event()
     run = _run()
     await d._record_risk_report(run)
@@ -407,7 +418,7 @@ async def test_not_risky_is_skipped(hook, monkeypatch, mode):
 @pytest.mark.parametrize(
     ("answers", "expected"),
     [
-        ({Q14: _answer("object", "bug"), Q30: _answer("approve")}, OBJ),
+        ({Q14: _answer("object", "bug", file="pyproject.toml"), Q30: _answer("approve")}, OBJ),
         ({Q14: _answer("approve"), Q30: "garbled"}, N),
     ],
 )
@@ -535,3 +546,99 @@ async def test_shadow_crash_never_raises(hook, monkeypatch):
     await rp.drain()
     assert _panel_records(state) == []
     assert run.hold_auto is False
+
+
+# ── Evidence, scores, agreement (review council 2026-11-29) ───
+
+
+@pytest.mark.parametrize(
+    "missing", ["failure", "affected", "file", "line"], ids=lambda k: f"no-{k}"
+)
+def test_an_objection_without_evidence_is_not_a_veto(missing):
+    answer = json.loads(_answer("object", "null deref"))
+    answer.pop(missing)
+    got = rp.parse_member(Q14, json.dumps(answer), files={"app/x.py"})
+    assert got.verdict == N
+    assert got.reason.startswith(f"unsupported objection (no {missing})")
+
+
+def test_an_objection_on_a_file_outside_the_diff_is_not_a_veto():
+    got = rp.parse_member(Q14, _answer("object", "bug", file="app/other.py"), files={"app/x.py"})
+    assert got.verdict == N and "app/other.py is not" in got.reason
+
+
+def test_an_evidence_backed_objection_vetoes_and_names_file_line():
+    got = rp.parse_member(Q14, _answer("object", "drops the tenant filter", score=3),
+                          files={"app/x.py"})  # fmt: skip
+    assert got.verdict == OBJ
+    assert got.evidence == {
+        "failure": "drops the tenant filter",
+        "affected": "every tenant",
+        "file": "app/x.py",
+        "line": 1,
+    }
+    panel = rp.aggregate([got, _m(Q30, A)])
+    assert panel.verdict == OBJ and "app/x.py:1: drops the tenant filter" in panel.reason
+
+
+@pytest.mark.parametrize(("score", "kept"), [(1, 1), (10, 10), (11, None), ("x", None)])
+def test_scores_are_logged_and_never_gate(score, kept):
+    got = rp.parse_member(Q14, _answer("approve", score=score))
+    assert got.verdict == A and got.score == kept  # a score of 1 still approves
+    assert rp.aggregate([got, rp.parse_member(Q30, _answer("approve"))]).verdict == A
+    assert got.as_dict()["score"] == kept
+
+
+@pytest.mark.parametrize(
+    ("panel", "owner", "expected"),
+    [
+        (A, "merged", "agree"),
+        (A, "pr_rejected", "disagree"),
+        (OBJ, "closed", "agree"),
+        (OBJ, "merged", "disagree"),
+        (N, "merged", None),
+        (rp.SKIPPED, "merged", None),
+        (A, "something_else", None),
+    ],
+)
+def test_agreement_with_the_owner(panel, owner, expected):
+    assert rp.agreement(panel, owner) == expected
+
+
+def test_local_code_diff():
+    assert rp.local_code_diff("local", SMALL_DIFF) is True
+    assert rp.local_code_diff("claude_code", SMALL_DIFF) is False
+    docs = "diff --git a/docs/a.md b/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n+x\n"
+    assert rp.local_code_diff("local", docs) is False
+    assert rp.local_code_diff("local", None) is False
+
+
+async def test_shadow_reviews_every_local_driver_code_diff(hook, monkeypatch):
+    d, state = hook
+    monkeypatch.setattr(settings, "driver_review_panel_mode", "shadow")
+    state["diff"] = SMALL_DIFF
+    run = _run()
+
+    class _Local:
+        name = "local"
+
+    run.driver = _Local()
+    await d._review_panel(run, SMALL_DIFF, CLEAN)  # clean and small: not risky
+    await rp.drain()
+    (rec,) = _panel_records(state)
+    assert rec["risky"] == ["local-driver code diff"]
+    assert rec["verdict"] == A and rec["gated"] is False
+
+
+async def test_enforce_still_skips_a_clean_local_diff(hook, monkeypatch):
+    d, state = hook
+    monkeypatch.setattr(settings, "driver_review_panel_mode", "enforce")
+    run = _run()
+
+    class _Local:
+        name = "local"
+
+    run.driver = _Local()
+    await d._review_panel(run, SMALL_DIFF, CLEAN)
+    (rec,) = _panel_records(state)
+    assert rec["verdict"] == rp.SKIPPED and run.hold_auto is False

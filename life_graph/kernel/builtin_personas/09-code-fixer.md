@@ -22,6 +22,8 @@ task_types: [code_change]
 verifier_chain:
 - build_ok_diff
 - lint_clean_diff
+- names_resolve
+- fixtures_resolve
 context_profile: {domains: [code]}
 ---
 

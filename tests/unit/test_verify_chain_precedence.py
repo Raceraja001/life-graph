@@ -70,8 +70,13 @@ def test_the_seeded_personas_chains_are_real_verifiers():
 # ── The default must judge the diff, not the repo ─────────────────────
 
 
+# Diff-scoped without the suffix: they check the changed files only, and on
+# those only the changed lines (services/dev/resolve_checks.py).
+_DIFF_SCOPED_BY_DESIGN = {"names_resolve", "fixtures_resolve"}
+
+
 def test_default_chain_is_diff_scoped():
-    assert all(v.endswith("_diff") for v in DEFAULT_VERIFY_CHAIN), (
+    assert all(v.endswith("_diff") or v in _DIFF_SCOPED_BY_DESIGN for v in DEFAULT_VERIFY_CHAIN), (
         "whole-repo verifiers fail on pre-existing debt in files the agent "
         "never touched, bouncing and escalating every dispatch"
     )

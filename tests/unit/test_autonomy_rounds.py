@@ -567,3 +567,42 @@ async def test_approval_entry_says_how_many_rounds_ran():
     assert all(isinstance(a, ApprovalQueueEntry) for a in added)
     assert "after one bounce. Failures: tests_pass" in added[0].trigger_detail
     assert "after one bounce and 2 verify-fix round(s)" in added[1].trigger_detail
+
+
+async def test_needs_person_stage_starts_no_fix_round_and_refuses_auto_approval(disp, monkeypatch):
+    """PR-Agent's needs_review (review council 2026-11-29): a person decides, no bounce."""
+    from life_graph.services.dev.second_opinion import ReviewVerdict
+
+    d, rec = disp
+    sec = _Reviewer(ReviewVerdict.needs_person("PR-Agent: needs review (risk medium)"))
+    _use_reviewers(monkeypatch, {"sec": sec})
+    _script_bounces(monkeypatch, d, rec, ["pass"])
+    run = _run(_stages({"name": "sec", "reviewer": "pr_agent"}, rounds=2))
+    await d._second_opinion_review(run)
+    assert rec["bounces"] == [] and rec["dissents"] == []
+    assert run.review_results[0]["verdict"] == "needs_person"
+    assert len(sec.calls) == 1
+    payload = {"autonomy": d._autonomy_payload(run)}
+    reasons = ap.policy_reasons(run.policy, {"files": ["a"], "lines": 1}, payload)
+    assert "review stage 'sec' asks a person to review" in reasons
+
+
+async def test_single_review_needs_person_goes_to_a_person_without_a_dissent(disp, monkeypatch):
+    from life_graph.drivers import dispatcher as dispatcher_mod
+    from life_graph.services.dev.second_opinion import ReviewVerdict
+
+    d, rec = disp
+    d._reviewer = _Reviewer(ReviewVerdict.needs_person("PR-Agent: needs review"))
+
+    async def _head_diff(_workdir):
+        return "diff --git a/app/x.py b/app/x.py\n+x = 1\n"
+
+    monkeypatch.setattr(dispatcher_mod, "diff_against_head", _head_diff)
+    run = _run()
+    await d._second_opinion_review(run)
+    assert run.result.success is False
+    assert run.result.metadata["needs_human"] is True
+    assert run.result.metadata["second_opinion_status"] == "needs_person"
+    assert rec["dissents"] == ["Second opinion asks a person to review: PR-Agent: needs review"]
+    assert EventType.SECOND_OPINION_DISSENT not in [e for e, _ in rec["events"]]
+    assert run.second_opinion["verdict"] == "needs_person"

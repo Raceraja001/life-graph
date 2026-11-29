@@ -57,6 +57,11 @@ class ReviewStatus(StrEnum):
     SKIPPED = "skipped"
     """The review is off, or there was nothing to review. Lands as it did before."""
 
+    NEEDS_PERSON = "needs_person"
+    """The reviewer ran and asks for a person's attention without naming a defect
+    (PR-Agent's ``needs_review``). Never auto-lands and is not an objection: no
+    review-fix round, no dissent; a person decides (review council 2026-11-29)."""
+
 
 class ReviewVerdict:
     """Outcome of a second-opinion review.
@@ -112,6 +117,10 @@ class ReviewVerdict:
     def skipped(cls, reason: str | None = None) -> ReviewVerdict:
         return cls(status=ReviewStatus.SKIPPED, concern=reason)
 
+    @classmethod
+    def needs_person(cls, reason: str, issues: list[dict[str, Any]] | None = None) -> ReviewVerdict:
+        return cls(status=ReviewStatus.NEEDS_PERSON, concern=reason, issues=issues)
+
     # ── what callers act on ──
 
     @property
@@ -121,7 +130,7 @@ class ReviewVerdict:
 
     @property
     def needs_human(self) -> bool:
-        """True for OBJECTED and NOT_REVIEWED."""
+        """True for OBJECTED, NOT_REVIEWED and NEEDS_PERSON."""
         return not self.may_auto_land
 
     @property

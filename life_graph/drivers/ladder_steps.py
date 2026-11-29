@@ -48,7 +48,7 @@ def _clip(value: Any, size: int) -> str | None:
 #: The outcome log's reviewer verdicts. ``not_reviewed``: a review was due and
 #: produced no verdict (failed, timed out, unreadable: fail-closed, it is never
 #: an approval). ``skipped``: no review was on, or there was nothing to review.
-REVIEW_VERDICTS = ("approved", "objected", "not_reviewed", "skipped")
+REVIEW_VERDICTS = ("approved", "objected", "needs_person", "not_reviewed", "skipped")
 
 
 def _review_entry(reviewer: str, verdict: Any) -> dict[str, Any]:
@@ -76,6 +76,7 @@ _STAGE_VERDICTS = {
     "no_objection": "approved",
     "objection": "objected",
     "unavailable": "not_reviewed",
+    "needs_person": "needs_person",
     "human": "objected",
     "skipped": "skipped",
 }
@@ -100,7 +101,7 @@ def _reviews(run: _DispatchRun) -> tuple[list[dict[str, Any]], str]:
             }
         )
     verdicts = {r["verdict"] for r in reviews}
-    for overall in ("objected", "not_reviewed", "approved"):
+    for overall in ("objected", "needs_person", "not_reviewed", "approved"):
         if overall in verdicts:
             return reviews, overall
     return reviews, "skipped"

@@ -328,7 +328,11 @@ async def test_auto_gate_refuses_with_the_owner_reason(monkeypatch):
         return ["owner rule (global): 2 files changed (at most 1)"]
 
     monkeypatch.setattr(cp, "owner_policy_reasons", owner)
-    ok, why, record = await cp.auto_gate(FakeSession(), "raja", _payload(_change(kind="tests")))
+    ok, why, record = await cp.auto_gate(
+        FakeSession(),
+        "raja",
+        _payload(_change(kind="tests"), checks=["build_ok_diff", *cp.TESTS_PROOF_CHECKS]),
+    )
     assert not ok and why == "owner policy: owner rule (global): 2 files changed (at most 1)"
     assert record["merged"] == 8
 
@@ -342,7 +346,11 @@ async def test_auto_gate_existing_refusals_win_and_policy_is_not_asked(monkeypat
         return []
 
     monkeypatch.setattr(cp, "owner_policy_reasons", owner)
-    ok, why, _ = await cp.auto_gate(FakeSession(), "raja", _payload(_change(kind="tests")))
+    ok, why, _ = await cp.auto_gate(
+        FakeSession(),
+        "raja",
+        _payload(_change(kind="tests"), checks=["build_ok_diff", *cp.TESTS_PROOF_CHECKS]),
+    )
     assert not ok and why.startswith("not yet trusted") and not asked  # 1 of 6 merged
     ok, why, _ = await cp.auto_gate(
         FakeSession(), "raja", _payload(_change(kind="code"), checks=["build_ok_diff"])

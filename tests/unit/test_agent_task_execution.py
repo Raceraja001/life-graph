@@ -217,6 +217,8 @@ async def test_run_action_agent_task_dispatches(agent_task_service_with_dispatch
     assert DEFAULT_VERIFY_CHAIN == [
         "build_ok_diff",
         "lint_clean_diff",
+        "names_resolve",
+        "fixtures_resolve",
         "no_secrets_in_diff",
         "no_vulnerable_deps_in_diff",
     ]
