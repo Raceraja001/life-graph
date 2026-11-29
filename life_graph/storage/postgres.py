@@ -429,16 +429,28 @@ class PostgresMemoryStore:
     # ── Delete ────────────────────────────────────────────────
 
     async def delete(self, memory_id: uuid.UUID) -> bool:
-        """Delete a memory and cascade to memory_sessions.
+        """Delete one of the current tenant's memories, with its session rows.
+
+        A hard delete: the row is gone and cannot be unarchived. Its
+        ``memory_sessions`` and ``memory_links`` rows go with it (both foreign
+        keys cascade). Another tenant's memory is untouched, its session rows
+        included, and the call returns ``False`` as for a missing one.
 
         Returns ``True`` if the memory existed and was deleted.
         """
         tenant_id = get_current_tenant_id()
         async with async_session() as session:
-            # Cascade: remove association rows first
+            # Only the session rows of a memory this tenant owns: before
+            # 2026-11-29 this ran unscoped, so a caller in another tenant could
+            # strip a memory's session rows while the memory itself survived.
             await session.execute(
                 delete(MemorySession).where(
-                    MemorySession.memory_id == memory_id,
+                    MemorySession.memory_id.in_(
+                        select(Memory.id).where(
+                            Memory.id == memory_id,
+                            Memory.tenant_id == tenant_id,
+                        )
+                    ),
                 )
             )
             result = await session.execute(
