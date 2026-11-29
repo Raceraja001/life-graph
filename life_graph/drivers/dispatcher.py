@@ -90,7 +90,7 @@ from life_graph.drivers.workdir import (
     resolve_workdir,
     worktree_intact,
 )
-from life_graph.services.dev import task_events, team_rungs
+from life_graph.services.dev import task_events, team_rungs, test_target
 from life_graph.services.dev.autonomy_policy import NEUTRAL, EffectivePolicy
 from life_graph.services.dev.change_policy import policy_from_project
 from life_graph.services.dev.second_opinion import ReviewVerdict
@@ -288,6 +288,31 @@ async def _code_context(workdir: Path, instruction: str) -> str:
     except Exception:
         logger.warning("Could not build code context for %s", workdir, exc_info=True)
         return ""
+
+
+async def _test_target_context(workdir: Path, instruction: str, budget: int) -> str:
+    """For a "write tests for X" task: X's real source and signature, the
+    project's fixture names and one sibling test file (services/dev/test_target.py).
+    "" for any other task, or on any failure; never more than *budget* chars."""
+    if not settings.driver_test_context_enabled or budget <= 0:
+        return ""
+    try:
+        if not test_target.is_test_task(instruction):
+            return ""
+        return await asyncio.wait_for(
+            asyncio.to_thread(test_target.build_context, workdir, instruction, budget),
+            timeout=_CODE_CONTEXT_TIMEOUT_SECONDS,
+        )
+    except Exception:
+        logger.warning("Could not build test-target context for %s", workdir, exc_info=True)
+        return ""
+
+
+def _test_context_budget(packet: ContextPacket) -> int:
+    """Characters the test-target block may add: the instruction may use at most
+    half of the packet's budget (chars ~ 4 x tokens), leaving the rest for the
+    project, procedures and preferences sections."""
+    return max(0, packet.max_tokens * 4 // 2 - len(packet.instruction or ""))
 
 
 def _changed_paths(diff_text: str) -> list[str]:
@@ -1130,6 +1155,18 @@ class TaskDispatcher(
                     "defined and used in this project) ---\n"
                     f"{code_context}\n"
                     "Check these callers before changing a signature or return shape."
+                )
+            # Step 4a (tests tasks): the real code under test, the fixtures that
+            # exist and a sibling test to copy (2026-11-29: most failed nightly
+            # tests called functions the model never read).
+            test_context = await _test_target_context(
+                run.workdir, run.instruction, _test_context_budget(packet)
+            )
+            if test_context:
+                packet.instruction += (
+                    "\n\n--- TEST TARGET (the real code to test, from this worktree; "
+                    "use these exact names, signatures and fixtures) ---\n"
+                    f"{test_context}"
                 )
         if run.seed:
             await self._seed_worktree(run)

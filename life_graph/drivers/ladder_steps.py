@@ -28,7 +28,7 @@ from life_graph.config import settings
 from life_graph.core.budget import BudgetCategory
 from life_graph.drivers import accounts_hook, escalation
 from life_graph.drivers.registry import billing_of, driver_registry
-from life_graph.services.dev import outcome_log, task_events
+from life_graph.services.dev import outcome_log, task_events, test_target
 from life_graph.services.governor import governor
 
 if TYPE_CHECKING:
@@ -236,6 +236,10 @@ class LadderMixin:
             await self._floor(run)
         except Exception:
             logger.warning("Starting floor failed for task %s", run.task_id, exc_info=True)
+        try:
+            await self._tests_floor(run)
+        except Exception:
+            logger.warning("Tests starting rung failed for task %s", run.task_id, exc_info=True)
         run.start_driver = getattr(run.driver, "name", None)
         run.start_model = self._current_model(run)
 
@@ -276,6 +280,66 @@ class LadderMixin:
         task_events.emit(
             run.tenant_id, run.task_id, "escalation", f"starting floor: {top.label} ({why})",
             data={"kind": "floor", "applied": True, "why": why, "from": was, "to": top.label},
+            source="dispatcher",
+        )  # fmt: skip
+
+    async def _tests_floor(self, run: _DispatchRun) -> None:
+        """A test-writing task starts no lower than ``driver_tests_start_rung``.
+
+        Only a model swap on the same driver (qwen3:14b / gpt-oss:20b ->
+        qwen3-coder:30b on ``local``): a persona that pins the local driver
+        still runs locally, an arena racer is never moved, and a task already
+        on a stronger rung or another driver (the floor sent it to the top,
+        the router to the cloud) is left alone.
+        """
+        spec = (settings.driver_tests_start_rung or "").strip()
+        if not spec or run.driver_pin or run.task_type not in _FLOOR_TASK_TYPES:
+            return
+        if not test_target.is_test_task(run.instruction):
+            return
+        rungs = escalation.parse_ladder(spec)
+        if not rungs:
+            return
+        target = rungs[0]
+        here_driver = getattr(run.driver, "name", "")
+        if here_driver != target.driver:
+            return
+        model = self._current_model(run)
+        if escalation._norm_model(model) == escalation._norm_model(target.model):
+            return
+        ladder = self._ladder()
+        want = escalation.position(ladder, target.driver, target.model)
+        here = self._position(run, ladder)
+        on_ladder = want is not None and ladder[want].model is not None
+        if on_ladder and here is not None and want is not None and here >= want:
+            return
+        frm = escalation.Rung(here_driver, model).label
+        driver, blocked = await self._rung_blocker(run, target, is_top=False)
+        if driver is None:
+            note = f"tests start rung not applied: {target.label} {blocked}"
+            run.start_reason = f"{run.start_reason} ({note})"
+            logger.info("Task %s: %s", run.task_id, note)
+            task_events.emit(
+                run.tenant_id, run.task_id, "escalation", note,
+                data={"kind": "tests_floor", "applied": False, "from": frm, "blocked": blocked},
+                source="dispatcher",
+            )  # fmt: skip
+            return
+        self._switch_to(run, driver, target)
+        why = "test-writing task"
+        run.start_reason = (
+            f"floor: {why}" if run.start_reason == "selection" else f"{run.start_reason}; {why}"
+        )
+        logger.info(
+            "Task %s is a test-writing task: starting on %s instead of %s",
+            run.task_id,
+            target.label,
+            frm,
+        )
+        task_events.emit(
+            run.tenant_id, run.task_id, "escalation", f"tests start rung: {target.label} ({why})",
+            data={"kind": "tests_floor", "applied": True, "why": why, "from": frm,
+                  "to": target.label},
             source="dispatcher",
         )  # fmt: skip
 

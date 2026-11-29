@@ -464,3 +464,80 @@ async def test_a_local_top_rung_is_not_capped(disp, monkeypatch):
     run = _run(reg.get("local"), Q14)
     await d._climb(run, 2, [FAIL])
     assert run.packet.persona_model == Q30 and run.reached_top
+
+
+# ── Tests tasks start on qwen3-coder:30b (2026-11-29) ───────────
+
+TESTS_TASK = (
+    "Write unit tests, in a new file tests/unit/test_money_merchant_from.py, for "
+    "`merchant_from` in life_graph/services/finance/money.py, which has none."
+)
+
+
+@pytest.fixture
+def tests_rung(monkeypatch):
+    monkeypatch.setattr(settings, "driver_tests_start_rung", f"local:{Q30}")
+
+
+@pytest.mark.parametrize("model", [Q14, "ollama_chat/gpt-oss:20b"])
+async def test_a_tests_task_starts_on_qwen3_coder(disp, tests_rung, model):
+    d, reg, _ = disp
+    run = _run(reg.get("local"), model, instruction=TESTS_TASK)
+    await d._apply_start_floor(run)
+    assert run.driver.name == "local" and run.packet.persona_model == Q30
+    assert run.start_reason == "floor: test-writing task"
+    assert (run.start_driver, run.start_model) == ("local", Q30)
+    assert not run.reached_top
+
+
+async def test_a_local_pinned_persona_still_gets_the_stronger_model(disp, tests_rung):
+    d, reg, _ = disp
+    run = _run(reg.get("local"), "ollama_chat/gpt-oss:20b", instruction=TESTS_TASK)
+    run.persona = SimpleNamespace(driver="local", properties={})
+    await d._apply_start_floor(run)
+    assert run.packet.persona_model == Q30
+    assert run.start_reason == "pinned; test-writing task"
+
+
+async def test_tests_rung_leaves_other_tasks_and_stronger_runs_alone(disp, tests_rung):
+    d, reg, _ = disp
+    plain = _run(reg.get("local"), Q14)
+    await d._apply_start_floor(plain)
+    assert plain.packet.persona_model == Q14 and plain.start_reason == "selection"
+    on30 = _run(reg.get("local"), Q30, instruction=TESTS_TASK)
+    await d._apply_start_floor(on30)
+    assert on30.packet.persona_model == Q30 and on30.start_reason == "selection"
+    cc = _run(reg.get("claude_code"), None, instruction=TESTS_TASK)
+    await d._apply_start_floor(cc)
+    assert cc.driver.name == "claude_code" and cc.start_reason == "selection"
+
+
+async def test_tests_rung_never_moves_an_arena_racer_or_when_off(disp, tests_rung, monkeypatch):
+    d, reg, _ = disp
+    racer = _run(reg.get("local"), Q14, instruction=TESTS_TASK, driver_pin="local")
+    await d._apply_start_floor(racer)
+    assert racer.packet.persona_model == Q14
+    monkeypatch.setattr(settings, "driver_tests_start_rung", "")
+    off = _run(reg.get("local"), Q14, instruction=TESTS_TASK)
+    await d._apply_start_floor(off)
+    assert off.packet.persona_model == Q14
+
+
+async def test_tests_rung_unavailable_logs_why(disp, tests_rung, monkeypatch):
+    d, _, _ = disp
+    reg = _fleet(local=_D("local", "local", available=False))
+    monkeypatch.setattr(ls_mod, "driver_registry", reg)
+    run = _run(reg.get("local"), Q14, instruction=TESTS_TASK)
+    await d._apply_start_floor(run)
+    assert run.packet.persona_model == Q14
+    assert "tests start rung not applied" in run.start_reason
+    assert "not available" in run.start_reason
+
+
+async def test_the_failed_before_floor_still_wins(disp, tests_rung):
+    d, reg, state = disp
+    state["failed"] = True
+    run = _run(reg.get("local"), Q14, instruction=TESTS_TASK)
+    await d._apply_start_floor(run)
+    assert run.driver.name == "claude_code"
+    assert run.start_reason.startswith("floor: failed before")
