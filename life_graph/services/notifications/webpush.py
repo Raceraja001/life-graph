@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from typing import TYPE_CHECKING
 
 from pywebpush import WebPushException, webpush
 from sqlalchemy import delete, select
@@ -12,6 +13,9 @@ from sqlalchemy import delete, select
 from life_graph.config import settings
 from life_graph.core.tenant import get_current_tenant_id
 from life_graph.models.db import PushSubscription
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +66,37 @@ class PushService:
             await session.commit()
 
     async def send_to_tenant(self, tenant_id: str, title: str, body: str, url: str = "/m") -> int:
+        payload = json.dumps({"title": title, "body": body[:_MAX_BODY], "url": url})
+
+        async def same(_row: PushSubscription) -> str:
+            return payload
+
+        return await self.send_each(tenant_id, same)
+
+    async def send_each(
+        self,
+        tenant_id: str,
+        payload_for: Callable[[PushSubscription], Awaitable[str | None]],
+        *,
+        ttl: int | None = None,
+        urgency: str | None = None,
+    ) -> int:
+        """Deliver a payload built per subscription (None skips that device).
+
+        For pushes whose payload differs per device -- an approval's buttons
+        carry a token minted for that one subscription
+        (services/notifications/approval_push.py). *ttl* (seconds) and
+        *urgency* (RFC 8030 ``very-low``..``high``) are passed to the push
+        service when given. Returns how many devices it reached.
+        """
         if not settings.vapid_private_key:
             logger.warning("VAPID private key unset; skipping push")
             return 0
-        payload = json.dumps({"title": title, "body": body[:_MAX_BODY], "url": url})
+        extra: dict = {}
+        if ttl is not None:
+            extra["ttl"] = ttl
+        if urgency:
+            extra["headers"] = {"Urgency": urgency}
         async with self._session_factory() as session:
             rows = (
                 (
@@ -79,6 +110,9 @@ class PushService:
             delivered = 0
             dead: list[str] = []
             for row in rows:
+                payload = await payload_for(row)
+                if payload is None:
+                    continue
                 sub_info = {
                     "endpoint": row.endpoint,
                     "keys": {"p256dh": row.p256dh, "auth": row.auth},
@@ -90,6 +124,7 @@ class PushService:
                         payload,
                         vapid_private_key=settings.vapid_private_key,
                         vapid_claims={"sub": settings.vapid_subject},
+                        **extra,
                     )
                     delivered += 1
                 except WebPushException as exc:
@@ -97,11 +132,13 @@ class PushService:
                     if status in (404, 410):
                         dead.append(row.endpoint)
                     else:
-                        logger.warning("Web push failed for %s: %s", row.endpoint[:40], exc)
+                        logger.warning("Web push failed for %s: %s", row.endpoint[:40], status)
                 except Exception as exc:  # best-effort: one flaky endpoint never aborts the batch
                     # Transport-level failure (ConnectionError, Timeout, DNS, ...) isn't a
                     # WebPushException — never let one flaky endpoint abort the whole batch.
-                    logger.warning("Web push transport error for %s: %s", row.endpoint[:40], exc)
+                    logger.warning(
+                        "Web push transport error for %s: %s", row.endpoint[:40], type(exc).__name__
+                    )
                     continue
             if dead:
                 await session.execute(

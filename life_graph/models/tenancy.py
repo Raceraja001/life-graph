@@ -313,6 +313,40 @@ class PushSubscription(Base):
         return f"<PushSubscription(id={self.id!s:.8}, tenant={self.tenant_id})>"
 
 
+class PushActionToken(Base):
+    """A single-use token behind one button on an approval push notification.
+
+    Only the SHA-256 of the token is stored; the token itself exists only in
+    the push payload sent to the owner's device. It is bound to the approval,
+    its dev task, the decision hash the owner was notified about and the one
+    decision the button makes (services/notifications/action_tokens.py).
+    """
+
+    __tablename__ = "push_action_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False, default="legacy")
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    approval_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    task_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    diff_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    decision: Mapped[str] = mapped_column(String(16), nullable=False)
+    subscription_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+    __table_args__ = (
+        Index("uq_push_action_token_hash", "token_hash", unique=True),
+        Index("ix_push_action_token_approval", "tenant_id", "approval_id"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<PushActionToken(id={self.id!s:.8}, decision={self.decision})>"
+
+
 # ── Telegram Bridge Models ─────────────────────────────────────────
 class TelegramBinding(Base):
     """Links one Telegram chat to one tenant.

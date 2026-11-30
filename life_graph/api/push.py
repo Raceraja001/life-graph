@@ -3,17 +3,24 @@
 `POST /push/subscriptions` saves a browser push subscription;
 `DELETE /push/subscriptions` removes one; `GET /push/vapid-key` hands the
 frontend the public VAPID key; `POST /push/test` sends a test notification
-to every subscription on the caller's tenant. See docs/specs/web-push-notifications.md.
+to every subscription on the caller's tenant; `POST /push/actions` redeems
+an Approve / Reject tap on an approval push (services/notifications/push_actions.py).
+See docs/specs/web-push-notifications.md.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
 
 from life_graph.api.responses import success_response
 from life_graph.config import settings
 from life_graph.core.tenant import get_current_tenant_id
+from life_graph.services.approvals import ApprovalActionError
+from life_graph.services.notifications import push_actions
+from life_graph.services.notifications.decision_hash import STALE_DIFF
 from life_graph.services.notifications.webpush import PushService
 from life_graph.storage.database import async_session
 
@@ -65,3 +72,37 @@ async def test_push(tenant_id: str = Depends(get_current_tenant_id)):
         tenant_id, "Life Graph", "Test notification \U0001f389", "/m"
     )
     return success_response(data={"delivered": delivered})
+
+
+class ActionBody(BaseModel):
+    """One tap on an approval push's button: its single-use token and the button."""
+
+    model_config = {"extra": "forbid"}
+
+    token: str = Field(..., min_length=1, max_length=200)
+    action: Literal["approve", "reject"]
+
+
+@router.post("/actions", summary="Redeem an Approve / Reject tap on an approval push")
+async def push_action(
+    body: ActionBody, tenant_id: str = Depends(get_current_tenant_id)
+) -> dict[str, Any]:
+    """The token is the credential: single-use, short-lived, bound to the
+    approval, its task, the decision hash and the button's decision. Approve
+    decides as the owner; Reject only marks the approval as waiting for the
+    owner's reason (never a silent reject). 401 ``token_refused: <reason>``,
+    409 ``stale_diff`` / ``already_resolved``, 502 when the side effect failed.
+    The token is never logged or echoed."""
+    try:
+        data = await push_actions.perform(async_session, tenant_id, body.token, body.action)
+    except push_actions.TokenRefusedError as exc:
+        raise HTTPException(status_code=401, detail=f"token_refused: {exc.reason}") from None
+    except push_actions.StaleDiffError:
+        raise HTTPException(status_code=409, detail=STALE_DIFF) from None
+    except push_actions.AlreadyResolvedError as exc:
+        raise HTTPException(
+            status_code=409, detail=f"already_resolved: This approval is already {exc}."
+        ) from None
+    except ApprovalActionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    return success_response(data=data)

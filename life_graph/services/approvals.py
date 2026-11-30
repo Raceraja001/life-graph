@@ -29,6 +29,7 @@ from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.github_pr import FailingChecksError
 from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
 from life_graph.services.memory import links, supersession
+from life_graph.services.notifications.decision_hash import decision_hash, matches
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -76,6 +77,16 @@ class ApprovalConflictError(ApprovalAlreadyResolvedError):
     approved a reject here, would report a decision that did not happen.
     Answered as 409 like an already-resolved item; the message says which
     store decided what.
+    """
+
+
+class ApprovalStaleError(Exception):
+    """What the approval decides changed since the caller looked at it.
+
+    Raised when a decision carries the hash of what the owner was shown
+    (``expected_hash``; services/notifications/decision_hash.py) and the
+    approval's current hash differs -- a continued task moved its PR's
+    commits, say. The item stays pending; the owner reviews it again (409).
     """
 
 
@@ -242,8 +253,14 @@ class ApprovalService:
         retry: bool = False,
         durable_claim: bool = True,
         decided_by: str | None = None,
+        expected_hash: str | None = None,
     ) -> dict[str, Any]:
         """Approve or reject an item; run its side-effect on approve.
+
+        ``expected_hash``, when given, is the decision hash the caller was
+        shown (services/notifications/decision_hash.py); it is checked under
+        the row lock, and a mismatch raises :class:`ApprovalStaleError` with
+        nothing decided.
 
         ``decided_by`` (``owner`` | ``delegate``) is stored as
         ``payload.decided_by``: who made the decision, which the outcome log's
@@ -278,6 +295,8 @@ class ApprovalService:
         if appr.status != "pending":
             raise ApprovalAlreadyResolvedError(appr.status)
 
+        if expected_hash is not None and not matches(expected_hash, await decision_hash(appr)):
+            raise ApprovalStaleError(str(appr.id))
         approve = decision == "approve"
         _check_execution(appr, approve, retry)
         who = decided_by if decided_by in DECIDERS else decided_by_for(resolved_by)
@@ -496,6 +515,7 @@ class ApprovalService:
                 {
                     "tenant_id": merge_appr.tenant_id,
                     "kind": "driver_merge",
+                    "approval_id": str(merge_appr.id) if merge_appr.id else None,
                     "title": merge_appr.title,
                     "detail": merge_appr.detail,
                 },
@@ -722,6 +742,7 @@ class ApprovalService:
             {
                 "tenant_id": deploy_appr.tenant_id,
                 "kind": "driver_deploy",
+                "approval_id": str(deploy_appr.id) if deploy_appr.id else None,
                 "title": deploy_appr.title,
                 "detail": deploy_appr.detail,
             },
