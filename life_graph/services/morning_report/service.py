@@ -7,11 +7,15 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from life_graph.config import settings
+from life_graph.services import sandbox_images
 from life_graph.services.dev.automation.clock import local_parts
 from life_graph.services.dev.automation.settings import parse_hhmm, tenant_zone
+from life_graph.services.dev.automation.store import SqlStore
+from life_graph.services.dev.automation.wiring import EventNotifier
 from life_graph.services.morning_report import collect, store
 from life_graph.services.morning_report.compose import compose
 from life_graph.storage.database import async_session
+from life_graph.workers.runtime_health import _alert_tenants
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,9 +47,6 @@ async def build(
     repo: Path | None = None,
 ) -> dict[str, Any]:
     """The report for the 24 hours before *now* (not stored, not sent)."""
-    from life_graph.services import sandbox_images
-    from life_graph.services.dev.automation.store import SqlStore
-
     now = now or datetime.now(UTC)
     since = now - WINDOW
     run = runner or sandbox_images.cli_runner
@@ -113,8 +114,6 @@ async def build(
 
 async def deliver(tenant_id: str, report: dict[str, Any]) -> None:
     """As an automation notice: a notification, Web Push and Telegram (when paired)."""
-    from life_graph.services.dev.automation.wiring import EventNotifier
-
     body = "\n".join([*report["lines"], *(f"Needs you: {n}" for n in report["needs_you"])])
     await EventNotifier().publish(
         tenant_id,
@@ -155,16 +154,12 @@ async def tenants(now: datetime) -> list[str]:
     configured = [t.strip() for t in settings.morning_report_tenants.split(",") if t.strip()]
     if configured:
         return configured
-    from life_graph.workers.runtime_health import _alert_tenants
-
     async with async_session() as session:
         return await _alert_tenants(session, now)
 
 
 async def tick(now: datetime | None = None) -> dict[str, Any]:
     """Make today's scheduled report for each tenant whose local time has come."""
-    from life_graph.services.dev.automation.store import SqlStore
-
     if not settings.morning_report_enabled:
         return {"status": "off"}
     at = parse_hhmm(settings.morning_report_time)

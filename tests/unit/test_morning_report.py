@@ -160,7 +160,6 @@ class _Session:
 
 @pytest.fixture
 def tick_env(monkeypatch):
-    from life_graph.services.dev.automation import store as auto_store
     from life_graph.services.morning_report import store
 
     made: dict = {"saved": [], "delivered": []}
@@ -168,7 +167,7 @@ def tick_env(monkeypatch):
     monkeypatch.setattr(settings, "morning_report_enabled", True)
     monkeypatch.setattr(settings, "morning_report_time", "06:30")
     monkeypatch.setattr(settings, "morning_report_tenants", "owner")
-    monkeypatch.setattr(auto_store, "SqlStore", _Auto)
+    monkeypatch.setattr(service, "SqlStore", _Auto)
     monkeypatch.setattr(service, "async_session", _Session)
 
     async def build(tenant_id, *, now, trigger):
@@ -229,15 +228,13 @@ async def test_tick_off(tick_env, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_deliver_publishes_an_automation_notice(monkeypatch):
-    from life_graph.services.dev.automation import wiring
-
     sent = []
 
     class _Notifier:
         async def publish(self, tenant_id, **kw):
             sent.append((tenant_id, kw))
 
-    monkeypatch.setattr(wiring, "EventNotifier", _Notifier)
+    monkeypatch.setattr(service, "EventNotifier", _Notifier)
     report = {
         "id": "r1",
         "date": "2026-11-30",

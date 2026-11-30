@@ -11,15 +11,16 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 
+from life_graph.config import settings
+from life_graph.services import sandbox_images
+from life_graph.services.dev.automation.wiring import EventNotifier
 from life_graph.storage.database import async_session
+from life_graph.workers.runtime_health import _alert_tenants
 
 logger = logging.getLogger(__name__)
 
 
 async def _notify(kind: str, title: str, body: str) -> None:
-    from life_graph.services.dev.automation.wiring import EventNotifier
-    from life_graph.workers.runtime_health import _alert_tenants
-
     async with async_session() as session:
         tenants = await _alert_tenants(session, datetime.now(UTC))
     notifier = EventNotifier()
@@ -29,9 +30,6 @@ async def _notify(kind: str, title: str, body: str) -> None:
 
 async def check_sandbox_images(ctx: dict | None = None) -> dict:
     """The ARQ cron entry point."""
-    from life_graph.config import settings
-    from life_graph.services import sandbox_images
-
     if not settings.sandbox_images_check_enabled:
         return {"status": "off"}
     state = await sandbox_images.ensure(notify=_notify)

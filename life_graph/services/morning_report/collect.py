@@ -14,7 +14,10 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
 
+from life_graph.models.dev_outcomes import DevOutcomeLog
 from life_graph.services import night_shift
+from life_graph.services.dev import keep_sample
+from life_graph.services.dev.tasks import get_dev_task, list_dev_tasks
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,8 +46,6 @@ async def night_shift_facts(
     session: AsyncSession, tenant_id: str, since: datetime
 ) -> tuple[dict[str, int], list[str], dict[str, dict]]:
     """Counts, the failed tasks' titles, and the scanned tasks by id."""
-    from life_graph.services.dev.tasks import list_dev_tasks
-
     rep = await night_shift.report(session, tenant_id, since)
     tasks = await list_dev_tasks(session, tenant_id, limit=TASK_SCAN)
     dismissed = 0
@@ -101,8 +102,6 @@ async def health_check_facts(
     since: datetime,
 ) -> list[dict[str, Any]]:
     """Each scheduled job that ran in the window, with its task's outcome."""
-    from life_graph.services.dev.tasks import get_dev_task
-
     out: list[dict[str, Any]] = []
     for job in doc.schedules:
         ran = _when(job.last_run_at)
@@ -160,9 +159,6 @@ async def release_facts(runner: Runner, repo: Path, since: datetime) -> list[dic
 
 async def keep_sample_facts(session: AsyncSession, tenant_id: str, now: datetime) -> dict:
     """Is a new keep-or-not sample due (or freshly drawn and unanswered)? Read-only."""
-    from life_graph.models.dev_outcomes import DevOutcomeLog
-    from life_graph.services.dev import keep_sample
-
     latest = (
         await session.execute(
             select(func.max(DevOutcomeLog.keep_sampled_at)).where(

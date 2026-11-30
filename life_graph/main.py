@@ -47,6 +47,7 @@ from life_graph.core.startup_guards import (
     langfuse_tracing_allowed,
 )
 from life_graph.runtime import close_arq_pool, get_arq_pool
+from life_graph.services import sandbox_images
 from life_graph.storage.database import async_session
 from life_graph.storage.redis import check_redis, close_redis, init_redis
 
@@ -1024,10 +1025,8 @@ async def health_check():
     # fails without them, and on 2026-11-29 all four vanished overnight while
     # this endpoint said healthy. The worker checks (and rebuilds) every 15
     # minutes; a stale or absent worker result means checking here directly.
-    from life_graph.services.sandbox_images import health_view as sandbox_images_view
-
     try:
-        checks["sandbox_images"] = await sandbox_images_view()
+        checks["sandbox_images"] = await sandbox_images.health_view()
     except Exception:  # noqa: BLE001 — a probe failure is reported, not raised
         logger.exception("Health check: sandbox image probe failed")
         checks["sandbox_images"] = {"status": "unknown"}
