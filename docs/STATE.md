@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-30 05:37 UTC` from `fix/infra-retry-dismiss-todo` @ `4205c632`
+Generated `2026-11-30 06:11 UTC` from `master` @ `57ad3f9`
 
 ---
 
@@ -24,9 +24,9 @@ Generated `2026-11-30 05:37 UTC` from `fix/infra-retry-dismiss-todo` @ `4205c632
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
 | Config settings | **397** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7553** in 761 files |
+| Test functions | **7555** in 761 files |
 | Dashboard pages | **23** |
-| Python | 621 files, 185,789 lines |
+| Python | 621 files, 185,792 lines |
 
 ---
 
@@ -1132,10 +1132,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 591 | 6459 |
+| `tests/unit/` | 591 | 6461 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **761** | **7553** |
+| **total** | **761** | **7555** |
 
 ---
 
