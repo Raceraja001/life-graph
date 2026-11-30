@@ -299,6 +299,41 @@ async def mark_reverted(
         return False
 
 
+async def note_flaky_reruns(
+    session: AsyncSession, tenant_id: str, task_id: Any, entries: list[dict[str, Any]]
+) -> bool:
+    """Append flaky-CI reruns (services/dev/flaky_ci.py) to the task's latest row.
+
+    ``properties.flaky_ci_reruns``, each with its evidence. Runs in a
+    savepoint, never raises; True when a row was updated.
+    """
+    if not task_id or not entries:
+        return False
+    try:
+        async with session.begin_nested():
+            row = (
+                await session.execute(
+                    select(DevOutcomeLog)
+                    .where(
+                        DevOutcomeLog.tenant_id == tenant_id,
+                        DevOutcomeLog.task_id == str(task_id),
+                    )
+                    .order_by(DevOutcomeLog.created_at.desc())
+                    .limit(1)
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if row is None:
+                return False
+            props = dict(row.properties or {})
+            props["flaky_ci_reruns"] = [*(props.get("flaky_ci_reruns") or []), *entries][-20:]
+            row.properties = props
+        return True
+    except Exception:
+        logger.debug("Could not note flaky reruns for %s", task_id, exc_info=True)
+        return False
+
+
 async def record_owner_decision(
     session: AsyncSession,
     tenant_id: str,

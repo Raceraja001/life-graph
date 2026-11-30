@@ -178,6 +178,7 @@ LEAVE_OPERATIONAL: dict[str, str] = {
     "workflow_runs": "workflow runs",
     "shadow_runs": "shadow-mode runs",
     "notifications": "sent notifications",
+    "push_action_tokens": "single-use push button tokens (hashes only, short-lived)",
     "extraction_traces": "extraction debug traces",
     "research_runs": "research job runs",
     "external_sessions": "transcript-upload cursors",

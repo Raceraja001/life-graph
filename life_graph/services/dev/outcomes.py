@@ -40,7 +40,7 @@ from sqlalchemy import select
 from life_graph.config import settings
 from life_graph.core.events import Event, EventBus, EventType, event_bus
 from life_graph.models.db import AgentTask, Approval
-from life_graph.services.dev import outcome_log, review_panel
+from life_graph.services.dev import flaky_ci, outcome_log, review_panel
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -625,6 +625,14 @@ async def check_post_merge_ci(session: AsyncSession, merge_approval: Approval) -
 
     if status == "pending":
         return {"status": "pending"}
+
+    if status == "failure":
+        # Every failed job known-flaky (npm registry, Postgres restart, ...):
+        # re-run those jobs and look again next sync, instead of reverting.
+        reruns = await flaky_ci.post_merge_pass(session, merge_approval)
+        if reruns:
+            return {"status": "rerun", "reruns": [r["check"] for r in reruns]}
+        payload = merge_approval.payload or {}
 
     merge_approval.payload = {**payload, "post_merge_ci": status}
     if status == "success":

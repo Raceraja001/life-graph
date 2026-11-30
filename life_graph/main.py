@@ -851,6 +851,7 @@ if settings.is_full_profile:
     from life_graph.api import observability as observability_api
     from life_graph.api import procedures
     from life_graph.api import push as push_api
+    from life_graph.api import questions as questions_api
     from life_graph.api import research as research_api
     from life_graph.api import skills as skills_api
     from life_graph.api import vault as vault_api
@@ -889,6 +890,7 @@ if settings.is_full_profile:
     v1_router.include_router(morning_report_api.router)
     v1_router.include_router(approvals_api.router)
     v1_router.include_router(push_api.router)
+    v1_router.include_router(questions_api.router)
     v1_router.include_router(conversations_api.router)
     v1_router.include_router(model_health_api.router)
     v1_router.include_router(telegram_api.router)

@@ -44,8 +44,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from life_graph.config import settings
 from life_graph.core.events import EventType, event_bus
 from life_graph.models.db import AgentTask, Approval, PrWatch
+from life_graph.services.dev import flaky_ci, task_events
 from life_graph.services.dev import pr_feedback_signals as sig
-from life_graph.services.dev import task_events
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.automation_gate import blockers
 from life_graph.services.dev.continuation import ContinueError, continue_task
@@ -294,6 +294,9 @@ class _Round:
     now: datetime
     continue_fn: Any
     gate: Any
+    # Re-runs known-flaky failed jobs before a round (services/dev/flaky_ci.py);
+    # None = off (the check hands every failure back, as before).
+    ci: flaky_ci.CiJobs | None = None
 
 
 def _in_flight(row: PrWatch, task: AgentTask, stage: str) -> str | None:
@@ -399,6 +402,50 @@ async def _hand_back(
     return "sent"
 
 
+async def _rerun_flaky(
+    rnd: _Round,
+    session: AsyncSession,
+    row: PrWatch,
+    task: AgentTask,
+    snapshot: sig.Snapshot,
+    signals: sig.Signals,
+    repo: str,
+) -> sig.Signals:
+    """Re-run the failed jobs with known-flaky evidence; the signals left to hand back.
+
+    A re-run check is neither handed back nor marked seen: if it fails again
+    on the same head it is looked at again next poll (up to the limit), then
+    handed back as before.
+    """
+    if not flaky_ci.enabled() or not snapshot.head_sha or rnd.ci is None:
+        return signals
+    if await flaky_ci.paused(row.tenant_id):
+        return signals
+    props = dict(row.properties or {})
+    cwd = ((task.properties or {}).get("continuation") or {}).get("origin") or None
+    jobs = [flaky_ci.from_url(c.name, c.url) for c in signals.checks]
+    done = await flaky_ci.rerun_flaky(
+        jobs, repo=repo, head_sha=snapshot.head_sha, state=props.get("flaky_ci"), ci=rnd.ci,
+        cwd=cwd, where="pr_watch", now=rnd.now,
+    )  # fmt: skip
+    row.properties = {**props, "flaky_ci": done.ledger}
+    if not done.reruns:
+        return signals
+    for entry in done.reruns:
+        _timeline(row, flaky_ci.summary(entry)[:200], {"flaky_ci": entry})
+    await flaky_ci.record_on_task(
+        session, row.tenant_id, task.id, done.reruns, task=task, source="pr_watch"
+    )
+    names = done.rerun_names
+    skip = {sig.check_key(snapshot.head_sha, n) for n in names}
+    return sig.Signals(
+        checks=[c for c in signals.checks if c.name not in names],
+        comments=signals.comments,
+        conflict=signals.conflict,
+        keys=[k for k in signals.keys if k not in skip],
+    )
+
+
 async def _check(rnd: _Round, session: AsyncSession, row: PrWatch, force: bool) -> str:
 
     task = (
@@ -444,6 +491,10 @@ async def _check(rnd: _Round, session: AsyncSession, row: PrWatch, force: bool) 
     )
     if not signals.any():
         return "quiet"
+    if signals.checks and rnd.ci is not None:
+        signals = await _rerun_flaky(rnd, session, row, task, snapshot, signals, ref[0])
+        if not signals.any():
+            return "rerun"
     return await _hand_back(rnd, row, task, approvals, snapshot, signals, ref[0])
 
 
@@ -458,13 +509,14 @@ async def check_one(
     now: datetime,
     continue_fn,
     gate,
+    ci: flaky_ci.CiJobs | None = None,
 ) -> str:
     """Check one watched PR; what happened (``sent``, ``in_flight``, ``quiet``, ...).
 
     The watch row is locked (``SKIP LOCKED``) for the whole check, so an API
     poll and the cron never handle the same PR at once.
     """
-    rnd = _Round(session_factory, s, gh, now, continue_fn, gate)
+    rnd = _Round(session_factory, s, gh, now, continue_fn, gate, ci)
     async with session_factory() as session:
         row = (
             await session.execute(
@@ -489,6 +541,7 @@ async def poll(
     now: datetime | None = None,
     continue_fn=None,
     gate=None,
+    ci: flaky_ci.CiJobs | None = None,
 ) -> dict[str, Any]:
     """Discover new watches, then check every active one that is due (all with *force*)."""
     s = current_settings()
@@ -497,6 +550,7 @@ async def poll(
     continue_fn = continue_fn or continue_task
     gate = gate or blockers
     gh = gh or CliGh()
+    ci = ci or (flaky_ci.CliCiJobs() if flaky_ci.enabled() else None)
     now = now or datetime.now(UTC)
     async with session_factory() as session:
         new = await discover(session, now=now, tenant_id=tenant_id)
@@ -513,7 +567,7 @@ async def poll(
         try:
             outcome = await check_one(
                 session_factory, watch_tenant, watch_id, s, force=force, gh=gh, now=now,
-                continue_fn=continue_fn, gate=gate,
+                continue_fn=continue_fn, gate=gate, ci=ci,
             )  # fmt: skip
         except Exception as exc:
             logger.warning("PR watch %s failed", watch_id, exc_info=True)

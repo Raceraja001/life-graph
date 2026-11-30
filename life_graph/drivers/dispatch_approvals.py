@@ -175,6 +175,7 @@ class ApprovalFilingMixin:
                 {
                     "tenant_id": tenant_id,
                     "kind": "driver_plan",
+                    "approval_id": str(appr.id) if appr.id else None,
                     "title": appr.title,
                     "detail": appr.detail,
                 },
@@ -437,6 +438,7 @@ class ApprovalFilingMixin:
                 {
                     "tenant_id": tenant_id,
                     "kind": "driver_pr",
+                    "approval_id": str(appr.id) if appr.id else None,
                     "title": appr.title,
                     "detail": appr.detail,
                 },
@@ -618,6 +620,7 @@ class ApprovalFilingMixin:
                 {
                     "tenant_id": merge_appr.tenant_id,
                     "kind": "driver_merge",
+                    "approval_id": str(merge_appr.id) if merge_appr.id else None,
                     "title": merge_appr.title,
                     "detail": merge_appr.detail,
                 },
