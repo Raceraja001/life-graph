@@ -8,7 +8,9 @@ and race-app docs/research/2026-11-30-feature-scan (item 3).
 Who answered comes from the caller (api/approval_identity.py), never the
 body; ``decided_by`` / ``X-Decided-By: delegate`` marks an agent acting under
 the owner's delegation. Every decision goes through the existing path for
-its kind: a task resumes via park / steering / continue, a permission via the
+its kind: a task resumes via park / steering / continue (a triage question's
+drop option dismisses it via ``POST /kernel/drivers/tasks/{id}/dismiss``'s
+service, noted "dropped from triage question"), a permission via the
 autonomy queue's resolve, a reject via ``POST /approvals/{id}/reject``.
 Nothing here grants anything beyond the one request: no "allow for session",
 no command-prefix rules.
@@ -61,7 +63,8 @@ def _raise(exc: svc.QuestionError) -> NoReturn:
 
 @router.post("/{question_id}/answer", summary="Answer a question or permission request")
 async def answer_question(question_id: str, body: AnswerBody, request: Request) -> dict[str, Any]:
-    """``task:<id>`` resumes the task with the answer; ``permission:<id>``
+    """``task:<id>`` resumes the task with the answer (a triage question's drop
+    option dismisses it instead); ``permission:<id>``
     allows once or denies (reason required); ``approval:<id>`` rejects with the
     reason (option ``reject`` or ``deny``) or keeps it pending (``keep``)."""
     kind, _, ref = question_id.partition(":")
