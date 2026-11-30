@@ -27,7 +27,7 @@ REAL_TRIAGE = True
 MODEL = "ollama_chat/qwen3-coder:30b"
 
 BUGGY = "def add(a, b):\n    return a - b\n"
-FIXED = "def add(a, b):\n    return a + b\n"
+FIXED = "def add(a, b):\n    return a + b  # fixed\n"
 REPRO_TEST = "from calc import add\n\n\ndef test_add_sums():\n    assert add(2, 3) == 5\n"
 
 
@@ -47,7 +47,7 @@ async def _pytest(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
     refs = list(ctx["acceptance_tests"])
     proc = await asyncio.to_thread(
         subprocess.run,
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *refs],
+        [sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", *refs],
         cwd=workdir,
         capture_output=True,
         text=True,
