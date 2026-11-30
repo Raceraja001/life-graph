@@ -246,22 +246,36 @@ def criteria_of(data: Mapping[str, Any]) -> list[str]:
 
 # ── The question ───────────────────────────────────────────
 
+#: Option ids of the default questions: ``drop`` dismisses the task (the
+#: questions API, services/dev/questions.py), ``run`` resumes it. Options the
+#: model wrote are plain strings (ids ``o1``.. by position) and always resume.
+RUN_OPTION = "run"
+DROP_OPTION = "drop"
+#: Labels of the drop options before they carried an id (positional ``o1``/``o2``):
+#: questions parked before then still read as a drop.
+DROP_LABELS = frozenset({"Drop it", "It's fixed - drop it"})
+
+
+def _opt(ident: str, label: str) -> dict[str, str]:
+    return {"id": ident, "label": label}
+
+
 _DEFAULT_QUESTIONS = {
     STALE: (
         "This looks stale: the code it refers to seems to have changed. Is it still wanted?",
-        ["Still wanted - run it", "Drop it"],
+        [_opt(RUN_OPTION, "Still wanted - run it"), _opt(DROP_OPTION, "Drop it")],
     ),
     ALREADY_FIXED: (
         "This looks already fixed on the base branch. Is something still wrong?",
-        ["It's fixed - drop it", "Still broken - run it"],
+        [_opt(DROP_OPTION, "It's fixed - drop it"), _opt(RUN_OPTION, "Still broken - run it")],
     ),
     UNREPRODUCIBLE: (
         "I could not reproduce this with a failing test. Can you give the exact steps or input?",
-        ["Run it anyway", "Drop it"],
+        [_opt(RUN_OPTION, "Run it anyway"), _opt(DROP_OPTION, "Drop it")],
     ),
     UNCLEAR: (
         "This is not clear enough to start. What should be different when it is done?",
-        ["Run it anyway", "Drop it"],
+        [_opt(RUN_OPTION, "Run it anyway"), _opt(DROP_OPTION, "Drop it")],
     ),
 }
 
@@ -275,7 +289,7 @@ def question_for(verdict: str, data: Mapping[str, Any] | None = None) -> dict[st
         # One question: keep only the first sentence that asks something.
         text = text[: text.index("?") + 1]
     raw = data.get("options")
-    options = [
+    options: list[Any] = [
         _clean(o, _OPTION_MAX) for o in (raw if isinstance(raw, list) else []) if _clean(o, 1)
     ][:3]
     record: dict[str, Any] = {
@@ -284,7 +298,7 @@ def question_for(verdict: str, data: Mapping[str, Any] | None = None) -> dict[st
         "verdict": verdict,
         "asked_at": datetime.now(UTC).isoformat(),
     }
-    record["options"] = options or default_options
+    record["options"] = options or [dict(o) for o in default_options]
     return record
 
 

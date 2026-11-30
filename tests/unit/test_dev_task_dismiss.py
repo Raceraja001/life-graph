@@ -254,3 +254,29 @@ async def test_route_409_and_404(client, calls):
     assert r.status_code == 404
     r = await client.post(url, json={"bogus": 1}, headers=_as(OWNER_KEY))
     assert r.status_code == 422
+
+
+async def test_a_task_parked_for_a_triage_answer_is_dropped(events, monkeypatch):
+    async def record_decision(*_a, **_k):
+        return None
+
+    async def close_for_task(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(dev_tasks.outcome_log, "record_decision", record_decision)
+    monkeypatch.setattr(dev_tasks.review_notices, "close_for_task", close_for_task)
+    park = {"reason": "triage", "awaits_answer": True, "resume_at": None}
+    task = _task("parked", props={"park": park})
+    task.status_history = []
+    session = _Session(task, [])
+    out = await dismiss_task(lambda: session, "raja", TASK, by="owner", note="dropped")
+    assert out["dismissed"] is True and out["stage"] == DISMISSED
+    assert task.status == "cancelled" and task.completed_at is not None
+    assert "park" not in task.properties and session.committed
+
+
+async def test_a_rate_limit_park_is_not_dismissable(events):
+    park = {"reason": "rate_limit", "resume_at": "2026-12-01T00:00:00+00:00"}
+    session = _Session(_task("parked", props={"park": park}), [])
+    out = await dismiss_task(lambda: session, "raja", TASK, by="owner")
+    assert out["dismissed"] is False and not session.committed

@@ -24,6 +24,10 @@ parked task gets the answer as a steering message and is resumed
 steering message (delivered at its next start or turn boundary,
 drivers/steering.py); a finished one is continued in its own session with
 the answer as feedback (services/dev/continuation.py ``continue_task``).
+The one exception is a triage question's drop option (:func:`is_drop`): the
+task is dismissed instead (services/dev/tasks.py ``dismiss_task``, the
+``POST /kernel/drivers/tasks/{id}/dismiss`` path), noted "dropped from triage
+question" plus any text the owner wrote.
 """
 
 from __future__ import annotations
@@ -38,7 +42,7 @@ from life_graph.autonomy.models import ApprovalQueueEntry
 from life_graph.core.redaction import redact_secrets
 from life_graph.models.db import AgentTask, Approval
 from life_graph.runtime import get_approval_service
-from life_graph.services.dev import task_events
+from life_graph.services.dev import task_events, triage
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.continuation import ContinueError, continue_task
 
@@ -386,6 +390,28 @@ def _check(task: AgentTask, option: str | None, text: str | None) -> tuple[dict,
     return q, label
 
 
+DROP_NOTE = "dropped from triage question"
+
+
+def is_drop(question: dict[str, Any], option: str | None) -> bool:
+    """True for a triage question's drop option (services/dev/triage.py).
+
+    By id (``drop``) since the default options carry one; by label for the
+    questions parked before that, whose options were positional (``o1``/``o2``).
+    """
+    if question.get("asked_by") != "triage" or not option:
+        return False
+    if option == triage.DROP_OPTION:
+        return True
+    match = next((o for o in question["options"] if o["id"] == option), None)
+    return match is not None and match["label"] in triage.DROP_LABELS
+
+
+def drop_note(text: str | None) -> str:
+    """The dismissal note: :data:`DROP_NOTE`, then the owner's text if any."""
+    return f"{DROP_NOTE}: {text}"[:1000] if text else DROP_NOTE
+
+
 def _record(task: AgentTask, answer: dict, message: str | None) -> None:
     props = dict(task.properties or {})
     raw = props.get(PROP)
@@ -414,8 +440,9 @@ async def answer_task_question(
     """Record the owner's answer and resume the task (see the module doc).
 
     Returns ``{outcome, task_id}``: ``resumed`` (was parked), ``message_queued``
-    (queued or running) or ``continued`` (finished). Raises
-    :class:`QuestionError`; a refused continue records nothing.
+    (queued or running), ``continued`` (finished) or ``dismissed`` (a triage
+    question's drop option). Raises :class:`QuestionError`; a refused continue
+    or dismissal records nothing.
     """
     text = redact_secrets(_clip(text, MAX_TEXT_CHARS)) if text and text.strip() else None
     pk = _pk(task_id)
@@ -434,9 +461,13 @@ async def answer_task_question(
             "at": now,
         }
         status = task.status
-        if status == dev_tasks.PARKED or status in _MESSAGE_STATUSES:
+        # The drop option dismisses instead (dismiss_task takes the row lock itself).
+        dropping = is_drop(q, option)
+        if not dropping and (status == dev_tasks.PARKED or status in _MESSAGE_STATUSES):
             _record(task, answer, message)
             await session.commit()
+    if dropping:
+        return await _drop(session_factory, tenant_id, pk, answer)
     if status == dev_tasks.PARKED:
         await dev_tasks.resume_parked(session_factory, tenant_id, task_id)
         outcome = "resumed"
@@ -457,6 +488,39 @@ async def answer_task_question(
         data={"outcome": outcome, "option": option, "decided_by": decided_by}, source="api",
     )  # fmt: skip
     return {"outcome": outcome, "task_id": task_id}
+
+
+async def _drop(
+    session_factory: Any, tenant_id: str, pk: uuid.UUID, answer: dict[str, Any]
+) -> dict[str, Any]:
+    """The drop option: dismiss the task, then record the answer as resolving it."""
+    task_id = str(pk)
+    state = await dev_tasks.dismiss_task(
+        session_factory, tenant_id, task_id,
+        by=answer["by"], note=drop_note(answer["text"]), decided_by=answer["decided_by"],
+    )  # fmt: skip
+    if state is None:
+        raise QuestionError("not_found", "Dev task not found", 404)
+    if not state.get("dismissed"):
+        raise QuestionError("not_dismissable", str(state.get("reason") or "Cannot dismiss"))
+    async with session_factory() as session:
+        task = await _locked_task(session, tenant_id, pk)
+        _record(task, {**answer, "via": "dismiss"}, None)
+        props = dict(task.properties or {})
+        props[PROP] = {
+            **props[PROP],
+            "resolved_at": answer["at"],
+            "resolved_by": answer["decided_by"],
+        }
+        task.properties = props
+        await session.commit()
+    task_events.emit(
+        tenant_id, task_id, "question", "owner answered (dismissed)",
+        data={"outcome": "dismissed", "option": answer["option"],
+              "decided_by": answer["decided_by"]},
+        source="api",
+    )  # fmt: skip
+    return {"outcome": "dismissed", "task_id": task_id}
 
 
 async def keep_pending(session_factory: Any, tenant_id: str, approval_id: str) -> None:
