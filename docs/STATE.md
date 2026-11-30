@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-30 17:32 UTC` from `master` @ `e38817a`
+Generated `2026-11-30 17:54 UTC` from `master` @ `0190652`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-11-30 17:32 UTC` from `master` @ `e38817a`
 
 | | |
 |---|---|
-| HTTP operations | **454** across 391 paths, 49 tags |
-| Database tables | **101** |
-| Migrations | **71** (head: `071_outcome_reverted`) |
+| HTTP operations | **457** across 394 paths, 50 tags |
+| Database tables | **102** |
+| Migrations | **72** (head: `072_push_action_tokens`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
-| Config settings | **403** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7589** in 763 files |
+| Config settings | **404** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7628** in 765 files |
 | Dashboard pages | **23** |
-| Python | 622 files, 186,911 lines |
+| Python | 628 files, 188,263 lines |
 
 ---
 
 ## HTTP API
 
-454 operations, grouped by OpenAPI tag.
+457 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 43
 
@@ -529,6 +529,16 @@ Generated `2026-11-30 17:32 UTC` from `master` @ `e38817a`
 | PATCH | `/api/v1/intentions/{intention_id}/complete` | Mark an intention as completed |
 | PATCH | `/api/v1/intentions/{intention_id}/dismiss` | Dismiss an intention |
 
+### `push` — 5
+
+| Method | Path | Summary |
+|---|---|---|
+| POST | `/api/v1/push/actions` | Redeem an Approve / Reject tap on an approval push |
+| DELETE | `/api/v1/push/subscriptions` | Remove a browser push subscription |
+| POST | `/api/v1/push/subscriptions` | Save a browser push subscription |
+| POST | `/api/v1/push/test` | Send a test push notification to the caller's tenant |
+| GET | `/api/v1/push/vapid-key` | Get the public VAPID key |
+
 ### `sessions` — 5
 
 | Method | Path | Summary |
@@ -601,15 +611,6 @@ Generated `2026-11-30 17:32 UTC` from `master` @ `e38817a`
 | GET | `/api/v1/kernel/observability/budget` | Month-to-date spend against the cap, with the top tasks |
 | GET | `/api/v1/kernel/observability/decision-gaps` | Topics discussed often with no recorded decision |
 | GET | `/api/v1/kernel/observability/system` | Subsystems, dev-task runner, queue, drivers and local models |
-
-### `push` — 4
-
-| Method | Path | Summary |
-|---|---|---|
-| DELETE | `/api/v1/push/subscriptions` | Remove a browser push subscription |
-| POST | `/api/v1/push/subscriptions` | Save a browser push subscription |
-| POST | `/api/v1/push/test` | Send a test push notification to the caller's tenant |
-| GET | `/api/v1/push/vapid-key` | Get the public VAPID key |
 
 ### `search` — 4
 
@@ -715,6 +716,13 @@ Generated `2026-11-30 17:32 UTC` from `master` @ `e38817a`
 | GET | `/api/v1/llm-offers` | Free LLM models, tiers and credits found, with their evaluation |
 | POST | `/api/v1/llm-offers/{offer_id}/evaluate` | Queue an offer for evaluation |
 
+### `questions` — 2
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/questions` | Questions and permission requests waiting on the owner |
+| POST | `/api/v1/questions/{question_id}/answer` | Answer a question or permission request |
+
 ### `context` — 1
 
 | Method | Path | Summary |
@@ -737,7 +745,7 @@ Generated `2026-11-30 17:32 UTC` from `master` @ `e38817a`
 
 ## Database tables
 
-101 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
+102 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
 
 | Table | Columns | Tenant | Created by |
 |---|---:|:---:|---|
@@ -815,6 +823,7 @@ Generated `2026-11-30 17:32 UTC` from `master` @ `e38817a`
 | `procedures` | 14 | ✓ | `—` |
 | `projects` | 18 | ✓ | `013_projects_notifications` |
 | `prompt_versions` | 14 | ✓ | `015_self_improving` |
+| `push_action_tokens` | 11 | ✓ | `072_push_action_tokens` |
 | `push_subscriptions` | 8 | ✓ | `028_push_subscriptions` |
 | `research_runs` | 12 | ✓ | `014_personal_ai` |
 | `review_cards` | 19 | ✓ | `048_review_cards` |
@@ -1120,9 +1129,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-71 revisions, head `071_outcome_reverted`.
+72 revisions, head `072_push_action_tokens`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens`
 
 ---
 
@@ -1132,16 +1141,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 593 | 6495 |
+| `tests/unit/` | 595 | 6534 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **763** | **7589** |
+| **total** | **765** | **7628** |
 
 ---
 
 ## Configuration
 
-403 settings, all overridable by environment variable.
+404 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1527,6 +1536,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_VAPID_PUBLIC_KEY` | `''` |
 | `LIFE_GRAPH_VAPID_PRIVATE_KEY` | `''` |
 | `LIFE_GRAPH_VAPID_SUBJECT` | `'mailto:owner@example.invalid'` |
+| `LIFE_GRAPH_PUSH_ACTION_TOKEN_MINUTES` | `240` |
 | `LIFE_GRAPH_TELEGRAM_BOT_TOKEN` | `''` |
 | `LIFE_GRAPH_TELEGRAM_POLL_TIMEOUT` | `25` |
 | `LIFE_GRAPH_TELEGRAM_RATE_LIMIT_PER_MIN` | `20` |
