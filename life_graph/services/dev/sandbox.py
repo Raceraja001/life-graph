@@ -62,6 +62,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from life_graph.config import settings
+from life_graph.services.agent_accounts import homes
 from life_graph.services.dev import sandbox_git
 
 if TYPE_CHECKING:
@@ -1492,8 +1493,6 @@ def _account_home_violations(bind: Bind) -> list[str]:
     symlink, ``..``, another driver's home) is refused here, whatever the
     driver passed.
     """
-    from life_graph.services.agent_accounts import homes
-
     src, dst = str(bind.source), str(bind.target)
     if _BIND_UNSAFE.search(src) or _BIND_UNSAFE.search(dst):
         return [f"account home {src!r} -> {dst!r} holds a character that changes --mount's meaning"]

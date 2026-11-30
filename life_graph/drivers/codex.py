@@ -74,11 +74,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from life_graph.config import settings
+from life_graph.drivers import claude_code as cc
 from life_graph.drivers.base import DriverResult
 from life_graph.drivers.cli_driver import EventParser, SubscriptionCliDriver
 from life_graph.drivers.cli_failure import normalize_reset
 from life_graph.drivers.cli_run import CliRun, exit_code_login_check
-from life_graph.services.dev import sandbox
+from life_graph.services.agent_accounts import homes
+from life_graph.services.dev import sandbox, sandbox_deps, task_runtime
 from life_graph.services.dev.sandbox import SandboxUnavailableError
 
 if TYPE_CHECKING:
@@ -410,8 +412,6 @@ def account_home(lease: accounts_hook.AccountLease) -> Path:
     Raises:
         SandboxUnavailableError: no account, or its home is not usable.
     """
-    from life_graph.services.agent_accounts import homes
-
     if not lease.active or lease.env is None:
         raise SandboxUnavailableError(NO_ACCOUNT)
     try:
@@ -613,9 +613,6 @@ class CodexDriver(SubscriptionCliDriver):
         on_stdout_line: Callable[[str], None],
     ) -> CliRun:
         """``codex exec`` in its per-task runtime (services/dev/task_runtime.py)."""
-        from life_graph.drivers import claude_code as cc
-        from life_graph.services.dev import sandbox_deps, task_runtime
-
         # An api_key account's key goes by NAME only (docker reads the value
         # from its own environment); a subscription login lives in the home.
         key = lease.env.overlay.get("CODEX_API_KEY") if lease.env else None
