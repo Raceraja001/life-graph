@@ -52,11 +52,14 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from sqlalchemy import select
+
 from life_graph.config import settings
 from life_graph.core.budget import BudgetCategory
 from life_graph.core.events import EventType
 from life_graph.drivers import accounts_hook
 from life_graph.drivers.workdir import worktree_intact
+from life_graph.models.db import AgentTask
 from life_graph.services.agent_accounts.catalog import DRIVERS
 from life_graph.services.dev import egress_audit, task_events
 from life_graph.services.governor import governor
@@ -464,10 +467,6 @@ class RunHealthMixin:
 
     async def _infra_retries_used(self, run: _DispatchRun) -> int | None:
         """``properties.infra_retries`` of the task row; None when it cannot be read."""
-        from sqlalchemy import select
-
-        from life_graph.models.db import AgentTask
-
         try:
             pk = uuid.UUID(str(run.task_id))
             async with self._session_factory() as session:  # type: ignore[attr-defined]
