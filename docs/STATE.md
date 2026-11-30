@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-30 04:09 UTC` from `feat/sandbox-images-morning-report` @ `941f925a`
+Generated `2026-11-30 04:31 UTC` from `master` @ `9250214`
 
 ---
 
@@ -26,7 +26,7 @@ Generated `2026-11-30 04:09 UTC` from `feat/sandbox-images-morning-report` @ `94
 | Config settings | **395** (prefix `LIFE_GRAPH_`) |
 | Test functions | **7535** in 760 files |
 | Dashboard pages | **23** |
-| Python | 619 files, 185,294 lines |
+| Python | 619 files, 185,282 lines |
 
 ---
 
