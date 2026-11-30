@@ -28,6 +28,10 @@ EventBus event), never approving anything:
 * **Park** (``wait_for_reset``, :func:`park_decision`) -- still rate limited with
   no account left: the result carries ``metadata.park = {resume_at, reason}``
   and services/dev/tasks.py parks the task instead of failing it.
+* **Infra retry** (``driver_infra_retry_minutes``, :meth:`_decide_infra_retry`)
+  -- the run failed because the task runtime's egress refused the tunnel
+  (services/dev/egress_audit.py): park it that many minutes, then run it again
+  on the same driver. Once per task (``properties.infra_retries``).
 
 Subscription budget (risk D4): a run on a subscription *account* books no
 dollars with the Governor (:meth:`_book_spend`); its unattended runs are gated
@@ -42,6 +46,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import uuid
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -53,7 +58,7 @@ from life_graph.core.events import EventType
 from life_graph.drivers import accounts_hook
 from life_graph.drivers.workdir import worktree_intact
 from life_graph.services.agent_accounts.catalog import DRIVERS
-from life_graph.services.dev import task_events
+from life_graph.services.dev import egress_audit, task_events
 from life_graph.services.governor import governor
 
 if TYPE_CHECKING:
@@ -77,6 +82,8 @@ STALL_BASE_SECONDS = 10.0
 STALL_CAP_SECONDS = 300.0
 #: A parked task resumes this long after the reset, so the window has really rolled.
 PARK_GRACE = timedelta(seconds=60)
+#: Infra retries per task (``properties.infra_retries``): a second infra failure fails.
+INFRA_RETRY_LIMIT = 1
 
 # A numbered or bulleted line: what a plan-only answer is made of.
 _LIST_LINE = re.compile(r"^\s*(?:\d+[.)]|[-*•])\s+\S")
@@ -377,6 +384,7 @@ class RunHealthMixin:
             "rate_limit_switch": "rate limited: continuing on the next account",
             "stall_retry": "stall retry",
             "nudge": "nudge: carry out the plan",
+            "infra_retry": "infra failure: retrying later on the same driver",
         }
         task_events.emit(
             run.tenant_id, run.task_id, "round", labels.get(kind, kind),
@@ -453,6 +461,86 @@ class RunHealthMixin:
             f"waiting for the plan limit to reset at {park['resets_at']}",
             data={"kind": "park", **park}, source="dispatcher",
         )  # fmt: skip
+
+    async def _infra_retries_used(self, run: _DispatchRun) -> int | None:
+        """``properties.infra_retries`` of the task row; None when it cannot be read."""
+        from sqlalchemy import select
+
+        from life_graph.models.db import AgentTask
+
+        try:
+            pk = uuid.UUID(str(run.task_id))
+            async with self._session_factory() as session:  # type: ignore[attr-defined]
+                props = (
+                    await session.execute(
+                        select(AgentTask.properties).where(
+                            AgentTask.id == pk, AgentTask.tenant_id == run.tenant_id
+                        )
+                    )
+                ).scalar_one_or_none()
+        except Exception:  # noqa: BLE001 - no row to count on: no retry
+            logger.debug("infra retry: could not read task %s", run.task_id, exc_info=True)
+            return None
+        if props is None:
+            return None
+        try:
+            return int((props or {}).get("infra_retries") or 0)
+        except (TypeError, ValueError):
+            return INFRA_RETRY_LIMIT
+
+    async def _decide_infra_retry(self, run: _DispatchRun) -> None:
+        """Park an egress infra failure for a delayed retry on the same driver.
+
+        Bounded (:data:`INFRA_RETRY_LIMIT` per task), gated like every other
+        round (kill switch, per-task cap, Governor -- ``_round_allowed``) and
+        recorded as a run-health round ``infra_retry`` with its reason. Never
+        touches the allowlist or the proxy: it only waits and tries again.
+        """
+        minutes = int(settings.driver_infra_retry_minutes or 0)
+        result = run.result
+        if minutes <= 0 or result is None or result.success or run.driver is None:
+            return
+        md = result.metadata or {}
+        if md.get("park"):
+            return  # already parked for a rate limit
+        reason = egress_audit.infra_reason(result.error, md)
+        if reason is None:
+            return
+        used = await self._infra_retries_used(run)
+        if used is None:
+            return
+        if used >= INFRA_RETRY_LIMIT:
+            self._round_skipped(
+                run, "infra_retry", f"infra failure again after {used} delayed retry: {reason}"
+            )
+            return
+        allowed, why = await self._round_allowed(run, subscription=subscription_run(result))
+        if not allowed:
+            self._round_skipped(run, "infra_retry", why)
+            return
+        resume = datetime.now(UTC) + timedelta(minutes=minutes)
+        driver = getattr(run.driver, "name", None)
+        park = {
+            "resets_at": _iso(resume),
+            "resume_at": _iso(resume),
+            "reason": reason,
+            "infra": True,
+            "failure_class": "infra",
+            **({"driver": driver} if driver else {}),
+        }
+        result.metadata = {**md, "park": park}
+        await self._record_round(
+            run,
+            "infra_retry",
+            {
+                "reason": reason,
+                "resume_at": park["resume_at"],
+                "delay_minutes": minutes,
+                "driver": driver,
+                "round": used + 1,
+                "of": INFRA_RETRY_LIMIT,
+            },
+        )
 
     async def _budget_preview(self, run: _DispatchRun) -> dict | None:
         """Which account the run will use and the D4 decision, as a task event.

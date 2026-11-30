@@ -471,6 +471,7 @@ class LadderMixin:
             ladder_enabled=bool(settings.driver_escalation_enabled),
             final_index=final_pos,
             ladder_size=size,
+            metadata=getattr(result, "metadata", None),
         )
         return {
             "tenant_id": run.tenant_id,

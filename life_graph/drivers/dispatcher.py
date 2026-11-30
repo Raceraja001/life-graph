@@ -661,6 +661,8 @@ class TaskDispatcher(
             self._check_seed_conflicts(run)
             # Step 4d: still rate limited with no account left -> park (owner opt-in).
             self._decide_park(run)
+            # Step 4e: an egress infra failure -> one delayed retry, same driver.
+            await self._decide_infra_retry(run)
 
             # Steps 5-6: Run verifier chain and act on its verdict
             if run.verify_chain and run.result.success:
