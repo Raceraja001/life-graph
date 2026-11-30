@@ -239,6 +239,10 @@ class DriverSettings(BaseModel):
     morning_report_enabled: bool = True
     morning_report_time: str = "06:30"
     morning_report_tenants: str = ""
+    # External check results (services/morning_report/external.py): one JSON
+    # file per check, written by host jobs before the report (race-app's
+    # nightly smoke + visual check). "" = ~/.cache/life-graph/checks.
+    morning_report_checks_dir: str = ""
 
     # ── Agent runs: trajectories, review, PRs, sandboxes ──
     # Per-step content cap for recorded agent runs (services/dev/trajectories.py).

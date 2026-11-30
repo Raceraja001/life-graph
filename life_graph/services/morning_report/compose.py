@@ -77,6 +77,18 @@ def _keep_sample(ks: dict[str, Any], lines: list[str], needs: list[str]) -> None
     )
 
 
+def _external(checks: list[dict], lines: list[str], needs: list[str]) -> None:
+    for c in checks:
+        if c.get("stale"):
+            lines.append(f"{c['name']}: no result in the last day.")
+            needs.append(f"{c['name']} did not run last night; check its timer.")
+        elif c.get("ok"):
+            lines.append(f"{c['name']}: {c['summary']}.")
+        else:
+            lines.append(f"{c['name']}: failed, {c['summary']}.")
+            needs.append(f"{c['name']} failed: {c['summary']}.")
+
+
 def compose(facts: dict[str, Any]) -> dict[str, Any]:
     """``{"summary", "lines", "needs_you"}`` for the facts collect() gathered."""
     lines: list[str] = []
@@ -88,6 +100,7 @@ def compose(facts: dict[str, Any]) -> dict[str, Any]:
     lines.append(f"Releases: {_titles([r['tag'] for r in rel])}." if rel else "Releases: none.")
     _images(facts["images"], lines, needs)
     _keep_sample(facts["keep_sample"], lines, needs)
+    _external(facts.get("external_checks") or [], lines, needs)
     if not needs:
         head = "Nothing needs you."
     elif len(needs) == 1:
