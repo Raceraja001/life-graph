@@ -1141,13 +1141,14 @@ def _continuation_view(record: dict | None) -> dict | None:
 
 def _runtime_view(runtime: dict | None) -> dict | None:
     """The task runtime's metadata, trimmed to what a person reads: image,
-    network policy, limits, teardown. (It holds no secrets.)"""
+    network policy, limits, teardown, the egress proxy's audit records
+    (services/dev/egress_audit.py). (It holds no secrets.)"""
     if not isinstance(runtime, dict):
         return None
     keys = (
         "runtime", "policy_version", "image", "image_id", "egress_image", "network",
         "egress_allowlist", "limits", "user", "binds", "exit_code", "timed_out",
-        "duration_ms", "teardown", "started_at", "finished_at",
+        "duration_ms", "teardown", "started_at", "finished_at", "egress_audit",
     )  # fmt: skip
     return {k: runtime[k] for k in keys if k in runtime}
 

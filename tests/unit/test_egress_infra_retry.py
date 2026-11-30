@@ -431,3 +431,17 @@ def test_git_grep_skips_quoted_todos_and_fixture_paths():
     )
     found = automation_sources.parse_git_grep(out, "main", "TODO(race)")
     assert [c.title for c in found] == ["handle empty input (app/a.py:10)"]
+
+
+def test_the_startup_bind_notice_is_not_an_audit_record():
+    line = (
+        "2026-11-30 05:54:02,739 WARNING x browser egress proxy is bound to 0.0.0.0:8080,"
+        " which anything that can reach this interface may use as a relay."
+    )
+    assert egress_audit.parse_log(line)["records"] == []
+
+
+def test_the_task_view_shows_the_egress_audit():
+    audit = egress_audit.parse_log(PROXY_LOG, ["api.anthropic.com"])
+    view = dev_tasks._runtime_view({"runtime": "task", "egress_audit": audit, "secret": "x"})
+    assert view == {"runtime": "task", "egress_audit": audit}
