@@ -12,7 +12,7 @@ from life_graph.services.dev.automation.clock import local_parts
 from life_graph.services.dev.automation.settings import parse_hhmm, tenant_zone
 from life_graph.services.dev.automation.store import SqlStore
 from life_graph.services.dev.automation.wiring import EventNotifier
-from life_graph.services.morning_report import collect, store
+from life_graph.services.morning_report import collect, external, store
 from life_graph.services.morning_report.compose import compose
 from life_graph.storage.database import async_session
 from life_graph.workers.runtime_health import _alert_tenants
@@ -82,6 +82,11 @@ async def build(
         "releases", collect.release_facts(run, repo or sandbox_images.repo_dir(), since), []
     )
     images = await _safe("sandbox images", sandbox_images.health_view(), {"status": "unknown"})
+    try:
+        outside = external.external_check_facts(now)
+    except Exception:  # noqa: BLE001 — one unreadable part never stops the report
+        logger.warning("morning report: could not read external checks", exc_info=True)
+        outside = []
     facts = {
         "night_shift": counts,
         "failed_titles": failed_titles,
@@ -94,6 +99,7 @@ async def build(
             "total": int(images.get("total") or 0),
         },
         "keep_sample": keep,
+        "external_checks": outside,
     }
     words = compose(facts)
     return {
@@ -108,6 +114,7 @@ async def build(
         "releases": releases,
         "images": facts["images"],
         "keep_sample": keep,
+        "external_checks": outside,
         "delivered": False,
     }
 

@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-30 04:09 UTC` from `feat/sandbox-images-morning-report` @ `941f925a`
+Generated `2026-11-30 05:23 UTC` from `feat/morning-external-checks` @ `0ef98ac2`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-11-30 04:09 UTC` from `feat/sandbox-images-morning-report` @ `94
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
-| Config settings | **395** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7535** in 760 files |
+| Config settings | **396** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7537** in 760 files |
 | Dashboard pages | **23** |
-| Python | 619 files, 185,294 lines |
+| Python | 620 files, 185,393 lines |
 
 ---
 
@@ -1132,16 +1132,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 590 | 6441 |
+| `tests/unit/` | 590 | 6443 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **760** | **7535** |
+| **total** | **760** | **7537** |
 
 ---
 
 ## Configuration
 
-395 settings, all overridable by environment variable.
+396 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1380,6 +1380,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_MORNING_REPORT_ENABLED` | `True` |
 | `LIFE_GRAPH_MORNING_REPORT_TIME` | `'06:30'` |
 | `LIFE_GRAPH_MORNING_REPORT_TENANTS` | `''` |
+| `LIFE_GRAPH_MORNING_REPORT_CHECKS_DIR` | `''` |
 | `LIFE_GRAPH_TRAJECTORY_STEP_MAX_CHARS` | `16000` |
 | `LIFE_GRAPH_TRAJECTORY_OPT_OUT_TENANTS` | `''` |
 | `LIFE_GRAPH_DRIVER_SECOND_OPINION_ENABLED` | `False` |

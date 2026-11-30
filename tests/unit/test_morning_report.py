@@ -278,3 +278,88 @@ async def test_api_latest_and_history(monkeypatch):
         pytest.skip("auth required in this environment")
     assert latest.json()["data"] == {"report": rows[0]}
     assert items.json()["data"] == {"items": rows}
+
+
+# ── external checks (files host jobs drop in a folder) ──
+
+
+def _write(folder, stem, **body):
+    import json
+
+    (folder / f"{stem}.json").write_text(json.dumps(body))
+
+
+def test_external_checks_read_ok_failed_stale_and_broken(tmp_path):
+    from life_graph.services.morning_report import external
+
+    fresh = (NOW - timedelta(minutes=20)).isoformat()
+    _write(
+        tmp_path,
+        "a-smoke",
+        name="race-app live smoke",
+        ok=True,
+        summary="all 12 checks passed",
+        finished_at=fresh,
+    )
+    _write(
+        tmp_path,
+        "b-visual",
+        name="race-app visual check",
+        ok=False,
+        summary="agents 390px: horizontal overflow 24px",
+        finished_at=fresh,
+    )
+    _write(
+        tmp_path,
+        "c-old",
+        name="old job",
+        ok=True,
+        summary="fine",
+        finished_at=(NOW - timedelta(days=2)).isoformat(),
+    )
+    (tmp_path / "d-broken.json").write_text("{not json")
+    (tmp_path / "ignored.txt").write_text("x")
+
+    out = external.external_check_facts(NOW, tmp_path)
+    assert [c["name"] for c in out] == [
+        "race-app live smoke",
+        "race-app visual check",
+        "old job",
+        "d-broken",
+    ]
+    assert [(c["ok"], c["stale"]) for c in out] == [
+        (True, False),
+        (False, False),
+        (False, True),
+        (False, False),
+    ]
+    assert external.external_check_facts(NOW, tmp_path / "missing") == []
+
+
+def test_external_checks_in_the_words():
+    checks = [
+        {
+            "name": "race-app live smoke",
+            "ok": True,
+            "stale": False,
+            "summary": "all 12 checks passed",
+        },
+        {
+            "name": "race-app visual check",
+            "ok": False,
+            "stale": False,
+            "summary": "1/8 pages failed",
+        },
+        {"name": "old job", "ok": False, "stale": True, "summary": "fine"},
+    ]
+    out = compose(_facts(external_checks=checks))
+    assert "race-app live smoke: all 12 checks passed." in out["lines"]
+    assert "race-app visual check: failed, 1/8 pages failed." in out["lines"]
+    assert "old job: no result in the last day." in out["lines"]
+    assert out["needs_you"] == [
+        "race-app visual check failed: 1/8 pages failed.",
+        "old job did not run last night; check its timer.",
+    ]
+    assert out["summary"].startswith("2 things need you.")
+    # No folder, no files: the report reads as before.
+    assert compose(_facts())["needs_you"] == []
