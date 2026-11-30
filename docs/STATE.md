@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-30 17:54 UTC` from `master` @ `0190652`
+Generated `2026-11-30 18:04 UTC` from `master` @ `ecbd611`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-11-30 17:54 UTC` from `master` @ `0190652`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
-| Config settings | **404** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7628** in 765 files |
+| Config settings | **407** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7661** in 766 files |
 | Dashboard pages | **23** |
-| Python | 628 files, 188,263 lines |
+| Python | 630 files, 189,243 lines |
 
 ---
 
@@ -1141,16 +1141,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 595 | 6534 |
+| `tests/unit/` | 596 | 6567 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **765** | **7628** |
+| **total** | **766** | **7661** |
 
 ---
 
 ## Configuration
 
-404 settings, all overridable by environment variable.
+407 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1410,6 +1410,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_CODE_CONTEXT_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_TEST_CONTEXT_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_TESTS_START_RUNG` | `'local:ollama_chat/qwen3-coder:30b'` |
+| `LIFE_GRAPH_DRIVER_TRIAGE_ENABLED` | `True` |
+| `LIFE_GRAPH_DRIVER_TRIAGE_MODEL` | `'ollama_chat/qwen3-coder:30b'` |
+| `LIFE_GRAPH_DRIVER_TRIAGE_TIMEOUT_SECONDS` | `240.0` |
 | `LIFE_GRAPH_DRIVER_PR_DESCRIPTION_MODEL` | `—` |
 | `LIFE_GRAPH_DRIVER_GH_BIN` | `'gh'` |
 | `LIFE_GRAPH_POST_MERGE_CI_IGNORED_CHECKS` | `'state-doc'` |

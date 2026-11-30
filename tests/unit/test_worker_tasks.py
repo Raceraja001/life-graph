@@ -351,12 +351,21 @@ async def test_check_approval_timeouts_success(monkeypatch):
     svc.expire_stale = AsyncMock(return_value=2)
     svc.reconcile_feed_copies = AsyncMock(return_value=1)
     monkeypatch.setattr("life_graph.api.dependencies.get_approval_service", lambda: svc)
+    swept = []
+
+    async def sweep(session_factory, approval_service, **_kw):
+        swept.append(approval_service)
+        return 4
+
+    monkeypatch.setattr("life_graph.services.dev.review_notices.sweep", sweep)
 
     assert await tasks.check_approval_timeouts({}) == {
         "expired_count": 3,
         "stale_count": 2,
         "reconciled_count": 1,
+        "obsolete_review_count": 4,
     }
+    assert swept == [svc]
     from life_graph.config import settings
 
     svc.expire_stale.assert_awaited_once_with(settings.autonomy_approval_stale_days)

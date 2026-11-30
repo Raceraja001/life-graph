@@ -35,7 +35,7 @@ from life_graph.config import settings
 from life_graph.drivers.dispatch_stats import MAX_WIP_PER_PROJECT, MAX_WIP_PER_TENANT
 from life_graph.drivers.execution_guard import recover_interrupted_dispatch
 from life_graph.models.db import AgentTask, Approval, VerificationRun
-from life_graph.services.dev import outcome_log, task_events
+from life_graph.services.dev import outcome_log, review_notices, task_events
 from life_graph.services.notifications.decision_hash import diff_hash as _diff_hash
 
 if TYPE_CHECKING:
@@ -1892,7 +1892,11 @@ def _unpark(task: AgentTask, note: str, *, now: datetime, start_now: bool = Fals
         props["triage"] = {**(props.get("triage") or {}), "resumed_by_owner": now.isoformat()}
         question = props.get("question")
         if isinstance(question, dict) and not question.get("resolved_at"):
-            props["question"] = {**question, "resolved_at": now.isoformat(), "resolved_by": "owner"}
+            # Answered through the questions API: whoever answered (owner or
+            # delegate) released it; otherwise the owner's "resume now" did.
+            answer = question.get("answer")
+            by = (answer.get("decided_by") if isinstance(answer, dict) else None) or "owner"
+            props["question"] = {**question, "resolved_at": now.isoformat(), "resolved_by": by}
     if park.get("infra") and park.get("driver"):
         props["infra_retry_driver"] = park["driver"]
     if start_now:
@@ -2053,6 +2057,8 @@ async def dismiss_task(
         tenant_id, task_id, "dismissed", note or "dismissed by the owner",
         data={**record, "from_stage": stage}, source="api",
     )  # fmt: skip
+    # Its "review task X" notices are obsolete now (services/dev/review_notices.py).
+    await review_notices.close_for_task(session_factory, tenant_id, task_id)
     return {**data, "dismissed": True, "dismissal": record}
 
 
