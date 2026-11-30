@@ -67,6 +67,21 @@ class PullRequestError(Exception):
     """The PR could not be opened. The message is safe to show the user."""
 
 
+class FailingChecksError(PullRequestError):
+    """A merge refused because checks on the PR head failed (names, rollup, head sha).
+
+    The auto-merge flow reads it to re-run known-flaky jobs (services/dev/flaky_ci.py).
+    """
+
+    def __init__(
+        self, message: str, *, failed: list[str], rollup: list[dict[str, Any]], head: str
+    ) -> None:
+        super().__init__(message)
+        self.failed = failed
+        self.rollup = rollup
+        self.head = head
+
+
 def _hardened_git(repo: str | Path) -> list[str]:
     gh = settings.driver_gh_bin
     return [
@@ -389,7 +404,12 @@ async def merge_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
     rollup = pr.get("statusCheckRollup") or []
     pending, failed = _check_failures(rollup)
     if failed:
-        raise PullRequestError(f"PR #{number} has failing checks: {', '.join(failed)}")
+        raise FailingChecksError(
+            f"PR #{number} has failing checks: {', '.join(failed)}",
+            failed=failed,
+            rollup=rollup,
+            head=head,
+        )
     if pending:
         raise PullRequestError(
             f"PR #{number} checks still running: {', '.join(pending)} — approve again when done"
@@ -484,16 +504,8 @@ def ignored_check(name: str | None) -> bool:
     return False
 
 
-async def commit_ci_status(payload: dict[str, Any]) -> str:
-    """Combined CI state for a commit already on the base branch: one of
-    'success', 'failure', or 'pending' (includes "no checks configured" —
-    treated the same as pending so a caller never acts on silence).
-
-    ``merge_pull_request`` already refuses to merge a PR with failing or
-    pending checks, so this is for the rarer case where the *base branch's*
-    result differs from what the PR itself was tested with — a flaky test,
-    or a squash landing differently than the branch that was checked.
-    """
+async def commit_check_runs(payload: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
+    """``(repo path, check runs)`` for the merge commit, minus ignored jobs (state-doc)."""
     from life_graph.tools._guards import ToolDeniedError, resolve_in_roots
 
     sha = payload.get("merge_commit") or ""
@@ -518,6 +530,20 @@ async def commit_ci_status(payload: dict[str, Any]) -> str:
         for r in (json.loads(out) or {}).get("check_runs") or []
         if not ignored_check(r.get("name"))
     ]
+    return str(repo), runs
+
+
+async def commit_ci_status(payload: dict[str, Any]) -> str:
+    """Combined CI state for a commit already on the base branch: one of
+    'success', 'failure', or 'pending' (includes "no checks configured" —
+    treated the same as pending so a caller never acts on silence).
+
+    ``merge_pull_request`` already refuses to merge a PR with failing or
+    pending checks, so this is for the rarer case where the *base branch's*
+    result differs from what the PR itself was tested with — a flaky test,
+    or a squash landing differently than the branch that was checked.
+    """
+    _repo, runs = await commit_check_runs(payload)
     if not runs:
         return "pending"
     if any(run.get("status") != "completed" for run in runs):
