@@ -91,8 +91,13 @@ async def _run(tmp: Path, chat, *, bug: bool = True, run_tests=_pytest) -> tri.T
     [
         ({"origin": "intake"}, "Add a dark mode toggle", "intake"),
         ({"origin": "nightly"}, "Write unit tests for `f` in a.py", "nightly"),
-        ({"origin": "schedule"}, "Fix the crash when the list is empty", "bug"),
-        ({"origin": "schedule"}, "Run the race-app health check", None),
+        ({"origin": "watcher"}, "Fix the crash when the list is empty", "bug"),
+        ({"origin": "schedule"}, "Fix the crash when the list is empty", None),
+        (
+            {"origin": "watcher"},
+            "Nightly health check for race-app. Run the tests. If anything fails, fix it.",
+            None,
+        ),
         ({"origin": "intake", "requested_by": "owner"}, "Fix the bug", None),
         ({"origin": "dashboard", "interactive": True}, "Fix the bug", None),
         ({"interactive": True, "triage_requested": True}, "Add a page", "requested"),

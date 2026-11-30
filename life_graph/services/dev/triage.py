@@ -61,9 +61,14 @@ logger = logging.getLogger(__name__)
 #: Task origins that are always triaged (unattended work nobody asked for right now).
 TRIAGE_ORIGINS = frozenset({"intake", "nightly"})
 #: Origins never triaged: work cut from an owner-approved plan, a team's own pieces, a race.
+#: A schedule is a standing instruction the owner wrote (e.g. the nightly health check:
+#: "run the checks; if anything fails, fix it; else say no changes are needed"): there is
+#: no report to reproduce, so it is treated as owner-started.
 EXEMPT_ORIGINS = frozenset(
-    {"plan_approval", "team_worker", "team_integration", "arena", "outcome_resolution"}
+    {"plan_approval", "team_worker", "team_integration", "arena", "outcome_resolution", "schedule"}
 )
+#: Only a task's title (its first sentence, at most this long) says whether it is a fix.
+_TITLE_MAX = 120
 
 REPRODUCED = "reproduced"  # bug: a test fails on the base commit
 READY = "ready"  # not a bug: acceptance criteria written
@@ -114,7 +119,9 @@ def is_bug_task(instruction: str | None, props: Mapping[str, Any] | None = None)
     key = str(automation.get("external_key") or "")
     if str(props.get("finding_kind") or "") in _BUG_FINDING_KINDS or key.startswith("ci:"):
         return True
-    title = (instruction or "").strip().splitlines()[0] if (instruction or "").strip() else ""
+    text = (instruction or "").strip()
+    first = text.splitlines()[0] if text else ""
+    title = re.split(r"(?<=[.!?])\s", first, maxsplit=1)[0][:_TITLE_MAX]
     return bool(_BUG_WORDS.search(title))
 
 
