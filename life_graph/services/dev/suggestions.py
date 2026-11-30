@@ -43,6 +43,7 @@ from sqlalchemy import func, select
 from life_graph.models.db import AgentTask, Project
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.automation import service as automation_service
+from life_graph.services.dev.automation import sources as automation_sources
 from life_graph.services.dev.automation.breaker import AUTO_PAUSE_WINDOW, Breaker, nightly_key
 
 if TYPE_CHECKING:
@@ -71,6 +72,8 @@ _SKIP_DIRS = frozenset(
         ".ruff_cache",
         "migrations",
         "alembic",
+        # Test data: a TODO quoted in a fixture is not a TODO.
+        *automation_sources.FIXTURE_DIRS,
     }
 )
 _SOURCE_SUFFIXES = frozenset({".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".rb"})
@@ -117,7 +120,9 @@ def todo_findings(root: Path) -> list[Finding]:
         rel = str(path.relative_to(root))
         for n, line in enumerate(lines, 1):
             m = _TODO_RE.search(line)
-            if not m:
+            if not m or automation_sources.inside_string(line, m.start()):
+                # Inside a string literal: a test fixture quoting a TODO
+                # ("main:src/a.ts:10:// TODO(race): fix alpha"), not a TODO.
                 continue
             tag, text = m.group(1), m.group(2).strip()
             found.append(

@@ -18,6 +18,7 @@ from typing import Any
 CAUSES: dict[str, str] = {
     "budget_exhausted": "Budget exhausted",
     "sandbox_unavailable": "Sandbox could not start",
+    "egress_refused": "Egress proxy refused the tunnel",
     "interrupted": "Interrupted by a restart",
     "timeout": "Timed out",
     "stuck": "Stuck in a loop",
@@ -107,6 +108,10 @@ def classify(
         matches.append(("budget_exhausted", err))
     if "sandbox unavailable" in low:
         matches.append(("sandbox_unavailable", err[:300]))
+    if any(m in low for m in ("err_proxy_tunnel", "proxy refused the tunnel")):
+        # services/dev/egress_audit.TUNNEL_MARKERS: the task runtime's egress
+        # proxy answered 403/502 to an API call (an infra failure).
+        matches.append(("egress_refused", err[:300]))
     if low.startswith("interrupted"):
         matches.append(("interrupted", err))
     if "timed out" in low:

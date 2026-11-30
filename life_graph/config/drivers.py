@@ -88,6 +88,11 @@ class DriverSettings(BaseModel):
     driver_accounts_home_root: str = "~/.local/share/life-graph/agent-homes"
     # Cooldown after a rate limit that named no reset time.
     driver_accounts_default_cooldown_minutes: int = 15
+    # An infra failure of the task runtime's egress (ERR_PROXY_TUNNEL, or the
+    # egress proxy refusing an allowlisted host) parks the task this many
+    # minutes and retries it once on the same driver (drivers/run_health.py,
+    # services/dev/egress_audit.py). 0 = fail as before.
+    driver_infra_retry_minutes: int = Field(30, ge=0, le=24 * 60)
     # Read Codex plan windows with `codex app-server` (account/rateLimits/read,
     # no prompt sent) when GET .../limits?refresh=true asks. Off: only the
     # windows the last run reported are shown. Claude is never polled (U4).

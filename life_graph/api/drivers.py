@@ -783,8 +783,9 @@ class DismissRequest(BaseModel):
 async def dismiss_dev_task(
     task_id: str, request: Request, body: DismissRequest | None = None
 ) -> dict[str, Any]:
-    """For a finished task stuck in ``needs_review`` (its checks failed twice)
-    or ``failed``, with nothing left to approve or cancel: records who dismissed
+    """For a finished task stuck in ``needs_review`` (its checks failed twice),
+    ``failed`` or ``pr_rejected`` (its PR was already rejected by a decision),
+    with nothing left to approve or cancel: records who dismissed
     it, when and the note, and its stage becomes ``dismissed``, so the night
     shift's waiting list and the needs-review counts no longer show it. 409
     when the task is not in one of those stages (or has a pending approval)."""

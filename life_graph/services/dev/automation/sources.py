@@ -315,6 +315,44 @@ async def ci_green(exec_: Exec, project: dict[str, Any], key: str, title: str) -
 # ── todo_comments ────────────────────────────────────────────
 
 
+#: Directories that hold test data, not code: a TODO there is a fixture's text.
+FIXTURE_DIRS = frozenset({"fixtures", "__fixtures__", "testdata", "__snapshots__"})
+_QUOTES = "\"'`"
+
+
+def inside_string(line: str, index: int) -> bool:
+    """Whether *index* of one source line sits inside a string literal.
+
+    A plain left-to-right scan for ``"``, ``'`` and backquote with backslash
+    escapes; a comment opener (``#``, ``//``) outside any string ends it, so
+    an apostrophe in a comment before the marker never opens one. Strings
+    that span lines (template literals, docstrings) are not seen: one line is
+    all a grep hit has.
+    """
+    quote: str | None = None
+    i = 0
+    while i < min(index, len(line)):
+        ch = line[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in _QUOTES:
+            quote = ch
+        elif ch == "#" or line.startswith("//", i) or line.startswith("/*", i):
+            return False  # a comment began: the marker is in it, not in a string
+        i += 1
+    return quote is not None
+
+
+def fixture_path(path: str) -> bool:
+    """Whether *path* is inside a test-fixture directory (:data:`FIXTURE_DIRS`)."""
+    parts = path.replace("\\", "/").split("/")[:-1]
+    return any(p in FIXTURE_DIRS for p in parts)
+
+
 def marker_pattern(marker: str) -> str:
     """The grep pattern: the marker followed by a colon (``TODO(race):``)."""
     return marker if marker.endswith(":") else f"{marker}:"
@@ -348,6 +386,8 @@ def parse_git_grep(stdout: str, branch: str, marker: str) -> list[Candidate]:
         if not match:
             continue
         path, line_no, text = match.group(1), match.group(2), match.group(3).strip()
+        if fixture_path(path) or inside_string(text, text.find(marker_pattern(marker))):
+            continue  # test data quoting a TODO, not a TODO (e.g. a grep fixture)
         words = todo_text(text, marker_pattern(marker))
         if not words or _PLACEHOLDER.match(words):
             continue
