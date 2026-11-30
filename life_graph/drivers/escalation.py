@@ -212,6 +212,41 @@ def protected_reason(
 # ── SHADOW router (placeholder; never consulted) ─────────────
 
 
+# Blocks the harness or a team adds to an instruction: they are not the task,
+# so they must not make it look long or multi-file. The idea (strip harness
+# reminder blocks before scoring a request) is LiteLLM's complexity_router
+# (BerriAI/litellm, MIT); no code is copied. race-app
+# docs/research/2026-11-29-router-v2/02-study-a-routers.md.
+_HARNESS_TAGS = (
+    "system-reminder",
+    "system",
+    "command-name",
+    "command-message",
+    "command-args",
+    "local-command-stdout",
+    "local-command-stderr",
+    "env",
+)
+_HARNESS_BLOCK = re.compile(
+    r"<(" + "|".join(re.escape(t) for t in _HARNESS_TAGS) + r")(?:\s[^>]*)?>.*?</\1>",
+    re.DOTALL | re.IGNORECASE,
+)
+# "--- NOTES FROM YOUR TEAMMATES ... ---" ... "--- END OF ... ---" and the
+# retry's "--- WHY THE PREVIOUS ATTEMPT FAILED ---" block (services/dev/
+# team_notes.py, team_retry.py). The owner's own messages are the task: kept.
+_DASHED_BLOCK = re.compile(
+    r"^--- (?!END OF)[A-Z][^\n]* ---$.*?^--- END OF [^\n]* ---$",
+    re.DOTALL | re.MULTILINE,
+)
+
+
+def strip_harness_blocks(text: str | None) -> str:
+    """*text* without harness reminder blocks and team/retry blocks (pure)."""
+    out = _HARNESS_BLOCK.sub(" ", text or "")
+    out = _DASHED_BLOCK.sub(" ", out)
+    return out.strip()
+
+
 def shadow_tier(
     *, instruction: str | None, task_type: str, protected: bool, failed_before: bool
 ) -> tuple[str, list[str]]:
@@ -220,7 +255,9 @@ def shadow_tier(
     A deliberately simple placeholder (decision step 7 is "later, after ~4
     weeks of outcome data"): it is written to ``dev_outcome_log.shadow_tier``
     so the real router can be calibrated against outcomes, and nothing reads
-    it to route.
+    it to route. Harness and team blocks are stripped first
+    (:func:`strip_harness_blocks`); tests/unit/test_shadow_tier_probes.py pins
+    its answers on fixed probes.
     """
     reasons: list[str] = []
     if protected:
@@ -229,7 +266,7 @@ def shadow_tier(
         reasons.append("failed before")
     if reasons:
         return TIER_BEST, reasons
-    text = instruction or ""
+    text = strip_harness_blocks(instruction)
     if task_type in ("code", "code_change", "bugfix", "refactor", "feature") and (
         len(text) > 600 or len(mentioned_paths(text)) >= 3
     ):

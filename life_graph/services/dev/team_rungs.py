@@ -33,7 +33,7 @@ from sqlalchemy import select
 
 from life_graph.autonomy.kill_switch import autonomy_stopped
 from life_graph.config import settings
-from life_graph.drivers import escalation
+from life_graph.drivers import climb_audit, escalation
 from life_graph.drivers.ladder_steps import LadderMixin
 from life_graph.drivers.plan_spec import TIERS
 from life_graph.drivers.registry import billing_of, driver_registry
@@ -210,28 +210,100 @@ def pinned_model(props: dict[str, Any] | None) -> str | None:
     return str(rung["model"]) if rung.get("model") else None
 
 
+def retry_escalation(
+    ladder: list[escalation.Rung],
+    ran_on: escalation.Rung | None,
+    choice: RungChoice,
+    *,
+    attempt: int,
+    replaces: str,
+    plan_task_id: Any,
+    reason: str | None,
+    by: str,
+    tier: str | None = None,
+) -> dict[str, Any]:
+    """A team retry as an escalation entry (``properties.team_escalation``; pure).
+
+    Measurement only (race-app docs/research/2026-11-29-router-v2/04-decision.md,
+    item 2): the retry is a new task, so the dispatcher's own ``escalations``
+    never saw it climb. ``to`` is set only when the retry runs on a higher
+    rung than the failed attempt; otherwise ``blocked`` / ``block`` say why
+    (climb_audit.BLOCKS). ``replaces`` links the failed attempt (the parent).
+    """
+    here = escalation.position(ladder, ran_on.driver, ran_on.model) if ran_on else None
+    climbed = (
+        choice.rung is not None
+        and choice.index is not None
+        and here is not None
+        and choice.index > here
+    )
+    entry: dict[str, Any] = {
+        "attempt": attempt,
+        # The ladder's own label for the rung (as the dispatcher's climbs use).
+        "from": ladder[here].label if here is not None else (ran_on.label if ran_on else None),
+        "to": choice.rung.label if climbed and choice.rung is not None else None,
+        "reason": f"team retry: {reason or 'failed'}"[:300],
+        "kind": "team_retry",
+        "replaces": replaces,
+        "plan_task_id": str(plan_task_id) if plan_task_id else None,
+        "by": by,
+    }
+    if not climbed:
+        why = choice.why or "same rung"
+        entry["blocked"] = why[:300]
+        entry["block"] = climb_audit.POLICY if tier else climb_audit.block_of(why)
+    return entry
+
+
+def _note_team_retry(run: Any, props: dict[str, Any]) -> None:
+    """Put a retry's escalation entry on the run, and count a top-rung retry
+    against the daily top-rung cap (``reached_top``)."""
+    entry = props.get("team_escalation")
+    if not isinstance(entry, dict) or int(props.get("team_attempt") or 1) < 2:
+        return
+    run.team_retry = dict(entry)
+    run.escalations.append(dict(entry))
+    ladder = escalation.configured_ladder(driver_registry)
+    name = getattr(run.driver, "name", "")
+    model = escalation.run_model(name, run.packet.persona_model)
+    pos = escalation.position(ladder, name, model)
+    if ladder and pos == len(ladder) - 1 and billing_of(run.driver) != "local":
+        run.reached_top = True
+
+
 async def apply_team_rung(run: Any) -> None:
     """The dispatcher hook (``TaskDispatcher.dispatch``, Step 3, right before
     ``_apply_start_floor``): a team worker pinned to a rung also runs that
     rung's model, and a pin to a non-local top rung counts against the daily
-    top-rung cap (``reached_top``), as a climb there would. Never raises; a
-    task that is not a rung-pinned team worker is left alone.
+    top-rung cap (``reached_top``), as a climb there would. A retry of a
+    failed worker is recorded as an escalation (:func:`retry_escalation`) and,
+    on a non-local top rung, counts against that cap too. Never raises; a
+    task that is not a team worker is left alone.
     """
+    if getattr(run, "packet", None) is None or getattr(run, "driver", None) is None:
+        return
     try:
-        if not getattr(run, "driver_pin", None) or getattr(run, "packet", None) is None:
-            return
         task = await run.session.get(AgentTask, uuid.UUID(str(run.task_id)))
+    except Exception:  # expected for a throwaway id (dispatch test) or a fake session
+        logger.debug("No task row for %s", getattr(run, "task_id", "?"), exc_info=True)
+        return
+    try:
         if task is None or task.tenant_id != run.tenant_id:
             return
         props = task.properties or {}
         rung = props.get("team_rung") or {}
-        if not isinstance(rung, dict) or rung.get("driver") != run.driver_pin:
-            return
-        model = pinned_model(props)
-        if model:
-            run.packet.persona_model = model
-        if rung.get("tier") == escalation.TIER_BEST and billing_of(run.driver) != "local":
-            run.reached_top = True
+        if (
+            getattr(run, "driver_pin", None)
+            and isinstance(rung, dict)
+            and rung.get("driver") == run.driver_pin
+        ):
+            model = pinned_model(props)
+            if model:
+                run.packet.persona_model = model
+            if rung.get("tier") == escalation.TIER_BEST and billing_of(run.driver) != "local":
+                run.reached_top = True
+        if props.get("team_escalation"):
+            _note_team_retry(run, props)
     except Exception:
         logger.warning(
             "Could not apply the team rung of %s", getattr(run, "task_id", "?"), exc_info=True
