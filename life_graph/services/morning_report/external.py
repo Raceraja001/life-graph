@@ -49,7 +49,7 @@ def _text(value: Any, fallback: str) -> str:
 
 
 def read_one(path: Path, now: datetime) -> dict[str, Any]:
-    """``{name, ok, stale, summary, finished_at}`` for one result file."""
+    """``{id, name, ok, stale, summary, finished_at}`` for one result file (id: the file name)."""
     fallback = path.stem
     try:
         if path.stat().st_size > MAX_BYTES:
@@ -59,6 +59,7 @@ def read_one(path: Path, now: datetime) -> dict[str, Any]:
             raise ValueError("not an object")
     except (OSError, ValueError):
         return {
+            "id": fallback,
             "name": fallback,
             "ok": False,
             "stale": False,
@@ -68,6 +69,7 @@ def read_one(path: Path, now: datetime) -> dict[str, Any]:
     at = _when(raw.get("finished_at"))
     stale = at is None or now - at > STALE_AFTER
     return {
+        "id": fallback,
         "name": _text(raw.get("name"), fallback),
         "ok": raw.get("ok") is True and not stale,
         "stale": stale,

@@ -25,7 +25,7 @@ def _facts(**over):
             "no_changes": 1,
             "queued": 0,
         },
-        "failed_titles": [],
+        "failed_tasks": [],
         "breakers": {"tripped": 0, "open": []},
         "health_checks": [
             {"name": "race-app health check", "outcome": "completed, no changes needed"}
@@ -57,7 +57,7 @@ def test_quiet_morning_says_nothing_needs_you():
 def test_real_problems_and_a_due_keep_sample_need_you():
     out = compose(
         _facts(
-            failed_titles=["Fix A", "Fix B"],
+            failed_tasks=[{"id": "t-a", "title": "Fix A"}, {"id": "t-b", "title": "Fix B"}],
             breakers={"tripped": 1, "open": ["race-app intentions"]},
             health_checks=[{"name": "race-app health check", "outcome": "failed", "bad": True}],
             releases=[],
@@ -75,6 +75,41 @@ def test_real_problems_and_a_due_keep_sample_need_you():
     assert out["summary"].startswith("5 things need you.")
     assert "Releases: none." in out["lines"]
     assert "Keep sample: 8 tasks to answer." in out["lines"]
+    # The same items, in order, each with where a tap goes.
+    items = out["needs_you_items"]
+    assert [i["label"] for i in items] == needs
+    assert [(i["kind"], i.get("id")) for i in items] == [
+        ("night_shift", None),
+        ("breaker", None),
+        ("check", None),
+        ("check", "sandbox-images"),
+        ("keep_sample", None),
+    ]
+
+
+def test_need_targets_point_at_the_one_task():
+    out = compose(
+        _facts(
+            failed_tasks=[{"id": "t-a", "title": "Fix A"}],
+            health_checks=[
+                {
+                    "name": "race-app health check",
+                    "outcome": "failed",
+                    "bad": True,
+                    "task_id": "t-hc",
+                }
+            ],
+            external_checks=[
+                {"id": "b-visual", "name": "visual", "ok": False, "stale": False, "summary": "x"}
+            ],
+        )
+    )
+    assert out["needs_you_items"] == [
+        {"kind": "task", "id": "t-a", "label": "1 night-shift task failed: Fix A."},
+        {"kind": "task", "id": "t-hc", "label": "race-app health check failed."},
+        {"kind": "check", "id": "b-visual", "label": "visual failed: x."},
+    ]
+    assert compose(_facts())["needs_you_items"] == []
 
 
 def test_no_health_check_ran():
@@ -327,6 +362,7 @@ def test_external_checks_read_ok_failed_stale_and_broken(tmp_path):
         "old job",
         "d-broken",
     ]
+    assert [c["id"] for c in out] == ["a-smoke", "b-visual", "c-old", "d-broken"]
     assert [(c["ok"], c["stale"]) for c in out] == [
         (True, False),
         (False, False),
