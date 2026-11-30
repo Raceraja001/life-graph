@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-29 15:19 UTC` from `master` @ `51f0c6a`
+Generated `2026-11-30 04:04 UTC` from `feat/sandbox-images-morning-report` @ `a8ca224d`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-11-29 15:19 UTC` from `master` @ `51f0c6a`
 
 | | |
 |---|---|
-| HTTP operations | **451** across 388 paths, 49 tags |
+| HTTP operations | **454** across 391 paths, 49 tags |
 | Database tables | **101** |
 | Migrations | **70** (head: `070_outcome_decided_by`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
-| Scheduled jobs | **38** |
-| Config settings | **387** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7479** in 756 files |
+| Scheduled jobs | **40** |
+| Config settings | **395** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7507** in 758 files |
 | Dashboard pages | **23** |
-| Python | 608 files, 183,383 lines |
+| Python | 617 files, 184,676 lines |
 
 ---
 
 ## HTTP API
 
-451 operations, grouped by OpenAPI tag.
+454 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 43
 
@@ -206,7 +206,7 @@ Generated `2026-11-29 15:19 UTC` from `master` @ `51f0c6a`
 | POST | `/api/v1/jarvis/voice` | Speak to Jarvis: audio in, spoken reply out |
 | POST | `/api/v1/jarvis/warm` | Get Jarvis's local model ready |
 
-### `kernel` — 30
+### `kernel` — 33
 
 | Method | Path | Summary |
 |---|---|---|
@@ -229,6 +229,9 @@ Generated `2026-11-29 15:19 UTC` from `master` @ `51f0c6a`
 | PATCH | `/api/v1/kernel/projects/{project_id}` | Update project settings |
 | POST | `/api/v1/kernel/projects/{project_id}/learn` | Learn a project's conventions into preferences (background job) |
 | POST | `/api/v1/kernel/projects/{project_id}/scan` | Re-scan a project |
+| GET | `/api/v1/kernel/reports/morning` | The latest morning report, or a short history of them |
+| POST | `/api/v1/kernel/reports/morning/run` | Build, store and send a morning report now |
+| GET | `/api/v1/kernel/reports/morning/{report_id}` | One stored morning report |
 | POST | `/api/v1/kernel/route` | Route a message to the best agent |
 | GET | `/api/v1/kernel/schedules` | List scheduled jobs |
 | POST | `/api/v1/kernel/schedules` | Create a scheduled job |
@@ -985,12 +988,13 @@ Generated `2026-11-29 15:19 UTC` from `master` @ `51f0c6a`
 
 ## Scheduled jobs
 
-38 ARQ cron jobs (times are UTC).
+40 ARQ cron jobs (times are UTC).
 
 | Job | Schedule | Function |
 |---|---|---|
 | `check_approval_timeouts` | every 5 min | `life_graph.workers.tasks.check_approval_timeouts` |
 | `check_runtime_health` | hourly at :03,:13,:23,:33,:43,:53 | `life_graph.workers.runtime_health.check_runtime_health` |
+| `check_sandbox_images` | hourly at :07,:22,:37,:52 | `life_graph.workers.sandbox_images.check_sandbox_images` |
 | `close_claude_code_sessions` | hourly at :04,:14,:24,:34,:44,:54 | `life_graph.workers.claude_code_sessions.close_claude_code_sessions` |
 | `decay_trust_scores` | 05:00 | `life_graph.workers.tasks.decay_trust_scores` |
 | `deliver_queued_watcher_notifications` | daily at (settings.brief_hour_utc - 1) % 24:40 | `life_graph.workers.watcher_queue.deliver_queued_watcher_notifications` |
@@ -1018,6 +1022,7 @@ Generated `2026-11-29 15:19 UTC` from `master` @ `51f0c6a`
 | `run_watchers` | hourly at :00 | `life_graph.workers.tasks.run_watchers` |
 | `send_approval_escalations` | every 30 min | `life_graph.workers.tasks.send_approval_escalations` |
 | `send_memory_check` | daily at (settings.brief_hour_utc - 1) % 24:50 | `life_graph.workers.memory_check.send_memory_check` |
+| `send_morning_reports` | hourly at :01,:06,:11,:16,:21,:26,:31,:36,:41,:46,:51,:56 | `life_graph.workers.morning_report.send_morning_reports` |
 | `send_nudges` | hourly at :12,:42 | `life_graph.workers.nudges.send_nudges` |
 | `send_study_nudge` | hourly at :07 | `life_graph.workers.study_nudge.send_study_nudge` |
 | `sweep_stuck_captures` | hourly at :07,:22,:37,:52 | `life_graph.workers.capture_sweep.sweep_stuck_captures` |
@@ -1127,16 +1132,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 586 | 6385 |
+| `tests/unit/` | 588 | 6413 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **756** | **7479** |
+| **total** | **758** | **7507** |
 
 ---
 
 ## Configuration
 
-387 settings, all overridable by environment variable.
+395 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1367,6 +1372,14 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DEV_TASK_EVENTS_RETENTION_DAYS` | `14` |
 | `LIFE_GRAPH_DEV_TASK_MAX_TIMEOUT_SECONDS` | `3600` |
 | `LIFE_GRAPH_RUNTIME_HEALTH_ALERT_TENANTS` | `''` |
+| `LIFE_GRAPH_SANDBOX_IMAGES_CHECK_ENABLED` | `True` |
+| `LIFE_GRAPH_SANDBOX_IMAGES_AUTO_REBUILD` | `True` |
+| `LIFE_GRAPH_SANDBOX_IMAGES_REPO_DIR` | `''` |
+| `LIFE_GRAPH_SANDBOX_IMAGES_STATE_DIR` | `''` |
+| `LIFE_GRAPH_SANDBOX_IMAGES_BUILD_TIMEOUT` | `1800` |
+| `LIFE_GRAPH_MORNING_REPORT_ENABLED` | `True` |
+| `LIFE_GRAPH_MORNING_REPORT_TIME` | `'06:30'` |
+| `LIFE_GRAPH_MORNING_REPORT_TENANTS` | `''` |
 | `LIFE_GRAPH_TRAJECTORY_STEP_MAX_CHARS` | `16000` |
 | `LIFE_GRAPH_TRAJECTORY_OPT_OUT_TENANTS` | `''` |
 | `LIFE_GRAPH_DRIVER_SECOND_OPINION_ENABLED` | `False` |

@@ -846,6 +846,7 @@ if settings.is_full_profile:
     from life_graph.api import kernel as kernel_api
     from life_graph.api import llm_offers as llm_offers_api
     from life_graph.api import model_health as model_health_api
+    from life_graph.api import morning_report as morning_report_api
     from life_graph.api import observability as observability_api
     from life_graph.api import procedures
     from life_graph.api import push as push_api
@@ -884,6 +885,7 @@ if settings.is_full_profile:
     v1_router.include_router(drivers_keep_api.router)
     v1_router.include_router(agent_accounts_api.router)
     v1_router.include_router(dev_automation_api.router)
+    v1_router.include_router(morning_report_api.router)
     v1_router.include_router(approvals_api.router)
     v1_router.include_router(push_api.router)
     v1_router.include_router(conversations_api.router)
@@ -944,6 +946,9 @@ async def health_check():
     ``checks.telegram`` reports the bridge's poller (``leading`` / ``stopped``
     / ``disabled`` / ``unknown``) as observed through Redis; it affects
     neither the 503 nor the overall status.
+    ``checks.sandbox_images`` reports the configured sandbox images
+    (``healthy`` / ``degraded`` naming ``missing`` / ``disabled``); a missing
+    one degrades the overall status, never the 503.
     """
     import time
 
@@ -1015,6 +1020,19 @@ async def health_check():
 
     checks["telegram"] = await poller_state()
 
+    # Sandbox images (non-critical, but degrading). Every sandboxed dev task
+    # fails without them, and on 2026-11-29 all four vanished overnight while
+    # this endpoint said healthy. The worker checks (and rebuilds) every 15
+    # minutes; a stale or absent worker result means checking here directly.
+    from life_graph.services.sandbox_images import health_view as sandbox_images_view
+
+    try:
+        checks["sandbox_images"] = await sandbox_images_view()
+    except Exception:  # noqa: BLE001 — a probe failure is reported, not raised
+        logger.exception("Health check: sandbox image probe failed")
+        checks["sandbox_images"] = {"status": "unknown"}
+    images_ok = checks["sandbox_images"]["status"] != "degraded"
+
     # Startup subsystems — wired once at boot, each optional and each
     # previously failing silently. A subsystem that never subscribed cannot
     # be detected by probing Postgres or Redis, so report it here.
@@ -1041,7 +1059,7 @@ async def health_check():
     if not pg_ok:
         # Postgres is the only critical dependency — everything else degrades.
         overall = "unhealthy"
-    elif redis_ok and embeddings_ok and not startup_failures:
+    elif redis_ok and embeddings_ok and images_ok and not startup_failures:
         overall = "healthy"
     else:
         overall = "degraded"
