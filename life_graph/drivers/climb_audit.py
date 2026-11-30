@@ -24,9 +24,12 @@ started it on next to the shadow tier (``same`` / ``shadow_cheaper`` /
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from life_graph.services.dev import failure_causes
+from life_graph.services.dev import egress_audit, failure_causes
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 CAPABILITY, POLICY, INFRA = "capability", "policy", "infra"
 #: ``blocked_by`` values.
@@ -57,6 +60,7 @@ _INFRA_CAUSES = frozenset(
     {
         "budget_exhausted",
         "sandbox_unavailable",
+        "egress_refused",
         "interrupted",
         "timeout",
         "model_unavailable",
@@ -97,10 +101,18 @@ def failure_class(
     failed_gates: list[str],
     inconclusive: bool,
     review_verdict: str | None,
+    metadata: Mapping[str, Any] | None = None,
 ) -> str | None:
-    """capability | policy | infra for a run that did not land; None otherwise."""
+    """capability | policy | infra for a run that did not land; None otherwise.
+
+    An egress refusal (``ERR_PROXY_TUNNEL`` in the error, or the task's egress
+    proxy refusing an allowlisted host in ``metadata.runtime.egress_audit``)
+    is infra whatever else the run shows: the model never reached its API.
+    """
     if outcome in NOT_FAILURES:
         return None
+    if egress_audit.infra_reason(error, metadata):
+        return INFRA
     if any(g in POLICY_GATES for g in failed_gates):
         return POLICY
     if failed_gates:
@@ -133,6 +145,7 @@ def explain(
     ladder_enabled: bool,
     final_index: int | None,
     ladder_size: int,
+    metadata: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """``properties.climb`` for a run that did not land (None for one that did)."""
     if outcome in ("landed", "succeeded"):
@@ -143,6 +156,7 @@ def explain(
         failed_gates=failed_gates,
         inconclusive=inconclusive,
         review_verdict=review_verdict,
+        metadata=metadata,
     )
     has_higher = final_index is not None and final_index < ladder_size - 1
     would = cls == CAPABILITY and has_higher

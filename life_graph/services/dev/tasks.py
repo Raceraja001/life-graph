@@ -65,7 +65,10 @@ NO_CHANGES = "no_changes"
 DISMISSED = "dismissed"
 # What the owner may dismiss: a finished task stuck in one of these stages.
 DISMISSABLE_STATUSES = frozenset({"completed", "failed"})
-DISMISSABLE_STAGES = frozenset({"needs_review", "failed"})
+# pr_rejected: a failed task whose PR approval was already rejected by a
+# decision -- nothing is left to decide, so the owner (or a delegate) may
+# acknowledge it and it leaves the night shift's failed list.
+DISMISSABLE_STAGES = frozenset({"needs_review", "failed", "pr_rejected"})
 # A task parks at most this many times; the next rate limit fails it as before.
 MAX_PARKS_PER_TASK = 5
 
@@ -461,6 +464,11 @@ async def _run(
         # the old "finished, failed" trail would mark it failed unrun.
         if props.get("checkpoints"):
             props["previous_checkpoints"] = props.pop("checkpoints")
+        # An infra retry (drivers/run_health._decide_infra_retry) runs on the
+        # driver that failed for infra, once; a pin the task already has wins.
+        retry_driver = props.pop("infra_retry_driver", None)
+        if retry_driver and not phase4b.get("driver_pin"):
+            phase4b["driver_pin"] = str(retry_driver)
         task.properties = props
         await session.commit()
 
@@ -575,6 +583,8 @@ async def _run(
         if park is not None:
             props["park"] = park
             props["parks"] = park["count"]
+            if park.get("infra"):
+                props["infra_retries"] = int(props.get("infra_retries") or 0) + 1
             task.completed_at = None
             note = f"{error} -- resumes at {park.get('resume_at')}"
         else:
@@ -965,6 +975,8 @@ def _stage(task: AgentTask, approvals: list[Approval]) -> str:
     if merge is not None:
         return {"approved": "merged", "rejected": "pr_open"}.get(merge.status, "awaiting_merge")
     if pr is not None:
+        if pr.status == "rejected" and (getattr(task, "properties", None) or {}).get("dismissed"):
+            return DISMISSED  # rejected, then acknowledged (dismiss_task)
         return {"approved": "pr_open", "rejected": "pr_rejected"}.get(pr.status, "awaiting_pr")
     if task.status in ("queued", "running", PARKED):
         return task.status
@@ -1846,6 +1858,8 @@ def _unpark(task: AgentTask, note: str, *, now: datetime, start_now: bool = Fals
     props = dict(task.properties or {})
     park = props.pop("park", None) or {}
     props["unparked"] = {"at": now.isoformat(), "resume_at": park.get("resume_at"), "note": note}
+    if park.get("infra") and park.get("driver"):
+        props["infra_retry_driver"] = park["driver"]
     if start_now:
         props["start_now"] = True
     task.properties = props
@@ -1886,8 +1900,14 @@ async def release_parked(
         for task in due:
             if task.tenant_id in paused:
                 continue
-            resume_at = ((task.properties or {}).get("park") or {}).get("resume_at")
-            _unpark(task, "plan limit reset; resuming", now=now)
+            park = (task.properties or {}).get("park") or {}
+            resume_at = park.get("resume_at")
+            note = (
+                "infra retry: running again after an egress failure"
+                if park.get("infra")
+                else "plan limit reset; resuming"
+            )
+            _unpark(task, note, now=now)
             released.append((str(task.id), task.tenant_id, resume_at))
         await session.commit()
     for task_id, tenant_id, resume_at in released:
@@ -1948,8 +1968,10 @@ async def dismiss_task(
     note: str | None = None,
     decided_by: str | None = None,
 ) -> dict[str, Any] | None:
-    """The owner's "dismiss": a finished task stuck in ``needs_review`` or
-    ``failed`` is acknowledged and leaves the waiting lists.
+    """The owner's "dismiss": a finished task stuck in ``needs_review``,
+    ``failed`` or ``pr_rejected`` is acknowledged and leaves the waiting lists.
+    A ``pr_rejected`` task's outcome row keeps its rejection (no ``dismissed``
+    decision is logged over it).
 
     *decided_by* (``owner`` | ``delegate``, api/approval_identity.decided_by;
     default from *by*) is kept on the record and on the outcome log row
@@ -1983,9 +2005,13 @@ async def dismiss_task(
         who = decided_by if decided_by in outcome_log.DECIDERS else outcome_log.decided_by_for(by)
         record = {"by": by, "decided_by": who, "at": datetime.now(UTC).isoformat(), "note": note}
         task.properties = {**(task.properties or {}), "dismissed": record}
-        await outcome_log.record_decision(
-            session, tenant_id, task_id, "dismissed", decided_by=who, note=note
-        )
+        if stage != "pr_rejected":
+            # A rejected PR already settled the outcome row (owner_decision
+            # pr_rejected, and who rejected it): acknowledging it later must
+            # not overwrite that decision or its decider.
+            await outcome_log.record_decision(
+                session, tenant_id, task_id, "dismissed", decided_by=who, note=note
+            )
         await session.commit()
         data = serialize(task, approvals)
     task_events.emit(

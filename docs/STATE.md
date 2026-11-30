@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-30 05:23 UTC` from `feat/morning-external-checks` @ `0ef98ac2`
+Generated `2026-11-30 05:37 UTC` from `fix/infra-retry-dismiss-todo` @ `4205c632`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-11-30 05:23 UTC` from `feat/morning-external-checks` @ `0ef98ac2
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
-| Config settings | **396** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7537** in 760 files |
+| Config settings | **397** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7553** in 761 files |
 | Dashboard pages | **23** |
-| Python | 620 files, 185,393 lines |
+| Python | 621 files, 185,789 lines |
 
 ---
 
@@ -1132,16 +1132,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 590 | 6443 |
+| `tests/unit/` | 591 | 6459 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **760** | **7537** |
+| **total** | **761** | **7553** |
 
 ---
 
 ## Configuration
 
-396 settings, all overridable by environment variable.
+397 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1336,6 +1336,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_ACCOUNTS_ENABLED` | `False` |
 | `LIFE_GRAPH_DRIVER_ACCOUNTS_HOME_ROOT` | `'~/.local/share/life-graph/agent-homes'` |
 | `LIFE_GRAPH_DRIVER_ACCOUNTS_DEFAULT_COOLDOWN_MINUTES` | `15` |
+| `LIFE_GRAPH_DRIVER_INFRA_RETRY_MINUTES` | `30` |
 | `LIFE_GRAPH_DRIVER_ACCOUNTS_CODEX_PROBE_ENABLED` | `False` |
 | `LIFE_GRAPH_DRIVER_ACCOUNTS_SUBSCRIPTION_MAX_SHARE` | `0.9` |
 | `LIFE_GRAPH_DRIVER_CONTINUE_ENABLED` | `False` |

@@ -63,7 +63,7 @@ from pathlib import Path
 from typing import Protocol
 
 from life_graph.config import settings
-from life_graph.services.dev import sandbox, sandbox_git
+from life_graph.services.dev import egress_audit, sandbox, sandbox_git
 from life_graph.services.dev.sandbox import (
     RUNTIME_LABEL,
     RUNTIME_NETWORK_PREFIX,
@@ -400,11 +400,7 @@ class DockerTaskRuntime:
                 shutil.rmtree(git_stage, ignore_errors=True)
             meta["finished_at"] = _now()
             meta["duration_ms"] = int((time.monotonic() - start) * 1000)
-            try:
-                meta["teardown"] = await self.teardown(names)
-            except Exception as exc:  # never mask the run's own outcome
-                logger.error("task runtime teardown raised: %s", exc, exc_info=True)
-                meta["teardown"] = {"ok": False, "errors": [f"teardown raised: {exc}"]}
+            await self._finish(req, names, meta)
             _event(
                 req,
                 "runtime",
@@ -457,6 +453,38 @@ class DockerTaskRuntime:
                 await self.teardown(names)
             except Exception as exc:  # never mask the setup's own outcome
                 logger.error("setup egress teardown raised: %s", exc, exc_info=True)
+
+    async def _finish(self, req: RuntimeRequest, names: dict[str, str], meta: dict) -> None:
+        """Keep the egress proxy's audit, then tear the runtime down (into *meta*)."""
+        if req.egress_allowlist:
+            # The proxy's log is the only record of why it refused a tunnel,
+            # and teardown removes it: keep its audit first.
+            meta["egress_audit"] = await self.egress_audit(names["proxy"], req.egress_allowlist)
+        try:
+            meta["teardown"] = await self.teardown(names)
+        except Exception as exc:  # never mask the run's own outcome
+            logger.error("task runtime teardown raised: %s", exc, exc_info=True)
+            meta["teardown"] = {"ok": False, "errors": [f"teardown raised: {exc}"]}
+
+    async def egress_audit(self, proxy: str, allowlist: Sequence[str]) -> dict:
+        """The egress proxy's last log lines as audit records (services/dev/egress_audit.py).
+
+        Destination, verdict and reason only -- the proxy logs no request
+        bodies. Best-effort: a proxy that never started, or a docker error,
+        is recorded as ``{"error": ...}`` and never fails the run.
+        """
+        try:
+            res = await self._docker(
+                ["docker", "logs", "--tail", str(egress_audit.TAIL_LINES), proxy], timeout=30
+            )
+        except Exception as exc:  # noqa: BLE001 - evidence only; the run's outcome stands
+            return {"error": f"docker logs raised: {type(exc).__name__}"}
+        if res.returncode != 0:
+            return {"error": (res.stderr or "").strip()[-200:] or f"exit {res.returncode}"}
+        # Python logging writes to stderr; docker logs replays both streams.
+        audit = egress_audit.parse_log(f"{res.stdout}\n{res.stderr}", allowlist)
+        audit["captured_at"] = _now()
+        return audit
 
     async def teardown(self, names: dict[str, str]) -> dict:
         """Remove one runtime's container, proxy and network. Idempotent."""
