@@ -44,8 +44,8 @@ def _when(value: Any) -> datetime | None:
 
 async def night_shift_facts(
     session: AsyncSession, tenant_id: str, since: datetime
-) -> tuple[dict[str, int], list[str], dict[str, dict]]:
-    """Counts, the failed tasks' titles, and the scanned tasks by id."""
+) -> tuple[dict[str, int], list[dict[str, str]], dict[str, dict]]:
+    """Counts, the failed tasks (``{id, title}``), and the scanned tasks by id."""
     rep = await night_shift.report(session, tenant_id, since)
     tasks = await list_dev_tasks(session, tenant_id, limit=TASK_SCAN)
     dismissed = 0
@@ -61,8 +61,8 @@ async def night_shift_facts(
         "no_changes": len(rep.get("no_changes") or []),
         "queued": int(rep["queued"]),
     }
-    titles = [f["title"] for f in rep["failed"]]
-    return counts, titles, {t["id"]: t for t in tasks}
+    failed = [{"id": f["id"], "title": f["title"]} for f in rep["failed"]]
+    return counts, failed, {t["id"]: t for t in tasks}
 
 
 def breaker_facts(breakers: list[BreakerState], since: datetime) -> dict[str, Any]:
