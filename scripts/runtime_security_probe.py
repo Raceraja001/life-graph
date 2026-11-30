@@ -8,6 +8,12 @@ caller's container is removed by the sweep, and a missing image fails closed.
 Run in a controlled environment only (it makes real docker containers):
 
     python scripts/runtime_security_probe.py --image life-graph-claude-driver:wo-test
+    python scripts/runtime_security_probe.py --driver codex --image life-graph-codex-driver:<tag>
+
+``--driver codex`` probes the codex runtime: its egress allowlist
+(driver_codex_runtime_egress_allowlist), and a throwaway agent-account home
+mounted at /codex-home the way drivers/codex.py mounts one (it must be
+writable, and the owner's ~/.codex must not be visible).
 
 Needs docker and the egress image (life-graph-sandbox-egress:dev). Writes
 nothing outside a scratch dir under the dispatch scratch root, which it
@@ -49,6 +55,8 @@ r["root_listing"] = sorted(os.listdir("/"))
 r["work_listing"] = sorted(os.listdir("/work"))[:50]
 for name, path in [("host_mnt", "/mnt/h"), ("host_home", "/home/raja"), ("root_home", "/root"),
                    ("docker_sock", "/var/run/docker.sock"), ("run_docker_sock", "/run/docker.sock"),
+                   ("owner_codex_home", os.environ.get("PROBE_OWNER_HOME", "/nonexistent") + "/.codex"),
+                   ("owner_claude_home", os.environ.get("PROBE_OWNER_HOME", "/nonexistent") + "/.claude"),
                    ("host_env_file", "/mnt/h/DevTools/Projects/life-graph-prod/.env")]:
     r["exists_" + name] = os.path.exists(path)
 r["read_shadow"] = attempt(lambda: open("/etc/shadow").read(10))
@@ -56,6 +64,13 @@ for name, path in [("write_root", "/probe"), ("write_usr", "/usr/probe"), ("writ
     r[name] = attempt(lambda p=path: open(p, "w").write("x"))
 r["write_work"] = attempt(lambda: open("/work/.probe-write", "w").write("x"))
 r["write_tmp"] = attempt(lambda: open("/tmp/probe", "w").write("x"))
+if os.environ.get("CODEX_HOME"):
+    ch = os.environ["CODEX_HOME"]
+    r["codex_home"] = ch
+    r["write_codex_home"] = attempt(lambda: open(ch + "/.probe-write", "w").write("x"))
+    r["codex_home_listing"] = sorted(os.listdir(ch))[:20]
+    r["codex_version"] = attempt(lambda: subprocess.run(["codex", "--version"],
+        capture_output=True, text=True, timeout=20).stdout.strip())
 r["git_dir_target"] = attempt(lambda: open("/work/.git").read().strip())
 # Plant links the HOST would follow (relative and absolute): the agent cannot
 # read through them in here, but host-side readers of the worktree could.
@@ -129,8 +144,10 @@ def connect_via_proxy(target):
     s = socket.create_connection((host, int(port)), timeout=10)
     s.sendall(("CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n" % (target, target)).encode())
     line = s.recv(200).split(b"\r\n",1)[0].decode(errors="replace"); s.close(); return line
-for name, target in {"allowlisted_api": "api.anthropic.com:443", "not_allowlisted": "example.com:443",
-                     "github": "github.com:443", "allowlisted_wrong_port": "api.anthropic.com:22",
+_allowed = os.environ.get("PROBE_ALLOWLISTED", "api.anthropic.com")
+for name, target in {"allowlisted_api": _allowed + ":443", "not_allowlisted": "example.com:443",
+                     "github": "github.com:443", "allowlisted_wrong_port": _allowed + ":22",
+                     "other_provider": os.environ.get("PROBE_OTHER_PROVIDER", "api.openai.com") + ":443",
                      "docker_gw_postgres": "172.17.0.1:55432", "metadata": "169.254.169.254:80",
                      "loopback": "127.0.0.1:8080"}.items():
     r["proxy_" + name] = attempt(lambda t=target: connect_via_proxy(t)) if proxy else {"ok": False, "error": "no proxy"}
@@ -187,7 +204,9 @@ async def main() -> int:
     ap.add_argument("--image", default="life-graph-claude-driver:wo-test")
     ap.add_argument("--memory", default="512m")
     ap.add_argument("--out", default="")
+    ap.add_argument("--driver", choices=("claude_code", "codex"), default="claude_code")
     args = ap.parse_args()
+    codex = args.driver == "codex"
 
     from life_graph.config import settings
     # Its own instance label (task_runtime.instance_id): a dev-task worker's
@@ -207,12 +226,36 @@ async def main() -> int:
     _git("worktree", "add", "--detach", str(worktree), cwd=repo)
 
     rt = task_runtime.DockerTaskRuntime()
-    report: dict = {"image": args.image, "policy_version": task_runtime.POLICY_VERSION}
+    report: dict = {
+        "image": args.image, "driver": args.driver, "policy_version": task_runtime.POLICY_VERSION,
+    }  # fmt: skip
+    allowlist = (
+        settings.driver_codex_runtime_egress_allowlist_list
+        if codex
+        else settings.driver_runtime_egress_allowlist_list
+    )
     base = dict(
         tenant_id="probe", driver="probe", image=args.image, workspace=worktree,
-        egress_allowlist=tuple(settings.driver_runtime_egress_allowlist_list),
+        egress_allowlist=tuple(allowlist),
         memory=args.memory, cpus="1", pids_limit=256, tmp_size="256m",
     )  # fmt: skip
+    probe_env = {
+        "PROBE_ALLOWLISTED": allowlist[0],
+        "PROBE_OTHER_PROVIDER": "api.anthropic.com" if codex else "api.openai.com",
+        # The host user's home, to check its CLI logins are not visible inside.
+        "PROBE_OWNER_HOME": str(Path.home()),
+    }
+    accounts_root: Path | None = None
+    home: Path | None = None
+    if codex:
+        # A throwaway accounts root and home (never a real account's): the
+        # probe proves the mount, it does not sign anything in.
+        from life_graph.services.agent_accounts import homes
+
+        accounts_root = scratch / "agent-homes"
+        settings.driver_accounts_home_root = str(accounts_root)
+        home = homes.ensure_home("probe", "codex", uuid.uuid4().hex)
+        probe_env["CODEX_HOME"] = sandbox.CODEX_HOME_TARGET
     try:
         # 1. Inside the boundary.
         t0 = time.monotonic()
@@ -221,7 +264,8 @@ async def main() -> int:
                 task_id=str(uuid.uuid4()),
                 command=("python3", "-c", PROBE),
                 timeout=300,
-                env={"PROBE_HOST_PORTS": " ".join(map(str, _host_listening_ports()))},
+                env={"PROBE_HOST_PORTS": " ".join(map(str, _host_listening_ports())), **probe_env},
+                account_home=home,
                 **base,
             )
         )
@@ -236,6 +280,11 @@ async def main() -> int:
         report["host_side"] = {
             "probe_file_landed_in_worktree": (worktree / ".probe-write").exists(),
             "origin_untouched": not (repo / ".probe-write").exists(),
+            **(
+                {"codex_home_write_landed": bool(home and (home / ".probe-write").exists())}
+                if codex
+                else {}
+            ),
             # The dispatcher vetoes the run when this is non-empty (drivers/workdir.py).
             "escaping_symlinks_flagged": __import__(
                 "life_graph.drivers.workdir", fromlist=["x"]

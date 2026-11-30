@@ -181,7 +181,7 @@ async def test_the_runtime_mounts_git_and_removes_the_staged_config(repo):
     mounts = [argv[i + 1] for i, a in enumerate(argv) if a == "--mount"]
     assert any(m.endswith(f"target={repo['common'] / 'config'},readonly") for m in mounts)
     assert out.metadata["git"]["mounted"] is True
-    assert out.metadata["policy_version"] == "2026-11-28.2"
+    assert out.metadata["policy_version"] == task_runtime.POLICY_VERSION
     assert not list(sandbox.driver_creds_root().glob("git-*"))  # cleaned up
 
 

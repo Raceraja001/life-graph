@@ -843,6 +843,15 @@ by one.
   and its sandbox confines writes and network but not reads, so it can read anything this
   user can and send it to the model. Gemini runs with its shell excluded and its file
   tools limited to the workspace directories by the CLI itself.
+- GIVEN `driver_codex_sandbox=task` (2026-11-30, task-runtime policy `2026-11-30.1`) WHEN
+  Codex is dispatched THEN it runs in the per-task runtime (image `docker/codex-driver`),
+  not on the host, and needs no `driver_allow_host_shell`. The worktree is the only host
+  path besides the run's codex agent-account home, mounted read-write at `/codex-home` as
+  `CODEX_HOME`; the egress allowlist is `driver_codex_runtime_egress_allowlist` (OpenAI
+  hosts only); Codex runs `-s danger-full-access` inside (its bubblewrap sandbox cannot
+  start without user namespaces). With no codex account the dispatch fails closed
+  (`sandbox_unavailable`); the host's `$CODEX_HOME` or `~/.codex` is never used. Runs on
+  one home are serialized (rotating refresh token).
 - GIVEN cheapest-capable selection THEN drivers sort by `(cost_per_task, billing)`, where
   `billing` is `local` < `subscription` < `api` (a driver without the attribute counts as
   `api`). Codex and Gemini are `subscription` with a marginal cost of $0, so at equal cost

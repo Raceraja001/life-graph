@@ -62,6 +62,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from life_graph.config import settings
+from life_graph.services.agent_accounts import homes
 from life_graph.services.dev import sandbox_git
 
 if TYPE_CHECKING:
@@ -73,6 +74,10 @@ WORK = "/work"
 VENV = "/venv"
 # Where docker/claude-driver/Dockerfile installs the CLI.
 DRIVER_CLI = "/usr/local/bin/claude"
+# Where docker/codex-driver/Dockerfile installs the CLI, and where a codex task
+# runtime mounts the run's agent-account home (CODEX_HOME).
+CODEX_CLI = "/usr/local/bin/codex"
+CODEX_HOME_TARGET = "/codex-home"
 
 # Files whose content decides what the setup phase installs.
 _MANIFESTS: tuple[str, ...] = (
@@ -1360,7 +1365,10 @@ _LABEL_KEY = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
 # comes from the docker client's own environment and never appears in the
 # argv). Only the driver's own login -- the commercial-terms API key or the
 # long-lived `claude setup-token` token -- and only for a driver container.
-PASSTHROUGH_ENV_ALLOWED = frozenset({"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"})
+# CODEX_API_KEY: a codex api_key agent account's key (drivers/codex.py, task mode).
+PASSTHROUGH_ENV_ALLOWED = frozenset(
+    {"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CODEX_API_KEY"}
+)
 # Characters that would change what ``--mount`` means.
 _BIND_UNSAFE = re.compile(r"[,=\n\r\x00\"']")
 
@@ -1382,6 +1390,11 @@ class Bind:
     # _git_bind_violations against the layout derived from the workspace bind
     # itself, never by the root rules below. Always read-only.
     git: bool = False
+    # A codex agent account's own CODEX_HOME (drivers/codex.py, task mode):
+    # checked by _account_home_violations -- a private directory exactly at
+    # <driver_accounts_home_root>/<tenant>/codex/<account>, mounted read-write
+    # at CODEX_HOME_TARGET only, never by the root rules below.
+    account_home: bool = False
 
 
 def allowed_bind_roots() -> tuple[Path, ...]:
@@ -1467,6 +1480,43 @@ def _bind_violations(bind: Bind) -> list[str]:
             f"bind source {src!r} is outside the runtime's bind roots"
             f" ({', '.join(str(r) for r in roots + ro_roots)})"
         )
+    return bad
+
+
+def _account_home_violations(bind: Bind) -> list[str]:
+    """An ``account_home`` bind must be one codex account's private home.
+
+    Source: a canonical, non-symlink directory exactly three levels below
+    ``driver_accounts_home_root`` (``<tenant>/codex/<account id>``), mode
+    0700-or-stricter. Target: :data:`CODEX_HOME_TARGET`. Never the owner's
+    ``~/.codex`` or any other directory: a path that only looks right (a
+    symlink, ``..``, another driver's home) is refused here, whatever the
+    driver passed.
+    """
+    src, dst = str(bind.source), str(bind.target)
+    if _BIND_UNSAFE.search(src) or _BIND_UNSAFE.search(dst):
+        return [f"account home {src!r} -> {dst!r} holds a character that changes --mount's meaning"]
+    bad: list[str] = []
+    if dst != CODEX_HOME_TARGET:
+        bad.append(f"account home target {dst!r} is not {CODEX_HOME_TARGET}")
+    if bind.git:
+        bad.append("an account home is not git metadata")
+    path = Path(src)
+    if not path.is_absolute() or path.is_symlink():
+        return [*bad, f"account home {src!r} is not an absolute, non-symlink path"]
+    resolved = path.resolve()
+    if str(resolved) != src:
+        bad.append(f"account home {src!r} is not a canonical path (resolves to {resolved})")
+    root = homes.root()
+    if root not in resolved.parents:
+        return [*bad, f"account home {src!r} is outside driver_accounts_home_root"]
+    parts = resolved.relative_to(root).parts
+    if len(parts) != 3 or parts[1] != "codex":
+        bad.append(f"account home {src!r} is not <tenant>/codex/<account> under the root")
+    if not resolved.is_dir():
+        bad.append(f"account home {src!r} is not an existing directory")
+    elif resolved.stat().st_mode & 0o077:
+        bad.append(f"account home {src!r} is readable by group or others")
     return bad
 
 
@@ -1700,8 +1750,12 @@ def spec_violations(spec: SandboxSpec) -> list[str]:
 
     # ── Task-runtime extras ──
     for bind in spec.binds:
-        if not bind.git:
+        if bind.account_home:
+            bad.extend(_account_home_violations(bind))
+        elif not bind.git:
             bad.extend(_bind_violations(bind))
+    if sum(1 for b in spec.binds if b.account_home) > 1:
+        bad.append("more than one agent-account home is mounted")
     bad.extend(_git_bind_violations(spec.binds))
     targets = [str(b.target) for b in spec.binds]
     if len(set(targets)) != len(targets):

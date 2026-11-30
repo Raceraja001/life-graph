@@ -68,12 +68,32 @@ class DriverSettings(BaseModel):
     # task and the code to its provider (never memories or preferences), and
     # runs on the host. On, a driver is still unavailable until its binary is
     # found (PATH or ~/.local/node/bin) and it is not signed out (`codex login`;
-    # `gemini` once, Login with Google). Codex also needs driver_allow_host_shell:
-    # its shell cannot be turned off and its sandbox does not confine reads.
+    # `gemini` once, Login with Google). Codex on the host also needs
+    # driver_allow_host_shell: its shell cannot be turned off and its sandbox
+    # does not confine reads. driver_codex_sandbox="task" removes that need.
     driver_codex_enabled: bool = False
     driver_codex_bin: str = "codex"
     driver_codex_model: str = ""  # empty = the CLI's own default model
     driver_codex_timeout_seconds: int = 1200
+    # Where the codex driver runs. "none": on the host (refused unless
+    # driver_allow_host_shell). "task": in the per-task runtime
+    # (services/dev/task_runtime.py), as claude_code does -- its own internal
+    # network whose only way out is the egress proxy (allowlist below), the
+    # worktree and the run's agent-account CODEX_HOME as the only host paths,
+    # no LIFE_GRAPH_* or host env. Task mode needs a codex agent account
+    # (driver_accounts_enabled, signed in from race-app); it never uses the
+    # host's ~/.codex or $CODEX_HOME, and refuses without an account.
+    driver_codex_sandbox: Literal["none", "task"] = "none"
+    driver_codex_sandbox_image: str = "life-graph-codex-driver:latest"
+    driver_codex_sandbox_memory: str = "4g"
+    driver_codex_sandbox_cpus: str = "4"
+    # What a codex task runtime may reach through its proxy, verified against
+    # codex-cli 0.172.0's source (openai/codex @39e7013): chatgpt.com
+    # (/backend-api/codex, the ChatGPT-login model endpoint), auth.openai.com
+    # (/oauth/token, the token refresh) and api.openai.com (/v1, an API-key
+    # account). No package registry, as for claude_code: the project's
+    # dependencies are mounted read-only and nothing is installed at run time.
+    driver_codex_runtime_egress_allowlist: str = "chatgpt.com,auth.openai.com,api.openai.com"
     driver_gemini_enabled: bool = False
     driver_gemini_bin: str = "gemini"
     driver_gemini_model: str = ""  # empty = the CLI's own default model
@@ -423,6 +443,11 @@ class DriverSettings(BaseModel):
     @property
     def driver_runtime_egress_allowlist_list(self) -> list[str]:
         return [h.strip() for h in self.driver_runtime_egress_allowlist.split(",") if h.strip()]
+
+    @property
+    def driver_codex_runtime_egress_allowlist_list(self) -> list[str]:
+        raw = self.driver_codex_runtime_egress_allowlist
+        return [h.strip() for h in raw.split(",") if h.strip()]
 
     @property
     def driver_host_env_passthrough_list(self) -> list[str]:

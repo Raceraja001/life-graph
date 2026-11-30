@@ -30,6 +30,10 @@ build/
 
 # Vendored-at-build-time binary for docker/claude-driver (see build.sh)
 docker/claude-driver/claude-bin
+# Same for docker/codex-driver (see its build.sh)
+docker/codex-driver/codex-bin
+docker/codex-driver/rg-bin
+docker/codex-driver/codex-code-mode-host-bin
 
 # Test / Coverage
 htmlcov/

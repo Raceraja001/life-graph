@@ -686,6 +686,8 @@ Where coding drivers run, and how to run them safely. Design and threat model:
 |---|---|---|---|
 | `claude_code`, `DRIVER_CLAUDE_SANDBOX=task` | per-task container; worktree is the only host path; internal network; egress only via allowlisting proxy | yes, inside the container | built in code, validated (no `LIFE_GRAPH_*`, no secrets) |
 | `claude_code`, `=docker` (**fenced**, D25) | nothing runs: every dispatch fails with `sandbox_unavailable`, and runtime health reports `driver_sandbox_fenced`. It was a container on docker's open default bridge that skipped the policy check | — | — |
+| `codex`, `DRIVER_CODEX_SANDBOX=task` | the same per-task container (image `docker/codex-driver`); worktree (read-only for a plan) + the run's codex agent-account home at `/codex-home` are the only host paths; egress only to `chatgpt.com`, `auth.openai.com`, `api.openai.com` | yes, inside the container (`-s danger-full-access`: the container is the sandbox) | built in code, validated; an API-key account's key by name only |
+| `codex`, `=none` | host, as the API user | Codex's own sandbox (confines writes and network, **not reads**): refused unless `DRIVER_ALLOW_HOST_SHELL=true` | allowlist |
 | `claude_code`, `=none` | host, as the API user | **denied** unless `DRIVER_ALLOW_HOST_SHELL=true` | allowlist (`drivers/host_exec.py`) |
 | `opencode` (**parked**: `DRIVER_OPENCODE_ENABLED=false`, reports unavailable) | host, as the API user | **denied** unless `DRIVER_OPENCODE_ALLOW_BASH=true` | allowlist |
 | `local` | in the API process | `run_command`: `TOOL_SHELL_MODE=allowlist` (read-only programs) | `shell_allowlist.child_env()`, also in `full` mode while a driver has confined the tools to a task (`confine_to`) |
@@ -833,6 +835,40 @@ LIFE_GRAPH_DRIVER_CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-...
   `LIFE_GRAPH_DRIVER_CLAUDE_CODE_ALLOW_STAGED_LOGIN=true`, for a login you don't otherwise use.
 - The host login (`claude` → `/login`) is separate: host-mode runs and your own sessions use it.
 - Rotate: `claude setup-token` again, replace the value, restart the API.
+
+### Codex in the task runtime
+
+`LIFE_GRAPH_DRIVER_CODEX_SANDBOX=task` runs the codex driver in the per-task runtime, like
+`claude_code`. Build the image from this machine's own `codex` install (only the binaries go
+in; nothing from `~/.codex`):
+
+```bash
+bash docker/codex-driver/build.sh life-graph-codex-driver:<sha>-cli<version>
+```
+
+- **Login: a dedicated codex agent account, never `~/.codex`.** Create a codex account
+  (`kind: subscription`) under Agent accounts, then sign it in from race-app's phone
+  device-code flow (`codex login --device-auth` with `CODEX_HOME` = the account's home from
+  `GET /kernel/agent-accounts/{id}/home`). Device-code login must be on once in ChatGPT →
+  Settings → Security. Then set `LIFE_GRAPH_DRIVER_ACCOUNTS_ENABLED=true` and
+  `LIFE_GRAPH_DRIVER_CODEX_ENABLED=true`. With no codex account a dispatch fails closed
+  (`sandbox_unavailable`), whatever `$CODEX_HOME` or `~/.codex` hold on the host.
+- The home is mounted read-write at `/codex-home`: Codex refreshes its ChatGPT token there
+  (about every 8 days) and the refresh token rotates. A copy would leave the original dead
+  after the first refresh, so the home is mounted, not staged. Runs on one home are
+  serialized (`<home>.lock`), so two containers never refresh one login at once. The
+  validator accepts only `<accounts root>/<tenant>/codex/<id>`, mode 0700.
+- Egress: `LIFE_GRAPH_DRIVER_CODEX_RUNTIME_EGRESS_ALLOWLIST` (default `chatgpt.com`,
+  `auth.openai.com`, `api.openai.com`; no package registry, dependencies are mounted
+  read-only as for `claude_code`).
+- Inside, Codex runs `-s danger-full-access` with `approval_policy="never"`. Its own Linux
+  sandbox (bubblewrap) needs user namespaces, which this container (no capabilities,
+  docker's seccomp profile, `no-new-privileges`) does not allow: `workspace-write` would fail
+  every shell command. Upstream (`codex exec --help`) describes running without its sandbox
+  as "intended solely for running in environments that are externally sandboxed".
+- `/health` → `checks.sandbox_images` lists the image (`codex_driver`), and the worker
+  rebuilds a missing one from the commit its tag names (`docker/codex-driver/build.sh`).
+- Probe: `python scripts/runtime_security_probe.py --driver codex --image <image>`.
 
 ### Inspect and clean up
 

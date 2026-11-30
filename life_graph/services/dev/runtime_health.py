@@ -289,7 +289,7 @@ def evaluate(report: Report) -> None:
             Issue("failures", WARNING, f"{tasks['failed_24h']} dev tasks failed in the last 24 h")
         )
     if not containers.get("available", True):
-        if settings.driver_claude_sandbox == "task":
+        if settings.driver_claude_sandbox == "task" or settings.driver_codex_sandbox == "task":
             report.issues.append(
                 Issue("docker_unavailable", WARNING, containers.get("reason", "docker unavailable"))
             )

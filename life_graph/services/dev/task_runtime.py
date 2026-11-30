@@ -86,7 +86,10 @@ logger = logging.getLogger(__name__)
 #   read-only below /work (sandbox_deps.DepsPlan).
 # 2026-11-28.2: a linked worktree's git metadata is mounted read-only at its
 #   own host paths, with a synthesized minimal config (sandbox_git).
-POLICY_VERSION = "2026-11-28.2"
+# 2026-11-30.1: the codex driver runs here too; a run may mount its codex
+#   agent account's CODEX_HOME read-write at /codex-home (sandbox.Bind
+#   account_home), and a read-only run may mount the worktree read-only.
+POLICY_VERSION = "2026-11-30.1"
 
 OUTBOUND_NETWORK = "lg-rt-outbound"
 EGRESS_PORT = 8080
@@ -142,6 +145,12 @@ class RuntimeRequest:
     workspace: Path
     credentials: Path | None = None
     credentials_target: str = "/claude-config"
+    # A codex agent account's own home, mounted read-write at
+    # sandbox.CODEX_HOME_TARGET (the CLI refreshes its login in there). The
+    # validator accepts only <accounts root>/<tenant>/codex/<id>, mode 0700.
+    account_home: Path | None = None
+    # Mount the worktree read-only (a plan / read-only persona run).
+    workspace_read_only: bool = False
     # The project's cached verifier environment (sandbox.prepare_env), mounted
     # read-only so the agent can run its tests offline.
     tool_env: Path | None = None
@@ -710,7 +719,21 @@ class DockerTaskRuntime:
         labels: dict[str, str],
         git_binds: Sequence[Bind] = (),
     ) -> SandboxSpec:
-        binds = [Bind(str(Path(req.workspace).resolve()), sandbox.WORK)]
+        binds = [
+            Bind(
+                str(Path(req.workspace).resolve()),
+                sandbox.WORK,
+                read_only=req.workspace_read_only,
+            )
+        ]
+        if req.account_home is not None:
+            binds.append(
+                Bind(
+                    str(Path(req.account_home).resolve()),
+                    sandbox.CODEX_HOME_TARGET,
+                    account_home=True,
+                )
+            )
         if req.credentials is not None:
             binds.append(Bind(str(Path(req.credentials).resolve()), req.credentials_target))
         if req.tool_env is not None:
