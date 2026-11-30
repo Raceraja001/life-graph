@@ -24,6 +24,7 @@ from life_graph.kernel.ambient import (
 from life_graph.models.db import JobRun, Memory
 from life_graph.runtime import get_scheduler_service
 from life_graph.services.ambient_context import build_ambient_input
+from life_graph.services.dev import review_notices
 from life_graph.storage.database import async_session
 
 logger = logging.getLogger(__name__)
@@ -713,10 +714,20 @@ async def decay_trust_scores(ctx: dict) -> dict:
     return {"tenants": len(tenant_ids), "decayed": total, "results": results}
 
 
+async def _close_settled_review_notices(approval_service) -> int:
+    """services/dev/review_notices.py: "review task X" notices of settled tasks."""
+    try:
+        return await review_notices.sweep(async_session, approval_service)
+    except Exception:
+        logger.exception("Closing review notices of settled tasks failed")
+        return 0
+
+
 async def check_approval_timeouts(ctx: dict) -> dict:
     """Every 5 minutes: end passed notify-before windows (handed to the owner,
-    never auto-approved), mark old entries stale, and close feed copies the
-    queue left pending."""
+    never auto-approved), mark old entries stale, close feed copies the
+    queue left pending, and mark "review task X" notices obsolete once task X
+    is settled (never approved)."""
     logger.info("Checking approval timeouts")
 
     from life_graph.config import settings
@@ -727,13 +738,21 @@ async def check_approval_timeouts(ctx: dict) -> dict:
         expired = await approval_service.check_expirations()
         stale = await approval_service.expire_stale(settings.autonomy_approval_stale_days)
         reconciled = await approval_service.reconcile_feed_copies()
+        obsolete = await _close_settled_review_notices(approval_service)
         logger.info(
-            "Approval timeout check: %d windows passed, %d stale, %d feed copies closed",
+            "Approval timeout check: %d windows passed, %d stale, %d feed copies closed, "
+            "%d review notices of settled tasks closed",
             expired,
             stale,
             reconciled,
+            obsolete,
         )
-        return {"expired_count": expired, "stale_count": stale, "reconciled_count": reconciled}
+        return {
+            "expired_count": expired,
+            "stale_count": stale,
+            "reconciled_count": reconciled,
+            "obsolete_review_count": obsolete,
+        }
     except Exception:
         logger.exception("Approval timeout check failed")
         return {"status": "error"}
