@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-30 07:38 UTC` from `feat/codex-task-runtime` @ `11ddbd51`
+Generated `2026-11-30 08:04 UTC` from `feat/codex-task-runtime` @ `4ae24b16`
 
 ---
 
@@ -24,9 +24,9 @@ Generated `2026-11-30 07:38 UTC` from `feat/codex-task-runtime` @ `11ddbd51`
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
 | Config settings | **402** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7571** in 762 files |
+| Test functions | **7572** in 762 files |
 | Dashboard pages | **23** |
-| Python | 621 files, 186,235 lines |
+| Python | 621 files, 186,280 lines |
 
 ---
 
@@ -1132,10 +1132,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 592 | 6477 |
+| `tests/unit/` | 592 | 6478 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **762** | **7571** |
+| **total** | **762** | **7572** |
 
 ---
 

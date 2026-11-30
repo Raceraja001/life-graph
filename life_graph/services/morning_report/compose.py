@@ -1,10 +1,23 @@
-"""The morning report's words: facts in, a summary, lines and "needs you" out. Pure."""
+"""The morning report's words: facts in, a summary, lines and "needs you" out. Pure.
+
+Each "needs you" entry comes twice: ``needs_you`` (plain text, for Telegram and old clients) and
+``needs_you_items`` (same order) with where a tap should go::
+
+    {"kind": "task", "id": "<task id>", "label": "..."}
+
+Kinds: ``task`` (one task's page), ``night_shift`` (the night-shift list, for several failed
+tasks), ``breaker`` (automation settings, to reset it), ``keep_sample`` (this week's keep-or-not
+sample) and ``check`` (a check result; ``id`` is the external check's file name or
+``sandbox-images``). ``id`` is present only when there is one.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
 MAX_TITLES = 3
+
+NEED_KINDS = ("task", "night_shift", "breaker", "keep_sample", "check")
 
 
 def _plural(n: int, word: str) -> str:
@@ -17,7 +30,14 @@ def _titles(items: list[str]) -> str:
     return shown + (f" and {more} more" if more > 0 else "")
 
 
-def _night_shift(facts: dict[str, Any], lines: list[str], needs: list[str]) -> None:
+def _need(kind: str, label: str, target_id: str | None = None) -> dict[str, str]:
+    item = {"kind": kind, "label": label}
+    if target_id:
+        item["id"] = str(target_id)
+    return item
+
+
+def _night_shift(facts: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
     ns = facts["night_shift"]
     night = (
         f"Night shift: {ns['merged']} merged, {ns['waiting']} waiting, "
@@ -29,30 +49,40 @@ def _night_shift(facts: dict[str, Any], lines: list[str], needs: list[str]) -> N
     if ns.get("queued"):
         extras.append(f"{ns['queued']} queued")
     lines.append(night + (f" ({', '.join(extras)})." if extras else "."))
-    failed = facts.get("failed_titles") or []
-    if failed:
-        needs.append(f"{_plural(len(failed), 'night-shift task')} failed: {_titles(failed)}.")
+    tasks = facts.get("failed_tasks") or []
+    failed = [t["title"] for t in tasks]
+    if not failed:
+        return
+    label = f"{_plural(len(failed), 'night-shift task')} failed: {_titles(failed)}."
+    if len(tasks) == 1:
+        needs.append(_need("task", label, tasks[0]["id"]))
+    else:
+        needs.append(_need("night_shift", label))
 
 
-def _breakers(br: dict[str, Any], lines: list[str], needs: list[str]) -> None:
+def _breakers(br: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
     if br["tripped"]:
         lines.append(f"Breakers: {_plural(br['tripped'], 'breaker')} tripped.")
     else:
         lines.append("Breakers: none tripped.")
     if br["open"]:
-        needs.append(f"Automation paused until you reset it: {_titles(br['open'])}.")
+        needs.append(
+            _need("breaker", f"Automation paused until you reset it: {_titles(br['open'])}.")
+        )
 
 
-def _health_checks(checks: list[dict], lines: list[str], needs: list[str]) -> None:
+def _health_checks(checks: list[dict], lines: list[str], needs: list[dict]) -> None:
     if not checks:
         lines.append("Health check: none ran.")
     for c in checks:
         lines.append(f"{c['name']}: {c['outcome']}.")
         if c.get("bad"):
-            needs.append(f"{c['name']} {c['outcome']}.")
+            label = f"{c['name']} {c['outcome']}."
+            task_id = c.get("task_id")
+            needs.append(_need("task", label, task_id) if task_id else _need("check", label))
 
 
-def _images(img: dict[str, Any], lines: list[str], needs: list[str]) -> None:
+def _images(img: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
     status = img["status"]
     if status == "healthy":
         lines.append(f"Sandbox images: all {img['total']} present.")
@@ -60,39 +90,49 @@ def _images(img: dict[str, Any], lines: list[str], needs: list[str]) -> None:
         missing = img.get("missing") or []
         what = f"missing {_titles(missing)}" if missing else "Docker unreachable"
         lines.append(f"Sandbox images: {what}.")
-        needs.append(f"Sandbox images {what}; sandboxed dev tasks fail until fixed.")
+        needs.append(
+            _need(
+                "check",
+                f"Sandbox images {what}; sandboxed dev tasks fail until fixed.",
+                "sandbox-images",
+            )
+        )
     elif status == "disabled":
         lines.append("Sandbox images: no sandbox configured.")
     else:
         lines.append("Sandbox images: not checked.")
 
 
-def _keep_sample(ks: dict[str, Any], lines: list[str], needs: list[str]) -> None:
+def _keep_sample(ks: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
     if not ks["due"]:
         return
     n = ks.get("unanswered") or 0
     lines.append(f"Keep sample: {_plural(n, 'task')} to answer." if n else "Keep sample: due.")
     needs.append(
-        "This week's keep-or-not sample is ready: answer it in race-app (Settings, Automation)."
+        _need(
+            "keep_sample",
+            "This week's keep-or-not sample is ready: answer it in race-app (Settings, Automation).",
+        )
     )
 
 
-def _external(checks: list[dict], lines: list[str], needs: list[str]) -> None:
+def _external(checks: list[dict], lines: list[str], needs: list[dict]) -> None:
     for c in checks:
         if c.get("stale"):
             lines.append(f"{c['name']}: no result in the last day.")
-            needs.append(f"{c['name']} did not run last night; check its timer.")
+            label = f"{c['name']} did not run last night; check its timer."
+            needs.append(_need("check", label, c.get("id")))
         elif c.get("ok"):
             lines.append(f"{c['name']}: {c['summary']}.")
         else:
             lines.append(f"{c['name']}: failed, {c['summary']}.")
-            needs.append(f"{c['name']} failed: {c['summary']}.")
+            needs.append(_need("check", f"{c['name']} failed: {c['summary']}.", c.get("id")))
 
 
 def compose(facts: dict[str, Any]) -> dict[str, Any]:
-    """``{"summary", "lines", "needs_you"}`` for the facts collect() gathered."""
+    """``{"summary", "lines", "needs_you", "needs_you_items"}`` for the facts collect() gathered."""
     lines: list[str] = []
-    needs: list[str] = []
+    needs: list[dict] = []
     _night_shift(facts, lines, needs)
     _breakers(facts["breakers"], lines, needs)
     _health_checks(facts["health_checks"], lines, needs)
@@ -107,4 +147,9 @@ def compose(facts: dict[str, Any]) -> dict[str, Any]:
         head = "1 thing needs you."
     else:
         head = f"{len(needs)} things need you."
-    return {"summary": f"{head} {lines[0]}"[:300], "lines": lines, "needs_you": needs}
+    return {
+        "summary": f"{head} {lines[0]}"[:300],
+        "lines": lines,
+        "needs_you": [n["label"] for n in needs],
+        "needs_you_items": needs,
+    }

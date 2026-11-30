@@ -54,7 +54,7 @@ async def build(
     doc = await auto.get_settings(tenant_id)
     zone = tenant_zone(doc.timezone)
     async with async_session() as session:
-        counts, failed_titles, tasks = await _safe(
+        counts, failed_tasks, tasks = await _safe(
             "the night shift",
             collect.night_shift_facts(session, tenant_id, since),
             (
@@ -89,7 +89,7 @@ async def build(
         outside = []
     facts = {
         "night_shift": counts,
-        "failed_titles": failed_titles,
+        "failed_tasks": failed_tasks,
         "breakers": breakers,
         "health_checks": checks,
         "releases": releases,
