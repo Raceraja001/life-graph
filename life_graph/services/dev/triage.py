@@ -435,7 +435,14 @@ def repro_block(repro: Mapping[str, Any]) -> str:
 
 def answer_block(question: Mapping[str, Any]) -> str:
     """The owner's answer to triage's question, for the run after it."""
-    answer = _clean(question.get("answer"), 2000)
+    raw = question.get("answer")
+    if isinstance(raw, Mapping):
+        # The questions API's record (services/dev/questions.py):
+        # {option, label, text, by, decided_by, at}.
+        parts = [_clean(raw.get("label"), 500), _clean(raw.get("text"), 2000)]
+        answer = " -- ".join(p for p in parts if p)
+    else:
+        answer = _clean(raw, 2000)
     if not answer:
         return ""
     return (

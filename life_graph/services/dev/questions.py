@@ -126,6 +126,9 @@ def normalize_question(raw: Any) -> dict[str, Any] | None:
         "asked_by": _clip(raw.get("asked_by") or "agent", 64),
         "asked_at": raw.get("asked_at"),
         "answer": raw.get("answer"),
+        # Set when the owner released the task without answering ("resume
+        # now", services/dev/tasks.py ``_unpark``): no longer waiting.
+        "resolved_at": raw.get("resolved_at"),
     }
 
 
@@ -144,13 +147,53 @@ def _item(**fields: Any) -> dict[str, Any]:
     return {**base, **fields}
 
 
+def triage_evidence(record: Any) -> list[dict[str, str]]:
+    """What the triage gate found (``properties.triage``), as evidence rows.
+
+    The verdict, its reason and the reproduction test it wrote (the bound test
+    node ids, or the file when none were bound -- an unreproducible bug's test
+    passed on the base and was removed). Never the test's source.
+    """
+    if not isinstance(record, dict):
+        return []
+    rows = [
+        {"label": label, "value": _clip(record.get(key))}
+        for label, key in (("Triage verdict", "verdict"), ("Triage reason", "reason"))
+        if record.get(key)
+    ]
+    repro = record.get("repro")
+    if isinstance(repro, dict) and repro.get("path"):
+        nodes = [str(n) for n in repro.get("nodes") or [] if n]
+        rows.append(
+            {"label": "Reproduction test", "value": _clip(", ".join(nodes) or repro["path"])}
+        )
+        code = (repro.get("base") or {}).get("returncode")
+        if code is not None:
+            rows.append({"label": "Base commit run", "value": f"exit {code}"})
+    return rows
+
+
 def task_item(task: Any) -> dict[str, Any] | None:
     """The card for a dev task's unanswered question, or None."""
     props = task.properties or {}
     q = normalize_question(props.get(PROP))
-    if q is None or q["answer"] or task.status in _GONE_STATUSES or props.get("dismissed"):
+    if (
+        q is None
+        or q["answer"]
+        or q["resolved_at"]
+        or task.status in _GONE_STATUSES
+        or props.get("dismissed")
+    ):
         return None
-    evidence = [*q["evidence"], {"label": "Task status", "value": str(task.status)}]
+    evidence = list(q["evidence"])
+    if q["asked_by"] == "triage":
+        raw = props.get(PROP)
+        verdict = raw.get("verdict") if isinstance(raw, dict) else None
+        found = triage_evidence(props.get("triage"))
+        if verdict and not any(r["label"] == "Triage verdict" for r in found):
+            found.insert(0, {"label": "Triage verdict", "value": _clip(verdict)})
+        evidence += found
+    evidence.append({"label": "Task status", "value": str(task.status)})
     return _item(
         id=f"task:{task.id}",
         kind="question",

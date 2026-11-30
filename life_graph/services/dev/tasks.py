@@ -1892,7 +1892,11 @@ def _unpark(task: AgentTask, note: str, *, now: datetime, start_now: bool = Fals
         props["triage"] = {**(props.get("triage") or {}), "resumed_by_owner": now.isoformat()}
         question = props.get("question")
         if isinstance(question, dict) and not question.get("resolved_at"):
-            props["question"] = {**question, "resolved_at": now.isoformat(), "resolved_by": "owner"}
+            # Answered through the questions API: whoever answered (owner or
+            # delegate) released it; otherwise the owner's "resume now" did.
+            answer = question.get("answer")
+            by = (answer.get("decided_by") if isinstance(answer, dict) else None) or "owner"
+            props["question"] = {**question, "resolved_at": now.isoformat(), "resolved_by": by}
     if park.get("infra") and park.get("driver"):
         props["infra_retry_driver"] = park["driver"]
     if start_now:
@@ -2053,6 +2057,10 @@ async def dismiss_task(
         tenant_id, task_id, "dismissed", note or "dismissed by the owner",
         data={**record, "from_stage": stage}, source="api",
     )  # fmt: skip
+    # Its "review task X" notices are obsolete now (services/dev/review_notices.py).
+    from life_graph.services.dev.review_notices import close_for_task
+
+    await close_for_task(session_factory, tenant_id, task_id)
     return {**data, "dismissed": True, "dismissal": record}
 
 

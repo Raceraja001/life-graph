@@ -723,6 +723,71 @@ class ApprovalService:
             )
         return len(stale)
 
+    async def close_obsolete(self, closures: list[tuple[str, str, str]]) -> int:
+        """Mark pending entries obsolete: ``(tenant_id, entry_id, note)`` each.
+
+        For a notice whose subject is settled (services/dev/review_notices.py:
+        "review task X" once task X is merged, rejected, dismissed, ...). Like
+        :meth:`expire_stale` this is a refusal, never an approval: the entry
+        becomes ``stale``, ``resolved_by="system"``, its linked ``AutoAction``
+        (if any) is skipped and its feed copy closed as rejected. An entry no
+        longer pending, or whose feed copy is being decided right now, is left
+        alone. Returns how many were closed.
+        """
+        if not closures:
+            return 0
+        now = datetime.now(UTC)
+        notes = {(str(t), str(i)): n for t, i, n in closures}
+        closed: list[tuple[str, str, str]] = []
+        async with self._session_factory() as session:
+            _, busy = await _lock_feed_copies(session, {t for t, _ in notes}, [i for _, i in notes])
+            wanted = [i for _, i in notes if i not in busy]
+            rows = []
+            if wanted:
+                rows = (
+                    await session.execute(
+                        select(ApprovalQueueEntry.id, ApprovalQueueEntry.tenant_id)
+                        .where(
+                            ApprovalQueueEntry.id.in_(wanted),
+                            ApprovalQueueEntry.status == "pending",
+                        )
+                        .with_for_update(skip_locked=True)
+                    )
+                ).all()
+            for entry_id, tenant_id in rows:
+                note = notes.get((str(tenant_id), str(entry_id)))
+                if note is None:
+                    continue  # asked for under another tenant: never cross over
+                await session.execute(
+                    update(ApprovalQueueEntry)
+                    .where(
+                        ApprovalQueueEntry.id == entry_id,
+                        ApprovalQueueEntry.tenant_id == tenant_id,
+                    )
+                    .values(
+                        status="stale",
+                        resolved_by="system",
+                        resolved_at=now,
+                        resolution_note=note,
+                    )
+                )
+                await session.execute(
+                    update(AutoAction)
+                    .where(AutoAction.approval_id == entry_id, AutoAction.tenant_id == tenant_id)
+                    .values(status="skipped")
+                )
+                await _close_feed_copies(
+                    session, [str(tenant_id)], [str(entry_id)], "stale", "system", note, now
+                )
+                closed.append((str(tenant_id), str(entry_id), note))
+            await session.commit()
+
+        for tenant_id, entry_id, note in closed:
+            await self._audit_decisions([(tenant_id, entry_id)], "stale", "system", note)
+        if closed:
+            logger.info("Closed %d obsolete approval(s)", len(closed))
+        return len(closed)
+
     async def reconcile_feed_copies(self) -> int:
         """Close feed copies left pending by an entry resolved before copies were closed.
 
