@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from life_graph.core.tenant import tenant_scope
 from life_graph.services.dev import tasks as dev_tasks
+from life_graph.services.notifications.decision_hash import diff_hash
 from tests.unit.fakes import FakeSession, fake_landed_diff, sql
 
 TASK = str(uuid.uuid4())
@@ -48,6 +49,7 @@ async def test_task_diff_found(monkeypatch):
         "files": ["life_graph/x.py", "tests/unit/test_x.py"],
         "diff": TWO_FILE_DIFF,
         "truncated": False,
+        "diff_hash": diff_hash(TWO_FILE_DIFF),
     }
     assert calls == [("/repo", "a" * 40, "b" * 40)]
     # Scoped to the tenant and the driver_pr kind, newest first.
@@ -97,8 +99,12 @@ def route(monkeypatch):
             seen.update(session=session, tenant=tenant_id, task=task_id)
             return answer
 
+        async def no_pending(session, tenant_id, task_id):
+            return None
+
         monkeypatch.setattr(dev_tasks, "task_diff", task_diff)
         monkeypatch.setattr(drivers, "async_session", fake_session)
+        monkeypatch.setattr(drivers, "pending_decision_for_task", no_pending)
         return seen
 
     return _set
@@ -110,7 +116,13 @@ async def test_route_returns_the_diff(route):
     seen = route({"task_id": TASK, "files": ["a.py"], "diff": "d", "truncated": False})
     with tenant_scope("acme"):
         response = await get_dev_task_diff(TASK)
-    assert response["data"] == {"task_id": TASK, "files": ["a.py"], "diff": "d", "truncated": False}
+    assert response["data"] == {
+        "task_id": TASK,
+        "files": ["a.py"],
+        "diff": "d",
+        "truncated": False,
+        "approval": None,
+    }
     assert seen == {"session": "session", "tenant": "acme", "task": TASK}
 
 

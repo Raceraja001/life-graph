@@ -12,15 +12,20 @@ built first.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from life_graph.core.events import Event, EventType, event_bus
+from life_graph.services.notifications.approval_push import push_approval
 from life_graph.storage.database import async_session
 from life_graph.watchers.channels.telegram_channel import TelegramChannel
 
 logger = logging.getLogger(__name__)
 
 _MOBILE_APPROVALS_URL = "/m/approvals"
+#: Waiting for an approval filed in a not-yet-committed transaction.
+_VISIBLE_ATTEMPTS = 3
+_VISIBLE_DELAY_S = 2.0
 
 
 class ApprovalNotificationHandler:
@@ -28,6 +33,7 @@ class ApprovalNotificationHandler:
 
     def __init__(self, session_factory=None, push=None, channel=None) -> None:  # noqa: ANN001
         self._subscribed = False
+        self._pending: set[asyncio.Task] = set()
         self._session_factory = session_factory or async_session
         if push is None:
             from life_graph.services.notifications.webpush import PushService
@@ -55,7 +61,7 @@ class ApprovalNotificationHandler:
         detail = (data.get("detail") or "")[:500]
 
         try:
-            await self._push.send_to_tenant(tenant_id, title, detail, _MOBILE_APPROVALS_URL)
+            await self._send_push(tenant_id, data, title, detail)
         except Exception:
             logger.warning("Push delivery of approval notification failed", exc_info=True)
 
@@ -73,6 +79,54 @@ class ApprovalNotificationHandler:
             )
         except Exception:
             logger.warning("Telegram delivery of approval notification failed", exc_info=True)
+
+    async def _send_push(self, tenant_id: str, data: dict, title: str, detail: str) -> None:
+        """With Approve / Reject buttons when the event names a pending approval
+        (services/notifications/approval_push.py); else the plain notice.
+
+        Some producers emit before their transaction commits, so the approval
+        may not be readable yet: then a background retry waits for it
+        (:meth:`_push_when_visible`) instead of holding up the producer.
+        """
+        approval_id = data.get("approval_id")
+        if approval_id and hasattr(self._push, "send_each"):
+            if await self._push_with_buttons(tenant_id, str(approval_id), title, detail):
+                return
+            task = asyncio.create_task(
+                self._push_when_visible(tenant_id, str(approval_id), title, detail)
+            )
+            self._pending.add(task)
+            task.add_done_callback(self._pending.discard)
+            return
+        await self._push.send_to_tenant(tenant_id, title, detail, _MOBILE_APPROVALS_URL)
+
+    async def _push_with_buttons(
+        self, tenant_id: str, approval_id: str, title: str, detail: str
+    ) -> bool:
+        sent = await push_approval(
+            self._push, self._session_factory, tenant_id, approval_id, title, detail
+        )
+        return sent is not None
+
+    async def _push_when_visible(
+        self,
+        tenant_id: str,
+        approval_id: str,
+        title: str,
+        detail: str,
+        *,
+        attempts: int = _VISIBLE_ATTEMPTS,
+        delay: float = _VISIBLE_DELAY_S,
+    ) -> None:
+        """Retry the button push a few times, then fall back to the plain notice."""
+        try:
+            for _ in range(attempts):
+                await asyncio.sleep(delay)
+                if await self._push_with_buttons(tenant_id, approval_id, title, detail):
+                    return
+            await self._push.send_to_tenant(tenant_id, title, detail, _MOBILE_APPROVALS_URL)
+        except Exception:
+            logger.warning("Push delivery of approval notification failed", exc_info=True)
 
 
 approval_notification_handler = ApprovalNotificationHandler()

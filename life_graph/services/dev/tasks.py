@@ -36,6 +36,7 @@ from life_graph.drivers.dispatch_stats import MAX_WIP_PER_PROJECT, MAX_WIP_PER_T
 from life_graph.drivers.execution_guard import recover_interrupted_dispatch
 from life_graph.models.db import AgentTask, Approval, VerificationRun
 from life_graph.services.dev import outcome_log, task_events
+from life_graph.services.notifications.decision_hash import diff_hash as _diff_hash
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import (
@@ -2162,6 +2163,10 @@ async def task_diff(session: AsyncSession, tenant_id: str, task_id: str) -> dict
                 if end_pos != -1:
                     files.append(line[start_pos:end_pos])
 
+    # The hash of the full diff, before the cap: what a decision made from
+    # this view is bound to (services/notifications/decision_hash.py).
+    full_hash = _diff_hash(diff_text) if diff_text else None
+
     # Cap the diff text
     truncated = False
     if len(diff_text) > TASK_DIFF_MAX_CHARS:
@@ -2176,6 +2181,7 @@ async def task_diff(session: AsyncSession, tenant_id: str, task_id: str) -> dict
         "files": files,
         "diff": diff_text,
         "truncated": truncated,
+        "diff_hash": full_hash,
     }
 
 

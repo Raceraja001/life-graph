@@ -25,6 +25,7 @@ from life_graph.services.dev import tasks as _dev_tasks
 from life_graph.services.dev.continuation import ContinueError, continue_task
 from life_graph.services.dev.dependencies import DependencyError
 from life_graph.services.dev.review_stages import latest_per_stage
+from life_graph.services.notifications.decision_hash import pending_decision_for_task
 from life_graph.storage.database import async_session
 
 logger = logging.getLogger(__name__)
@@ -848,16 +849,23 @@ async def get_dev_task_steps(task_id: str):
 )
 async def get_dev_task_diff(task_id: str):
     """From the task's newest driver_pr approval: branch, commits, changed
-    files and the diff (capped; ``truncated`` says so). 404 until the task
-    has landed a change."""
+    files and the diff (capped; ``truncated`` says so), ``diff_hash`` (SHA-256
+    of the full diff) and ``approval``: the pending PR / merge / deploy
+    approval it decides, with its ``decision_hash``, or null. 404 until the
+    task has landed a change."""
     from life_graph.services.dev import tasks as dev_tasks
 
     try:
         uuid.UUID(task_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="task_id must be a UUID") from exc
+    tenant_id = get_current_tenant_id()
     async with async_session() as session:
-        data = await dev_tasks.task_diff(session, get_current_tenant_id(), task_id)
+        data = await dev_tasks.task_diff(session, tenant_id, task_id)
+        if data is not None:
+            # What the phone diff view's Approve / Reject bar decides, and the
+            # hash it must send back (services/notifications/decision_hash.py).
+            data["approval"] = await pending_decision_for_task(session, tenant_id, task_id)
     if data is None:
         raise HTTPException(status_code=404, detail="No landed change for this dev task")
     return success_response(data=data)

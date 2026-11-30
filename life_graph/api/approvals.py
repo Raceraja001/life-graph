@@ -15,10 +15,10 @@ See docs/specs/approvals-feed.md.
 from __future__ import annotations
 
 import uuid
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,7 +38,9 @@ from life_graph.services.approvals import (
     ApprovalActionError,
     ApprovalAlreadyResolvedError,
     ApprovalService,
+    ApprovalStaleError,
 )
+from life_graph.services.notifications.decision_hash import STALE_DIFF
 from life_graph.storage.database import get_session
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
@@ -61,6 +63,11 @@ class ResolveBody(BaseModel):
     # (it holds the owner's key, so it must say so; X-Decided-By works too).
     # A non-owner credential is always a delegate. See approval_identity.decided_by.
     decided_by: Literal["owner", "delegate"] | None = None
+    # The decision hash the client was shown (GET /kernel/drivers/tasks/{id}/diff
+    # ``approval.decision_hash``, or a question card's ``decision_hash``).
+    # When given, the decision is refused (409 ``stale_diff``) if the
+    # approval now means something else. See services/notifications/decision_hash.py.
+    expected_hash: str | None = Field(None, max_length=64)
 
 
 @router.get("", summary="List items awaiting a decision")
@@ -150,14 +157,21 @@ async def _resolve(
 ):
     service = ApprovalService(session)
     note = _note(body)
-    retry = {"retry": True} if body is not None and body.retry else {}
+    retry: dict[str, Any] = {"retry": True} if body is not None and body.retry else {}
+    # Only sent when the client sent one, so a caller without it is unchanged.
+    stale_check: dict[str, Any] = (
+        {"expected_hash": body.expected_hash} if body and body.expected_hash else {}
+    )
     try:
         result = await service.resolve(
             tenant_id, approval_id, decision, note=note, resolved_by=resolved_by,
-            decided_by=decider, **retry,
+            decided_by=decider, **retry, **stale_check,
         )  # fmt: skip
     except LookupError:
         raise HTTPException(status_code=404, detail="Approval not found") from None
+    except ApprovalStaleError:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail=STALE_DIFF) from None
     except ApprovalAlreadyResolvedError as exc:
         raise HTTPException(status_code=409, detail=f"Approval already {exc}") from None
     except ApprovalActionError as exc:

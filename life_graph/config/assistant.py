@@ -101,6 +101,11 @@ class AssistantSettings(BaseModel):
     # VAPID contact (RFC 8292: a mailto: or https: URI). The default is a
     # placeholder; a deployment sets its own via LIFE_GRAPH_VAPID_SUBJECT.
     vapid_subject: str = "mailto:owner@example.invalid"
+    # How long the Approve / Reject buttons on an approval push stay good
+    # (services/notifications/action_tokens.py). Each is single-use and bound
+    # to the decision hash; past this a tap is refused and the app decides.
+    # The push itself is sent with the same TTL, so a late delivery is dropped.
+    push_action_token_minutes: int = 240
 
     # ── Telegram Bridge ─────────────────────────────────
     # Empty token disables the bridge entirely: the poller never starts and the
