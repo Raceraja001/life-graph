@@ -24,6 +24,7 @@ from life_graph.kernel.ambient import (
 from life_graph.models.db import JobRun, Memory
 from life_graph.runtime import get_scheduler_service
 from life_graph.services.ambient_context import build_ambient_input
+from life_graph.services.dev import review_notices
 from life_graph.storage.database import async_session
 
 logger = logging.getLogger(__name__)
@@ -715,9 +716,6 @@ async def decay_trust_scores(ctx: dict) -> dict:
 
 async def _close_settled_review_notices(approval_service) -> int:
     """services/dev/review_notices.py: "review task X" notices of settled tasks."""
-    from life_graph.services.dev import review_notices
-    from life_graph.storage.database import async_session
-
     try:
         return await review_notices.sweep(async_session, approval_service)
     except Exception:

@@ -164,7 +164,7 @@ async def test_dismiss_closes_the_tasks_notices(monkeypatch):
         seen.append((tenant_id, task_id))
         return 1
 
-    monkeypatch.setattr(rn, "close_for_task", close_for_task)
+    monkeypatch.setattr(dev_tasks.review_notices, "close_for_task", close_for_task)
     monkeypatch.setattr(dev_tasks.task_events, "emit", lambda *a, **k: None)
     monkeypatch.setattr(dev_tasks, "serialize", lambda task, approvals: {"id": str(task.id)})
 

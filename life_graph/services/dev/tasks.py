@@ -35,7 +35,7 @@ from life_graph.config import settings
 from life_graph.drivers.dispatch_stats import MAX_WIP_PER_PROJECT, MAX_WIP_PER_TENANT
 from life_graph.drivers.execution_guard import recover_interrupted_dispatch
 from life_graph.models.db import AgentTask, Approval, VerificationRun
-from life_graph.services.dev import outcome_log, task_events
+from life_graph.services.dev import outcome_log, review_notices, task_events
 from life_graph.services.notifications.decision_hash import diff_hash as _diff_hash
 
 if TYPE_CHECKING:
@@ -2058,9 +2058,7 @@ async def dismiss_task(
         data={**record, "from_stage": stage}, source="api",
     )  # fmt: skip
     # Its "review task X" notices are obsolete now (services/dev/review_notices.py).
-    from life_graph.services.dev.review_notices import close_for_task
-
-    await close_for_task(session_factory, tenant_id, task_id)
+    await review_notices.close_for_task(session_factory, tenant_id, task_id)
     return {**data, "dismissed": True, "dismissal": record}
 
 

@@ -28,6 +28,9 @@ from sqlalchemy import select
 
 from life_graph.autonomy.models import ApprovalQueueEntry
 from life_graph.models.db import AgentTask
+from life_graph.runtime import get_approval_service
+
+# A cycle: tasks.py calls close_for_task. Only attributes are read, at call time.
 from life_graph.services.dev import tasks as dev_tasks
 
 logger = logging.getLogger(__name__)
@@ -44,9 +47,9 @@ TERMINAL_OUTCOMES = {
     "landed": "landed",
     "pr_rejected": "rejected",
     "closed": "rejected",
-    dev_tasks.DISMISSED: "dismissed",
+    "dismissed": "dismissed",  # dev_tasks.DISMISSED
     "cancelled": "cancelled",
-    dev_tasks.NO_CHANGES: "no_changes",
+    "no_changes": "no_changes",  # dev_tasks.NO_CHANGES
 }
 MAX_SWEEP = 500
 
@@ -145,8 +148,6 @@ async def sweep(
 async def close_for_task(session_factory: Any, tenant_id: str, task_id: str) -> int:
     """:func:`sweep` for one task, best-effort (never fails the caller)."""
     try:
-        from life_graph.runtime import get_approval_service
-
         return await sweep(
             session_factory, get_approval_service(), tenant_id=tenant_id, task_id=task_id
         )
