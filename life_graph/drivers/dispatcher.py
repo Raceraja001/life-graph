@@ -75,6 +75,7 @@ from life_graph.drivers.seed_branches import (
     unresolved_markers,
 )
 from life_graph.drivers.steering import SteeringMixin
+from life_graph.drivers.triage_step import TriageMixin
 from life_graph.drivers.verify_chain import (  # noqa: F401  (re-exported)
     DEFAULT_VERIFY_CHAIN,
     _resolve_verify_chain,
@@ -445,6 +446,10 @@ class _DispatchRun:
     steer_turns: int = 0
     start_messages: list[str] = field(default_factory=list)
     start_messages_via: str = "instruction"
+    # The triage gate (drivers/triage_step.py): its verdict record, and whether
+    # it stopped the run before the driver (parked with a question, or unverified).
+    triage: dict[str, Any] | None = None
+    triage_halted: bool = False
 
 
 class TaskDispatcher(
@@ -455,6 +460,7 @@ class TaskDispatcher(
     ContinueRunMixin,
     LadderMixin,
     SteeringMixin,
+    TriageMixin,
 ):
     """Selects driver, enforces limits, runs verification, manages one-bounce.
 
@@ -522,6 +528,8 @@ class TaskDispatcher(
         2. Build the context packet, scoped to the persona   (_prepare_packet)
         3. Select driver, then the Governor budget gate       (_budget_gate)
         4. Dispatch in the resolved workdir                   (_run_driver)
+           4t. first, the readiness / bug triage gate: reproduce or
+               write criteria, else park with one question     (_triage_gate)
            4s. the owner's steering messages, one more turn   (_steer)
            4b. worktree .git link intact                      (_check_worktree_link)
            4c. a code task changed some file, or said nothing
@@ -651,6 +659,11 @@ class TaskDispatcher(
             # No transaction stays open across the agent run (_end_transaction).
             await self._end_transaction(session)
             await self._run_driver(run)
+            if run.triage_halted:
+                # Step 4t stopped it before the driver ran: parked with one
+                # question, or unverified (triage could not run). Nothing to
+                # verify or land; `finally` logs the outcome and drops the worktree.
+                return await self._stop_after_triage(run, commit=owns_session)
             await self._settle_start_messages(run)
             # Step 4s: the owner's steering messages, one more turn each
             # boundary (bounded, gated), before any check sees the worktree.
@@ -1102,6 +1115,9 @@ class TaskDispatcher(
                         "seed": [r.as_dict() for r in run.seed_results],
                     },
                 )
+                return
+            # Step 4t: is the task real and ready? (drivers/triage_step.py)
+            if await self._triage_gate(run):
                 return
         # Rate-limit rotation and stall retries happen inside (run_health.py).
         result, attempt = await self._drive(
