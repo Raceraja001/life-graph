@@ -65,6 +65,23 @@ async def night_shift_facts(
     return counts, failed, {t["id"]: t for t in tasks}
 
 
+def question_facts(tasks: dict[str, dict]) -> list[dict[str, str]]:
+    """Parked tasks that ask the owner one question (the triage gate), oldest first."""
+    out = []
+    for t in tasks.values():
+        question = t.get("question") or {}
+        if t.get("status") == "parked" and question.get("text"):
+            out.append(
+                {
+                    "id": t["id"],
+                    "title": night_shift.short_title(t.get("title")),
+                    "question": str(question["text"]),
+                    "asked_at": str(question.get("asked_at") or ""),
+                }
+            )
+    return sorted(out, key=lambda q: q["asked_at"])
+
+
 def breaker_facts(breakers: list[BreakerState], since: datetime) -> dict[str, Any]:
     tripped = 0
     for b in breakers:

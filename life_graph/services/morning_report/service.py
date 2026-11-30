@@ -90,6 +90,7 @@ async def build(
     facts = {
         "night_shift": counts,
         "failed_tasks": failed_tasks,
+        "questions": collect.question_facts(tasks),
         "breakers": breakers,
         "health_checks": checks,
         "releases": releases,

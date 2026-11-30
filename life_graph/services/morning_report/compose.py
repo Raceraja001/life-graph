@@ -60,6 +60,15 @@ def _night_shift(facts: dict[str, Any], lines: list[str], needs: list[dict]) -> 
         needs.append(_need("night_shift", label))
 
 
+def _questions(questions: list[dict[str, Any]], needs: list[dict]) -> None:
+    """A task the triage gate parked with one question: tap through to that task."""
+    for q in questions[:MAX_TITLES]:
+        needs.append(_need("task", f"{q['title']} asks you: {q['question']}", q["id"]))
+    more = len(questions) - MAX_TITLES
+    if more > 0:
+        needs.append(_need("night_shift", f"{_plural(more, 'more task')} asking you a question."))
+
+
 def _breakers(br: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
     if br["tripped"]:
         lines.append(f"Breakers: {_plural(br['tripped'], 'breaker')} tripped.")
@@ -134,6 +143,7 @@ def compose(facts: dict[str, Any]) -> dict[str, Any]:
     lines: list[str] = []
     needs: list[dict] = []
     _night_shift(facts, lines, needs)
+    _questions(facts.get("questions") or [], needs)
     _breakers(facts["breakers"], lines, needs)
     _health_checks(facts["health_checks"], lines, needs)
     rel = facts["releases"]
