@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-30 06:11 UTC` from `master` @ `57ad3f9`
+Generated `2026-11-30 07:38 UTC` from `feat/codex-task-runtime` @ `11ddbd51`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-11-30 06:11 UTC` from `master` @ `57ad3f9`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
-| Config settings | **397** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7555** in 761 files |
+| Config settings | **402** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7571** in 762 files |
 | Dashboard pages | **23** |
-| Python | 621 files, 185,792 lines |
+| Python | 621 files, 186,235 lines |
 
 ---
 
@@ -1132,16 +1132,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 591 | 6461 |
+| `tests/unit/` | 592 | 6477 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **761** | **7555** |
+| **total** | **762** | **7571** |
 
 ---
 
 ## Configuration
 
-397 settings, all overridable by environment variable.
+402 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1329,6 +1329,11 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_CODEX_BIN` | `'codex'` |
 | `LIFE_GRAPH_DRIVER_CODEX_MODEL` | `''` |
 | `LIFE_GRAPH_DRIVER_CODEX_TIMEOUT_SECONDS` | `1200` |
+| `LIFE_GRAPH_DRIVER_CODEX_SANDBOX` | `'none'` |
+| `LIFE_GRAPH_DRIVER_CODEX_SANDBOX_IMAGE` | `'life-graph-codex-driver:latest'` |
+| `LIFE_GRAPH_DRIVER_CODEX_SANDBOX_MEMORY` | `'4g'` |
+| `LIFE_GRAPH_DRIVER_CODEX_SANDBOX_CPUS` | `'4'` |
+| `LIFE_GRAPH_DRIVER_CODEX_RUNTIME_EGRESS_ALLOWLIST` | `'chatgpt.com,auth.openai.com,api.openai.com'` |
 | `LIFE_GRAPH_DRIVER_GEMINI_ENABLED` | `False` |
 | `LIFE_GRAPH_DRIVER_GEMINI_BIN` | `'gemini'` |
 | `LIFE_GRAPH_DRIVER_GEMINI_MODEL` | `''` |

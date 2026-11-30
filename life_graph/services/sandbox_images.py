@@ -10,7 +10,8 @@ said healthy, because nothing ever asked Docker.
   rebuilds a missing image from the commit its tag names: ``git archive
   <sha>`` of the life-graph checkout, then ``docker build --label
   life-graph.keep=true`` with that image's Dockerfile (the driver through
-  ``docker/claude-driver/build.sh <tag>``). At most one attempt per image per
+  ``docker/claude-driver/build.sh <tag>``, the codex driver through
+  ``docker/codex-driver/build.sh <tag>``). At most one attempt per image per
   hour, one rebuild at a time (a lock file). Each rebuild or failure is an
   automation notice (notification, Web Push, Telegram).
 * :func:`health_view` is ``/health``'s ``checks.sandbox_images``: the worker's
@@ -69,7 +70,8 @@ class ImageSpec:
 
     role: str
     image: str
-    #: "claude_driver" (build.sh) or a docker build context path in the repo.
+    #: "claude_driver" / "codex_driver" (their build.sh) or a docker build
+    #: context path in the repo.
     context: str
     dockerfile: str | None = None
 
@@ -122,14 +124,17 @@ async def cli_runner(argv: list[str], *, timeout: int, cwd: str | None = None) -
 
 def configured() -> list[ImageSpec]:
     """The images the configured sandboxes need ([] when no sandbox is on)."""
-    task_runtime = settings.driver_claude_sandbox == "task"
+    claude_task = settings.driver_claude_sandbox == "task"
+    codex_task = settings.driver_codex_sandbox == "task"
     verifier = settings.verifier_sandbox == "docker"
     out: list[ImageSpec] = []
-    if task_runtime:
+    if claude_task:
         out.append(
             ImageSpec("claude_driver", settings.driver_claude_sandbox_image, "claude_driver")
         )
-    if task_runtime or verifier:
+    if codex_task:
+        out.append(ImageSpec("codex_driver", settings.driver_codex_sandbox_image, "codex_driver"))
+    if claude_task or codex_task or verifier:
         # The task runtime's proxy; verifier setup also leaves through it.
         out.append(
             ImageSpec("egress", settings.driver_runtime_egress_image, ".", "Dockerfile.egress")
@@ -281,6 +286,8 @@ class RebuildError(Exception):
 def _build_argv(spec: ImageSpec) -> list[str]:
     if spec.context == "claude_driver":
         return ["bash", "docker/claude-driver/build.sh", spec.image]
+    if spec.context == "codex_driver":
+        return ["bash", "docker/codex-driver/build.sh", spec.image]
     argv = ["docker", "build", "--label", KEEP_LABEL, "-t", spec.image]
     if spec.dockerfile:
         argv += ["-f", spec.dockerfile]

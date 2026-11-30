@@ -143,7 +143,10 @@ async def test_the_legacy_copy_is_an_explicit_opt_in(tmp_path, monkeypatch):
 
 
 def test_only_the_driver_logins_pass_through_by_name():
-    assert {"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"} == sandbox.PASSTHROUGH_ENV_ALLOWED
+    # The two Claude logins, and a codex api_key account's key (drivers/codex.py).
+    assert {"ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CODEX_API_KEY"} == (
+        sandbox.PASSTHROUGH_ENV_ALLOWED
+    )
 
 
 def test_the_token_setting_counts_as_a_configured_secret(monkeypatch):

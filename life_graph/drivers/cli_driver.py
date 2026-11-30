@@ -29,10 +29,11 @@ from typing import TYPE_CHECKING, ClassVar
 from life_graph.drivers import accounts_hook
 from life_graph.drivers.base import ContextPacket, DriverResult
 from life_graph.drivers.cli_failure import classify_failure
-from life_graph.drivers.cli_run import CliProbe, cli_env, probe, resolve_binary, run_cli
+from life_graph.drivers.cli_run import CliProbe, CliRun, cli_env, probe, resolve_binary, run_cli
 from life_graph.drivers.steps import number
 from life_graph.drivers.workdir import remove_worktree, resolve_workdir
 from life_graph.services.dev import task_events
+from life_graph.services.dev.sandbox import SandboxUnavailableError
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -232,6 +233,38 @@ class SubscriptionCliDriver:
         """Driver-specific metadata (sandbox mode, approval mode...)."""
         return {}
 
+    def boundary(self) -> str:
+        """Where the CLI process runs: ``host``, or ``task`` (the per-task runtime)."""
+        return "host"
+
+    def run_binary(self) -> str | None:
+        """The binary path the argv starts with, or None when it is not installed."""
+        return resolve_binary(self.binary)
+
+    async def run_process(
+        self,
+        argv: list[str],
+        *,
+        cwd: Path,
+        env: dict[str, str],
+        timeout: int,
+        stdin: str,
+        on_stdout_line: _LiveSteps,
+        packet: ContextPacket,
+        lease: accounts_hook.AccountLease,
+        read_only: bool,
+        audit: dict,
+    ) -> CliRun:
+        """Run the CLI once. The host by default; a driver may run it elsewhere.
+
+        *audit* receives what the result's metadata should record about where
+        it ran. Raises SandboxUnavailableError when a configured boundary
+        cannot start (the run then fails closed, never on the host).
+        """
+        return await run_cli(
+            argv, cwd=cwd, env=env, timeout=timeout, stdin=stdin, on_stdout_line=on_stdout_line
+        )
+
     # ── Protocol ──────────────────────────────────────────────
 
     async def detect(self, force: bool = False) -> CliProbe:
@@ -329,7 +362,7 @@ class SubscriptionCliDriver:
         if refused is not None:
             refused.duration_ms = elapsed()
             return refused
-        binary = resolve_binary(self.binary)
+        binary = self.run_binary()
         if binary is None:
             return DriverResult(
                 success=False,
@@ -387,14 +420,32 @@ class SubscriptionCliDriver:
             )
             parser = self.new_parser()
             live = _LiveSteps(packet, parser, self.name)
+            audit: dict = {}
             try:
-                run = await run_cli(
+                run = await self.run_process(
                     argv,
                     cwd=cwd,
                     env=env,
                     timeout=timeout,
                     stdin=stdin,
                     on_stdout_line=live,
+                    packet=packet,
+                    lease=lease,
+                    read_only=read_only,
+                    audit=audit,
+                )
+            except SandboxUnavailableError as exc:
+                # Fail closed: the boundary was asked for and could not run.
+                return DriverResult(
+                    success=False,
+                    error=f"{self.name} sandbox unavailable: {exc}",
+                    duration_ms=elapsed(),
+                    metadata={
+                        "exit_status": "sandbox_unavailable",
+                        "driver": self.name,
+                        "boundary": self.boundary(),
+                        **audit,
+                    },
                 )
             except FileNotFoundError:
                 return DriverResult(
@@ -423,9 +474,10 @@ class SubscriptionCliDriver:
                 "steps": number(parsed.steps, tool_names=True),
                 "workdir": str(cwd),
                 "isolated": worktree is not None,
-                "boundary": "host",
+                "boundary": self.boundary(),
                 "read_only": read_only,
                 **self.run_metadata(read_only=read_only),
+                **audit,
             }
             if parsed.rate_limits:
                 metadata["rate_limits"] = parsed.rate_limits
