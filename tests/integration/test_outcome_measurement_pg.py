@@ -126,7 +126,13 @@ async def test_decision_and_keep_sample_flow():
             )
         ).scalar_one()
     assert sampled == 1
-    assert stats["by_driver"]["claude_code"] == {"kept": 0, "total": 1, "rate": 0.0}
+    cell = stats["by_driver"]["claude_code"]
+    assert (cell["kept"], cell["total"], cell["rate"], cell["n"]) == (0, 1, 0.0, 1)
+    assert cell["note"] == "too few labels"
+    # The draw stored the stratum; the overall rate is weighted by it.
+    assert stats["keep_rate"]["weighted"] is True and stats["keep_rate"]["rate"] == 0.0
+    (drawn,) = await _rows(task_id)
+    assert drawn.properties["keep_stratum"]["size"] >= 1
     assert stats["by_source"]["nightly"]["total"] == 1
     assert stats["panel_agreement"]["veto_and_down"] == 1
     (row,) = await _rows(task_id)

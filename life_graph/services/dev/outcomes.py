@@ -585,6 +585,9 @@ async def record_reverts(session_factory) -> list[dict[str, Any]]:
                         appr.tenant_id, agent, ACTION_TYPE, payload.get("project_id")
                     )
                 appr.payload = {**payload, "reverted": True}
+                await outcome_log.mark_reverted(
+                    session, appr.tenant_id, payload.get("task_id"), how="git_revert", sha=sha
+                )
                 reports.append({"reverted": sha[:8], "driver": driver, "kind": kind})
                 logger.warning(
                     "Merged agent change %s was reverted; counted against %s", sha[:8], driver
@@ -684,6 +687,13 @@ async def check_rollforward(session: AsyncSession, merge_approval: Approval) -> 
         return {"skipped": f"could not read revert PR state: {exc}"}
     if state != "MERGED":
         return {"revert_state": state}
+    await outcome_log.mark_reverted(
+        session,
+        merge_approval.tenant_id,
+        payload.get("task_id"),
+        how="revert_pr",
+        sha=str(payload.get("merge_commit") or ""),
+    )
 
     instruction = payload.get("instruction")
     project_id = payload.get("project_id")

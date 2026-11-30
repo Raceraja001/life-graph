@@ -436,6 +436,9 @@ class _DispatchRun:
     outcome_logged: bool = False
     # The review panel's stored record (review_stages._store_panel), for the outcome row.
     panel_record: dict[str, Any] | None = None
+    # A team worker's retry (services/dev/team_rungs.apply_team_rung): the attempt
+    # it replaces, from which rung to which, and why (properties.team_retry).
+    team_retry: dict[str, Any] | None = None
     # Steering messages (2026-11-28, drivers/steering.py): the steering turns
     # this dispatch ran, and the messages its start carried (marked delivered
     # once the driver was called) and where they went.

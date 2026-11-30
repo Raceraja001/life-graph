@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import select
 
 from life_graph.core.redaction import redact_secrets
+from life_graph.drivers.escalation import Rung
 from life_graph.drivers.plan_spec import TIERS
 from life_graph.models.db import AgentTask, DevTaskGroup
 from life_graph.services.dev import task_events, team_notes, team_rungs
@@ -261,6 +262,17 @@ async def create_attempt(
         else:
             choice = await picker.for_retry(ran_on)
         new_props.update(choice.pin())
+        new_props["team_escalation"] = team_rungs.retry_escalation(
+            picker.ladder(),
+            ran_on if isinstance(ran_on, Rung) else None,
+            choice,
+            attempt=attempt,
+            replaces=str(old.id),
+            plan_task_id=props.get("plan_task_id"),
+            reason=redact_secrets(str(reason or "failed"))[:200],
+            by=by,
+            tier=tier,
+        )
         new_props["team_retry_reason"] = redact_secrets(str(reason or "failed"))[:500]
         new_props["team_retry_by"] = by
         new_props["team_retry_why"] = choice.why[:300]
