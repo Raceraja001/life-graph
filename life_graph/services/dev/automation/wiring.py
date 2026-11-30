@@ -46,6 +46,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 NOTICE_URL = "/m"
+#: Notice kinds filed as important notifications (the rest are info).
+IMPORTANT_KINDS = frozenset({"breaker", "sandbox_images"})
 
 
 class DevTasks:
@@ -225,6 +227,7 @@ class NoticeHandler:
         kind = str(data.get("kind") or "notice")
         title = str(data.get("title") or "Automation")[:500]
         body = str(data.get("body") or "")
+        url = data.get("url") if isinstance(data.get("url"), str) else NOTICE_URL
         engine, push, channel = self._deps()
         meta = {k: v for k, v in data.items() if k not in ("tenant_id", "title", "body")}
         try:
@@ -232,14 +235,14 @@ class NoticeHandler:
                 tenant_id,
                 title,
                 body=body,
-                priority="important" if kind == "breaker" else "info",
+                priority="important" if kind in IMPORTANT_KINDS else "info",
                 source_type=f"dev_automation_{kind}",
                 metadata=meta,
             )
         except Exception:  # noqa: BLE001
             logger.warning("Automation notification create failed", exc_info=True)
         try:
-            await push.send_to_tenant(tenant_id, title, body[:500], NOTICE_URL)
+            await push.send_to_tenant(tenant_id, title, body[:500], url)
         except Exception:  # noqa: BLE001
             logger.warning("Automation notice push failed", exc_info=True)
         try:

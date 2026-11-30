@@ -210,6 +210,30 @@ class DriverSettings(BaseModel):
     # Comma-separated tenant ids; empty = every tenant that created a dev
     # task in the last 30 days.
     runtime_health_alert_tenants: str = ""
+    # Sandbox image health (services/sandbox_images.py): the worker checks the
+    # configured sandbox images exist at startup and every 15 minutes, and
+    # /health reports checks.sandbox_images (degraded when one is missing).
+    # On 2026-11-29 all four vanished overnight and every sandboxed task failed
+    # while /health said healthy. A missing image is rebuilt from the commit
+    # its tag names (at most one attempt per image per hour, under a lock);
+    # an unparseable tag or a failed build stays degraded and notifies, and
+    # never means running without the sandbox.
+    sandbox_images_check_enabled: bool = True
+    sandbox_images_auto_rebuild: bool = True
+    # The life-graph git checkout `git archive <sha>` reads; "" = the one this
+    # package runs from.
+    sandbox_images_repo_dir: str = ""
+    # Check state, rebuild attempts and the lock; "" = ~/.cache/life-graph.
+    sandbox_images_state_dir: str = ""
+    sandbox_images_build_timeout: int = Field(1800, ge=60)
+    # Daily morning report (services/morning_report): at this owner-local time
+    # (the automation timezone, else user_timezone) a plain-English report of
+    # the last 24 hours is stored and sent as an automation notice
+    # (notification, Web Push, Telegram). Tenants: comma-separated, empty =
+    # the runtime_health_alert_tenants rule.
+    morning_report_enabled: bool = True
+    morning_report_time: str = "06:30"
+    morning_report_tenants: str = ""
 
     # ── Agent runs: trajectories, review, PRs, sandboxes ──
     # Per-step content cap for recorded agent runs (services/dev/trajectories.py).
