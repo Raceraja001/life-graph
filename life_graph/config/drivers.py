@@ -316,6 +316,12 @@ class DriverSettings(BaseModel):
     # push races to back-to-back merges; it opened three false reverts
     # (#492-#494, 2026-11-29).
     post_merge_ci_ignored_checks: str = "state-doc"
+    # Flaky-CI rerun (services/dev/flaky_ci.py): before a failed CI job costs a
+    # PR-feedback round, a revert PR or a stuck auto-merge, re-run just that
+    # job when its log matches a known-flaky pattern (npm registry 404/timeout,
+    # Postgres shutdown, stale status, runner TLS timeout); at most 3 per head
+    # commit, each recorded with its evidence. Unknown failures never rerun.
+    driver_flaky_ci_rerun_enabled: bool = True
     # Where verifiers execute agent-written code (tests, linters). "none" runs
     # them on the host as this process's user; "docker" runs each check in a
     # locked-down container (life_graph/services/dev/sandbox.py). With "docker",

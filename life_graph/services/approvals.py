@@ -24,8 +24,9 @@ from life_graph.core.events import EventType, event_bus
 from life_graph.core.tenant import get_scoped
 from life_graph.models.db import Approval, Memory, Project
 from life_graph.self_improving.models import OptimizationRun, PromptVersion
-from life_graph.services.dev import teams
+from life_graph.services.dev import flaky_ci, teams
 from life_graph.services.dev.autonomy_policy import with_policy_note
+from life_graph.services.dev.github_pr import FailingChecksError
 from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
 from life_graph.services.memory import links, supersession
 
@@ -548,6 +549,10 @@ class ApprovalService:
             await self._apply_driver_merge(merge_appr, True)
         except ApprovalActionError as exc:
             logger.warning("Auto-merge failed, left for approval: %s", exc)
+            if isinstance(exc.__cause__, FailingChecksError):
+                # Known-flaky failures only: re-run those jobs; the sweep
+                # (retry_auto_merges) tries the merge again afterwards.
+                await flaky_ci.landing_pass(self.session, merge_appr, exc.__cause__)
             return
         merge_appr.status = "approved"
         merge_appr.resolved_at = datetime.now(UTC)
