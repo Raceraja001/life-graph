@@ -216,6 +216,8 @@ class WorkerSettings:
         "life_graph.workers.telegram.purge_telegram_pairing_codes",
         "life_graph.workers.capture_sweep.sweep_stuck_captures",
         "life_graph.workers.runtime_health.check_runtime_health",
+        "life_graph.workers.sandbox_images.check_sandbox_images",
+        "life_graph.workers.morning_report.send_morning_reports",
         "life_graph.workers.episodes.write_daily_episodes",
         "life_graph.workers.claude_code_sessions.close_claude_code_sessions",
         "life_graph.workers.due_notifications.write_due_notifications",
@@ -289,6 +291,23 @@ class WorkerSettings:
             "life_graph.workers.runtime_health.check_runtime_health",
             minute={3, 13, 23, 33, 43, 53},
             run_at_startup=False,
+        ),
+        # Sandbox images present? (services/sandbox_images.py). At startup and
+        # every 15 minutes; a missing one is rebuilt from its tag's commit, at
+        # most once an hour per image -- a build can take minutes.
+        cron(
+            "life_graph.workers.sandbox_images.check_sandbox_images",
+            minute={7, 22, 37, 52},
+            run_at_startup=True,
+            timeout=3600,
+        ),
+        # The morning report (services/morning_report): due at
+        # morning_report_time owner-local; checked every 5 minutes, once a day.
+        cron(
+            "life_graph.workers.morning_report.send_morning_reports",
+            minute=set(range(1, 60, 5)),
+            run_at_startup=False,
+            timeout=300,
         ),
         # Ended or idle Claude Code sessions are summarised and consolidated
         # (services/claude_code_sessions.py).
