@@ -26,8 +26,10 @@ async def morning_reports(
 ) -> dict[str, Any]:
     """``?latest=1`` → ``{"report": Report | null}``; otherwise ``{"items":
     [Report]}``, newest first. A report has ``date`` (owner-local), ``summary``,
-    ``lines``, ``needs_you`` and the facts behind them: ``night_shift``,
-    ``breakers``, ``health_checks``, ``releases``, ``images``, ``keep_sample``."""
+    ``lines``, ``needs_you`` (text), ``needs_you_items`` (the same, each with
+    ``{kind, id?, label}``: where a tap goes, see morning_report/compose.py) and
+    the facts behind them: ``night_shift``, ``breakers``, ``health_checks``,
+    ``releases``, ``images``, ``keep_sample``, ``external_checks``."""
     tenant_id = get_current_tenant_id()
     async with async_session() as session:
         items = await store.history(session, tenant_id, 1 if latest else limit)
