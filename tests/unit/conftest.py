@@ -29,6 +29,20 @@ def _kill_switch_no_config_row(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _triage_gate_off(request, monkeypatch):
+    """The triage gate (drivers/triage_step.py) reads the task row and calls a local model
+    before a dispatch; unit tests have neither. Dispatcher tests written before it existed
+    expect the driver to run straight away. A module that tests the gate sets
+    ``REAL_TRIAGE = True``.
+    """
+    if getattr(request.module, "REAL_TRIAGE", False):
+        return
+    from life_graph.config import settings
+
+    monkeypatch.setattr(settings, "driver_triage_enabled", False)
+
+
+@pytest.fixture(autouse=True)
 def _no_dev_task_event_writes(request, monkeypatch):
     """Dev-task events stay in memory; unit tests have no database.
 

@@ -586,7 +586,11 @@ async def _run(
             if park.get("infra"):
                 props["infra_retries"] = int(props.get("infra_retries") or 0) + 1
             task.completed_at = None
-            note = f"{error} -- resumes at {park.get('resume_at')}"
+            note = (
+                f"{error} -- waiting for the owner's answer"
+                if park.get("awaits_answer")
+                else f"{error} -- resumes at {park.get('resume_at')}"
+            )
         else:
             task.completed_at = datetime.now(UTC)
             note = error
@@ -1024,6 +1028,17 @@ def _pinned_driver(persona: str | None) -> str | None:
     return None
 
 
+def _triage_view(record: Any) -> dict[str, Any] | None:
+    """``properties.triage`` for the API: the verdict and evidence, not the test source."""
+    if not isinstance(record, dict):
+        return None
+    view = {k: v for k, v in record.items() if k != "repro"}
+    repro = record.get("repro")
+    if isinstance(repro, dict):
+        view["repro"] = {k: v for k, v in repro.items() if k != "content"}
+    return view
+
+
 def serialize(task: AgentTask, approvals: list[Approval]) -> dict[str, Any]:
     result = task.result or {}
     metadata = result.get("metadata") or {}
@@ -1082,7 +1097,13 @@ def serialize(task: AgentTask, approvals: list[Approval]) -> dict[str, Any]:
         # Why a queued task has not started (claim-time WIP limits).
         "waiting": props.get("waiting") if task.status == "queued" else None,
         # Waiting for a plan limit to reset (Phase 3b part 2): resume_at, reason.
+        # A triage park has awaits_answer and no resume_at.
         "park": props.get("park") if task.status == PARKED else None,
+        # The one question a parked task asks the owner ({text, options?,
+        # asked_by: "triage", verdict, asked_at}; drivers/triage_step.py).
+        "question": props.get("question") if task.status == PARKED else None,
+        # The readiness / bug triage verdict, without the test's source.
+        "triage": _triage_view(props.get("triage")),
         # Whether continue_task can resume this task's session (no paths here).
         "continuation": _continuation_view(props.get("continuation")),
         # Phase 4b: what it waits for, which team or arena race it belongs to.
@@ -1845,7 +1866,12 @@ async def _after_queued_run(
 
 
 def _park_due(task: AgentTask, now: datetime) -> bool:
-    resume = ((task.properties or {}).get("park") or {}).get("resume_at")
+    park = (task.properties or {}).get("park") or {}
+    if park.get("awaits_answer"):
+        # Parked by the triage gate with a question (properties.question): only
+        # the owner releases it (an answer, or "resume now"), never the clock.
+        return False
+    resume = park.get("resume_at")
     if not isinstance(resume, str):
         return True  # a park with no time: resume rather than wait forever
     try:
@@ -1859,6 +1885,13 @@ def _unpark(task: AgentTask, note: str, *, now: datetime, start_now: bool = Fals
     props = dict(task.properties or {})
     park = props.pop("park", None) or {}
     props["unparked"] = {"at": now.isoformat(), "resume_at": park.get("resume_at"), "note": note}
+    if park.get("awaits_answer") and start_now:
+        # The owner resumed a task triage parked: their call, so the next run
+        # skips triage (drivers/triage_step.py) and carries any answer given.
+        props["triage"] = {**(props.get("triage") or {}), "resumed_by_owner": now.isoformat()}
+        question = props.get("question")
+        if isinstance(question, dict) and not question.get("resolved_at"):
+            props["question"] = {**question, "resolved_at": now.isoformat(), "resolved_by": "owner"}
     if park.get("infra") and park.get("driver"):
         props["infra_retry_driver"] = park["driver"]
     if start_now:

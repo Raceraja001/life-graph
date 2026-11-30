@@ -306,6 +306,16 @@ class DriverSettings(BaseModel):
     # 2026-11-29 queue: 61 nightly test tasks failed twice on gpt-oss:20b.
     # Empty = off.
     driver_tests_start_rung: str = "local:ollama_chat/qwen3-coder:30b"
+    # Readiness / bug triage gate (services/dev/triage.py, wave 1 item 1):
+    # before an unattended intake, night-shift or bug/fix task runs, a local
+    # model reproduces the bug with a test that must FAIL on the base commit,
+    # or writes 2-5 acceptance criteria; when it cannot, the task is parked
+    # with one question for the owner. Triage that cannot run sends the task
+    # to a person (never on as if it passed). Local models only.
+    driver_triage_enabled: bool = True
+    driver_triage_model: str = "ollama_chat/qwen3-coder:30b"
+    # One model call's time limit; a timeout means triage could not run.
+    driver_triage_timeout_seconds: float = Field(240.0, gt=0)
     driver_pr_description_model: str | None = None  # None = agent_llm_model
     # GitHub CLI used to push approved task branches and open PRs; it must be
     # logged in (`gh auth login`) as the user this process runs as.

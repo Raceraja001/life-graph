@@ -343,6 +343,15 @@ class DevTaskCreate(BaseModel):
             "Unknown ids or a cycle: 422."
         ),
     )
+    triage: bool = Field(
+        False,
+        description=(
+            "Run the readiness / bug triage gate first even though you started it: "
+            "reproduce the bug with a test that fails on the base commit (or write "
+            "acceptance criteria), else park the task with one question. Unattended "
+            "intake, night-shift and bug/fix tasks always get it."
+        ),
+    )
     team_worker_persona: str | None = Field(
         None,
         min_length=1,
@@ -405,6 +414,7 @@ async def create_dev_task(body: DevTaskCreate, request: Request):
             timeout_seconds=body.timeout_seconds,
             properties={
                 "requested_by": resolver(request),
+                **({"triage_requested": True} if body.triage else {}),
                 # Team upgrades (2026-11-28): the plan's worker defaults.
                 **(
                     {

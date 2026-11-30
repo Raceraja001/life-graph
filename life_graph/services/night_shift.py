@@ -101,6 +101,9 @@ async def report(
         elif t["stage"] == NO_CHANGES and t["status"] == "completed":
             if settled and settled >= since:
                 no_changes.append({**item, "reason": summary_of(t.get("output"))})
+        elif t["status"] == "parked" and (t.get("question") or {}).get("text"):
+            # Parked by the triage gate with one question for the owner.
+            waiting.append({**item, "reason": f"asks you: {t['question']['text']}"})
         elif t["stage"] in WAITING:
             waiting.append({**item, "reason": await _waiting_reason(session, tenant_id, t)})
         elif t["stage"] == DISMISSED:

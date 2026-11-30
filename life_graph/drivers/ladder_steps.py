@@ -28,6 +28,7 @@ from life_graph.config import settings
 from life_graph.core.budget import BudgetCategory
 from life_graph.drivers import accounts_hook, climb_audit, escalation
 from life_graph.drivers.registry import billing_of, driver_registry
+from life_graph.drivers.triage_step import log_record
 from life_graph.services.dev import outcome_log, task_events, test_target
 from life_graph.services.governor import governor
 
@@ -522,6 +523,8 @@ class LadderMixin:
                     ),
                     "billing": billing_of(run.driver) if run.driver is not None else None,
                     "team_retry": run.team_retry,
+                    # The readiness / bug triage verdict (drivers/triage_step.py).
+                    "triage": log_record(run.triage),
                 }.items()
                 if v is not None
             },
