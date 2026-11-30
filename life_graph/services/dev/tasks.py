@@ -2009,6 +2009,8 @@ async def dismiss_task(
 ) -> dict[str, Any] | None:
     """The owner's "dismiss": a finished task stuck in ``needs_review``,
     ``failed`` or ``pr_rejected`` is acknowledged and leaves the waiting lists.
+    A task the triage gate parked with a question (``park.awaits_answer``) is
+    dropped: it leaves the park and ends ``cancelled``, never having run.
     A ``pr_rejected`` task's outcome row keeps its rejection (no ``dismissed``
     decision is logged over it).
 
@@ -2037,13 +2039,28 @@ async def dismiss_task(
         approvals = (await _approvals_by_task(session, tenant_id, [task_id])).get(task_id, [])
         stage = _stage(task, approvals)
         refusal = {"id": task_id, "status": task.status, "stage": stage, "dismissed": False}
-        if task.status not in DISMISSABLE_STATUSES or stage not in DISMISSABLE_STAGES:
+        # Parked by the triage gate, waiting for the owner's answer: never ran,
+        # so dropping it is a dismissal too (the questions API's drop option).
+        awaiting = task.status == PARKED and bool(
+            ((task.properties or {}).get("park") or {}).get("awaits_answer")
+        )
+        if not awaiting and (
+            task.status not in DISMISSABLE_STATUSES or stage not in DISMISSABLE_STAGES
+        ):
             return {**refusal, "reason": f"Dev task is {task.status} at stage {stage}"}
         if any(a.status == "pending" for a in approvals):
             return {**refusal, "reason": "Dev task has a pending approval; decide that instead"}
         who = decided_by if decided_by in outcome_log.DECIDERS else outcome_log.decided_by_for(by)
-        record = {"by": by, "decided_by": who, "at": datetime.now(UTC).isoformat(), "note": note}
-        task.properties = {**(task.properties or {}), "dismissed": record}
+        now = datetime.now(UTC)
+        record = {"by": by, "decided_by": who, "at": now.isoformat(), "note": note}
+        props = {**(task.properties or {}), "dismissed": record}
+        if awaiting:
+            # Off the park (release_parked never sees it again), finished as cancelled.
+            props.pop("park", None)
+            task.status = "cancelled"
+            task.completed_at = now
+            task.status_history = _history(task, "cancelled", note or "dismissed while parked")
+        task.properties = props
         if stage != "pr_rejected":
             # A rejected PR already settled the outcome row (owner_decision
             # pr_rejected, and who rejected it): acknowledging it later must
