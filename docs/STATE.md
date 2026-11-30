@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-11-29 15:19 UTC` from `master` @ `51f0c6a`
+Generated `2026-11-29 17:28 UTC` from `router-measure` @ `a8ca224d`
 
 ---
 
@@ -18,15 +18,15 @@ Generated `2026-11-29 15:19 UTC` from `master` @ `51f0c6a`
 |---|---|
 | HTTP operations | **451** across 388 paths, 49 tags |
 | Database tables | **101** |
-| Migrations | **70** (head: `070_outcome_decided_by`) |
+| Migrations | **71** (head: `071_outcome_reverted`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **38** |
 | Config settings | **387** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7479** in 756 files |
+| Test functions | **7507** in 758 files |
 | Dashboard pages | **23** |
-| Python | 608 files, 183,383 lines |
+| Python | 610 files, 184,001 lines |
 
 ---
 
@@ -764,7 +764,7 @@ Generated `2026-11-29 15:19 UTC` from `master` @ `51f0c6a`
 | `dev_automation_settings` | 6 | ✓ | `066_dev_automation` |
 | `dev_backlog` | 14 | ✓ | `066_dev_automation` |
 | `dev_intake_sources` | 15 | ✓ | `066_dev_automation` |
-| `dev_outcome_log` | 35 | ✓ | `068_dev_outcome_log` |
+| `dev_outcome_log` | 37 | ✓ | `068_dev_outcome_log` |
 | `dev_schedule_runs` | 11 | ✓ | `066_dev_automation` |
 | `dev_schedules` | 13 | ✓ | `066_dev_automation` |
 | `dev_task_events` | 9 | ✓ | `060_dev_task_events` |
@@ -1115,9 +1115,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-70 revisions, head `070_outcome_decided_by`.
+71 revisions, head `071_outcome_reverted`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted`
 
 ---
 
@@ -1127,10 +1127,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 586 | 6385 |
+| `tests/unit/` | 588 | 6413 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **756** | **7479** |
+| **total** | **758** | **7507** |
 
 ---
 

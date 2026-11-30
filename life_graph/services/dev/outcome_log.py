@@ -31,6 +31,7 @@ from sqlalchemy import String, cast, func, select
 
 from life_graph.models.db import AgentTask
 from life_graph.models.dev_outcomes import DevOutcomeLog
+from life_graph.services.dev import routing_stats
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -249,6 +250,52 @@ async def record_decision(
         return True
     except Exception:
         logger.debug("Could not log the decision for %s", task_id, exc_info=True)
+        return False
+
+
+async def mark_reverted(
+    session: AsyncSession,
+    tenant_id: str,
+    task_id: Any,
+    *,
+    how: str,
+    sha: str | None = None,
+) -> bool:
+    """Flag the task's latest logged dispatch as reverted (in *session*).
+
+    *how*: ``git_revert`` (a "This reverts commit" seen in the project's
+    clone) or ``revert_pr`` (the post-merge CI revert PR merged). Sets
+    ``reverted`` / ``reverted_at`` once and ``properties.revert``. Runs in a
+    savepoint; True when a row was flagged now.
+    """
+    if not task_id:
+        return False
+    try:
+        async with session.begin_nested():
+            row = (
+                await session.execute(
+                    select(DevOutcomeLog)
+                    .where(
+                        DevOutcomeLog.tenant_id == tenant_id,
+                        DevOutcomeLog.task_id == str(task_id),
+                    )
+                    .order_by(DevOutcomeLog.created_at.desc())
+                    .limit(1)
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if row is None or row.reverted:
+                return False
+            now = datetime.now(UTC)
+            row.reverted = True
+            row.reverted_at = now
+            row.properties = {
+                **(row.properties or {}),
+                "revert": {"how": how, "sha": (sha or "")[:40] or None, "at": now.isoformat()},
+            }
+        return True
+    except Exception:
+        logger.debug("Could not flag %s as reverted", task_id, exc_info=True)
         return False
 
 
@@ -477,7 +524,17 @@ def _row_dict(r: DevOutcomeLog) -> dict[str, Any]:
         "decided_by": r.decided_by,
         "decisions": list((r.properties or {}).get("decisions") or []),
         "keep": r.keep,
+        "keep_by": ((r.properties or {}).get("keep") or {}).get("decided_by"),
+        "keep_weight": routing_stats.keep_weight((r.properties or {}).get("keep_stratum")),
         "review_panel": (r.properties or {}).get("review_panel"),
+        "reverted": bool(r.reverted),
+        # Measurement only (drivers/climb_audit.py): why it did not climb, the
+        # pin vs the shadow tier, the compute it ran on, a team retry's climb.
+        "climb": (r.properties or {}).get("climb"),
+        "pin_override": (r.properties or {}).get("pin_override"),
+        "billing": (r.properties or {}).get("billing"),
+        "team_retry": (r.properties or {}).get("team_retry"),
+        "undispatched": bool((r.properties or {}).get("undispatched")),
         "duration_ms": r.duration_ms,
         "cost_usd": r.cost_usd,
         "shadow": {"tier": r.shadow_tier, "reasons": list(r.shadow_reasons or [])},
@@ -505,6 +562,9 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "review_skipped": sum(1 for r in rows if r["review_verdict"] == "skipped"),
         "shadow_agrees": sum(1 for r in shadowed if r["shadow"]["tier"] == r["final"]["tier"]),
         "shadow_compared": len(shadowed),
+        "reverted": sum(1 for r in rows if r.get("reverted")),
+        # Each rate with its n, a Wilson 95% interval and "enough" (routing_stats).
+        "measures": routing_stats.measures(rows),
     }
 
 
