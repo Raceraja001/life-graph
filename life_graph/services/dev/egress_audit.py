@@ -48,7 +48,9 @@ _UPSTREAM = re.compile(
     r"^egress upstream (?P<dest>\S+) \(pinned (?P<ip>[^)]*)\) unreachable: (?P<reason>.*)$"
 )
 _CONN_FAILED = re.compile(r"^egress proxy connection failed: (?P<reason>.*)$")
-_SERVING = re.compile(r"^browser egress proxy (serving|stopping)")
+# Lifecycle lines, including the start-up "bound to 0.0.0.0" notice every
+# task-runtime proxy logs (it is contained by its bridge): not audit records.
+_SERVING = re.compile(r"^browser egress proxy (serving|stopping|is bound to)")
 
 
 def _clip(text: str) -> str:
