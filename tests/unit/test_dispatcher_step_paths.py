@@ -201,6 +201,43 @@ async def test_a_check_that_could_not_run_escalates_without_a_bounce(wired, monk
 
 
 @pytest.mark.asyncio
+async def test_a_failed_check_outranks_one_that_could_not_run(wired, monkeypatch):
+    """Task df3c3072: tests_pass failed and names_resolve could not run. The failure must
+    bounce and then need review as failed, not go to the owner as UNVERIFIED work."""
+    build, record = wired
+    missing = VerifierResult("names_resolve", False, {"note": "mypy exited 2"}, inconclusive=True)
+    failing = VerifierResult("tests_pass", False, {"output": "1 failed"})
+    monkeypatch.setattr(disp_mod, "verifier_chain", _Chain([missing, failing]))
+    fixes: list[int] = []
+
+    async def _autofix(*_a, **_k):
+        fixes.append(1)
+        return {}
+
+    monkeypatch.setattr(disp_mod, "mechanical_autofix", _autofix)
+    disp = build(_Driver())
+    bounced: list[list] = []
+
+    async def _bounce(**kw):
+        bounced.append(kw["failure_report"])
+        kw["run"].bounce_outcome = "verify_failed"
+        return None
+
+    monkeypatch.setattr(disp, "_bounce_task", _bounce)
+    monkeypatch.setattr(disp, "_climb", _noop)
+
+    result = await _dispatch(disp, verify_chain=["names_resolve", "tests_pass"])
+
+    assert fixes == [1]  # the free ruff pass still runs on a real failure
+    assert bounced == [[missing, failing]]
+    assert result.success is False
+    assert result.error == "Verification failed after bounce — needs human review"
+    assert "unverifiable" not in result.metadata
+    assert EventType.VERIFICATION_FAILED in record["events"]
+    assert record["approvals"] == [[missing, failing]]
+
+
+@pytest.mark.asyncio
 async def test_a_second_opinion_dissent_blocks_landing(wired, monkeypatch):
     build, record = wired
     monkeypatch.setattr(disp_mod, "verifier_chain", _Chain([VerifierResult("lint", True, {})]))

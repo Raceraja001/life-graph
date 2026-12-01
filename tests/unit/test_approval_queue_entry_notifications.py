@@ -74,3 +74,20 @@ async def test_verification_failed_entry_notifies(captured):
     assert len(captured) == 1
     assert captured[0].payload["kind"] == "driver_verification_failed"
     assert "tests_pass" in captured[0].payload["detail"]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_check_outranks_an_unavailable_one_in_the_entry(captured):
+    disp = TaskDispatcher(session_factory=lambda: _FakeSession(), event_bus=event_bus)
+    session = _FakeSession()
+    results = [
+        VerifierResult("names_resolve", False, {}, inconclusive=True),
+        VerifierResult("tests_pass", False, {}),
+    ]
+
+    await disp._create_approval_entry("t1", "task-df3", "local", results, session)
+
+    assert captured[0].payload["kind"] == "driver_verification_failed"
+    detail = captured[0].payload["detail"]
+    assert "Failures: tests_pass" in detail and "Also not run: names_resolve" in detail
+    assert "UNVERIFIED" not in detail
