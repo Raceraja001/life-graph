@@ -98,6 +98,7 @@ from life_graph.services.dev.second_opinion import ReviewVerdict
 from life_graph.services.dev.verifiers import (  # noqa: F401  (failure_text: re-exported)
     BOUNCE_TASK_MARKER,
     VerifierResult,
+    failed_checks,
     failure_text,
     mechanical_autofix,
     verifier_chain,
@@ -1402,7 +1403,7 @@ class TaskDispatcher(
         # have resolved for free. Skipped when there's nothing to
         # gain: a clean result, or one that's only inconclusive
         # (ruff can't make a missing tool appear).
-        if not verifier_chain.all_passed(v_results) and not verifier_chain.inconclusive(v_results):
+        if failed_checks(v_results):
             autofix = await mechanical_autofix(run.workdir, task_context)
             if autofix.get("fixed") and autofix.get("candidates"):
                 logger.info(
@@ -1421,8 +1422,16 @@ class TaskDispatcher(
         await self._record_verification(run.tenant_id, run.task_id, 1, v_results, run.session)
 
         run.verifier_results = list(v_results)
+        # A check that ran and failed outranks one that could not run: the
+        # change is known bad, so it bounces (then needs review as failed)
+        # instead of going to the owner as UNVERIFIED work to approve. Task
+        # df3c3072 (2026-12-01): tests_pass failed, names_resolve could not
+        # run, and the unavailable gate won.
         run.unverifiable = verifier_chain.inconclusive(v_results)
-        if run.unverifiable:
+        if failed_checks(v_results):
+            run.unverifiable = []
+            await self._bounce_or_escalate(run, v_results)
+        elif run.unverifiable:
             await self._escalate_unverifiable(run, v_results)
         elif not verifier_chain.all_passed(v_results):
             await self._bounce_or_escalate(run, v_results)
@@ -2238,7 +2247,7 @@ class TaskDispatcher(
         v_results = await verifier_chain.run_chain(verify_chain, workdir, task_context)
         # The same free ruff pass as before the bounce: the retry's own lint
         # (an unsorted import, task 144b5ed2) is no reason to fail it.
-        if not verifier_chain.all_passed(v_results) and not verifier_chain.inconclusive(v_results):
+        if failed_checks(v_results):
             autofix = await mechanical_autofix(workdir, task_context)
             if autofix.get("fixed") and autofix.get("candidates"):
                 v_results = await verifier_chain.run_chain(verify_chain, workdir, task_context)
