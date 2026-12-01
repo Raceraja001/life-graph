@@ -360,6 +360,11 @@ class DriverSettings(BaseModel):
     # Postgres shutdown, stale status, runner TLS timeout); at most 3 per head
     # commit, each recorded with its evidence. Unknown failures never rerun.
     driver_flaky_ci_rerun_enabled: bool = True
+    # Review lessons (services/dev/review_lessons.py): once a day, a pattern that
+    # reviewers or the owner raised on 3+ tasks of a project in 30 days becomes
+    # one draft task updating that project's AGENTS.md (or CLAUDE.md). It is a
+    # normal task and PR; only the owner may approve it, and it never auto-merges.
+    review_lessons_enabled: bool = True
     # Where verifiers execute agent-written code (tests, linters). "none" runs
     # them on the host as this process's user; "docker" runs each check in a
     # locked-down container (life_graph/services/dev/sandbox.py). With "docker",

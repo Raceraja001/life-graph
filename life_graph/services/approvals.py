@@ -24,7 +24,7 @@ from life_graph.core.events import EventType, event_bus
 from life_graph.core.tenant import get_scoped
 from life_graph.models.db import Approval, Memory, Project
 from life_graph.self_improving.models import OptimizationRun, PromptVersion
-from life_graph.services.dev import flaky_ci, teams
+from life_graph.services.dev import flaky_ci, review_lessons, teams
 from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.github_pr import FailingChecksError
 from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
@@ -300,6 +300,14 @@ class ApprovalService:
         approve = decision == "approve"
         _check_execution(appr, approve, retry)
         who = decided_by if decided_by in DECIDERS else decided_by_for(resolved_by)
+        # A change to the rules agents follow (review lessons into AGENTS.md)
+        # lands only on the owner's own approval (services/dev/review_lessons.py).
+        if (
+            approve
+            and who != "owner"
+            and await review_lessons.owner_only_task(self.session, tenant_id, appr)
+        ):
+            raise review_lessons.OwnerOnlyApprovalError(review_lessons.OWNER_ONLY)
         appr.payload = {**(appr.payload or {}), "decided_by": who}
         if appr.kind == "autonomous_action":
             await self._check_queue_agrees(tenant_id, appr, approve)

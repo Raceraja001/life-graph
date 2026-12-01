@@ -101,13 +101,14 @@ SOFTWARE.
 ## OpenHands/extensions
 
 - Source: https://github.com/OpenHands/extensions (commit `c04cbe49`, `skills/github-issue-triage/SKILL.md`,
-  `skills/github-stale-ci-pr-closer`)
+  `skills/github-stale-ci-pr-closer`, `skills/learn-from-code-review`, `skills/github-agents-md-maintainer`)
 - Licence: MIT
-- Use: the triage gate's ideas and the stale agent-PR sweep's idea (warn only, no closing), re-written (no text
-  or code copied)
+- Use: the triage gate's ideas, the stale agent-PR sweep's idea (warn only, no closing) and review lessons into
+  AGENTS.md (owner-approved only), re-written (no text or code copied)
 - Files:
   - `life_graph/services/dev/triage.py`
   - `life_graph/services/morning_report/stale_prs.py`
+  - `life_graph/services/dev/review_lessons.py`
 
 ```
 MIT License
