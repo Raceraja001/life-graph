@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-01 06:58 UTC` from `chore/default-qwen25-coder` @ `73294240`
+Generated `2026-12-01 07:21 UTC` from `chore/default-qwen25-coder` @ `8d98ba81`
 
 ---
 
@@ -24,9 +24,9 @@ Generated `2026-12-01 06:58 UTC` from `chore/default-qwen25-coder` @ `73294240`
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
 | Config settings | **411** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7726** in 771 files |
+| Test functions | **7730** in 771 files |
 | Dashboard pages | **23** |
-| Python | 635 files, 191,228 lines |
+| Python | 635 files, 191,263 lines |
 
 ---
 
@@ -1145,10 +1145,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 601 | 6632 |
+| `tests/unit/` | 601 | 6636 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **771** | **7726** |
+| **total** | **771** | **7730** |
 
 ---
 
