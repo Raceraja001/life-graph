@@ -2,7 +2,7 @@
 
 docs/specs/agent-drivers.md, "Escalation ladder, starting floor, outcome log
 (2026-11-28)": a bounce after failed verification moves one rung up
-(local qwen3:14b -> local qwen3-coder:30b -> claude_code), cloud is never a
+(local qwen3:14b -> local gpt-oss:20b -> claude_code), cloud is never a
 rung, pins don't climb unless allowed, the kill switch / metered billing /
 subscription share / daily top-rung cap refuse a rung, and a refused climb
 bounces on the same driver as before. The floor starts protected-path or
@@ -30,7 +30,9 @@ FAIL = VerifierResult("tests_pass", False, {"stdout": "1 failed"})
 PASS = VerifierResult("tests_pass", True, {})
 
 Q14 = "ollama_chat/qwen3:14b"
-Q30 = "ollama_chat/qwen3-coder:30b"
+# The middle rung (2026-12-01): not qwen3-coder:30b (does not fit the 16 GB GPU); gpt-oss:20b
+# until qwen2.5-coder:14b's text tool calls are recovered.
+MID = "ollama_chat/gpt-oss:20b"
 
 
 class _D:
@@ -141,7 +143,7 @@ def test_default_ladder_skips_unregistered_and_never_has_cloud(monkeypatch):
     monkeypatch.setattr(settings, "driver_escalation_ladder", "")
     assert [r.label for r in esc.configured_ladder(_fleet())] == [
         f"local:{Q14}",
-        f"local:{Q30}",
+        f"local:{MID}",
         "claude_code",
     ]
     only_local = _Registry(_D("local", "local"))
@@ -154,7 +156,7 @@ def test_default_ladder_skips_unregistered_and_never_has_cloud(monkeypatch):
 def test_position_and_tiers():
     ladder = esc.configured_ladder(_fleet())
     assert esc.position(ladder, "local", "qwen3:14b") == 0  # provider prefix ignored
-    assert esc.position(ladder, "local", Q30) == 1
+    assert esc.position(ladder, "local", MID) == 1
     assert esc.position(ladder, "local", "gemini/gemini-3.6-flash") == 0  # off-model: lowest
     assert esc.position(ladder, "claude_code", None) == 2
     assert esc.position(ladder, "opencode", None) is None
@@ -224,9 +226,9 @@ async def test_climb_swaps_the_local_model_then_goes_to_claude_code(disp):
     d, reg, _ = disp
     run = _run(reg.get("local"), Q14)
     await d._climb(run, 2, [FAIL])
-    assert run.driver.name == "local" and run.packet.persona_model == Q30
+    assert run.driver.name == "local" and run.packet.persona_model == MID
     assert run.escalations[-1]["from"] == f"local:{Q14}"
-    assert run.escalations[-1]["to"] == f"local:{Q30}"
+    assert run.escalations[-1]["to"] == f"local:{MID}"
     assert "tests_pass" in run.escalations[-1]["reason"]
     assert not run.reached_top
     await d._climb(run, 3, [FAIL])
@@ -242,9 +244,9 @@ async def test_climb_skips_an_unavailable_rung(disp, monkeypatch):
     d, _, _ = disp
     reg = _fleet(claude_code=_D("claude_code", "subscription", available=False))
     monkeypatch.setattr(ls_mod, "driver_registry", reg)
-    run = _run(reg.get("local"), Q30)
+    run = _run(reg.get("local"), MID)
     await d._climb(run, 2, [FAIL])
-    assert run.driver.name == "local" and run.packet.persona_model == Q30  # unchanged
+    assert run.driver.name == "local" and run.packet.persona_model == MID  # unchanged
     assert run.escalations[-1]["to"] is None
     assert "claude_code: not available" in run.escalations[-1]["blocked"]
 
@@ -253,7 +255,7 @@ async def test_climb_skips_a_metered_rung_unless_allowed(disp, monkeypatch):
     d, _, _ = disp
     reg = _fleet(claude_code=_D("claude_code", "api", cost=0.5))
     monkeypatch.setattr(ls_mod, "driver_registry", reg)
-    run = _run(reg.get("local"), Q30)
+    run = _run(reg.get("local"), MID)
     await d._climb(run, 2, [FAIL])
     assert run.driver.name == "local" and "metered" in run.escalations[-1]["blocked"]
 
@@ -287,7 +289,7 @@ async def test_kill_switch_stops_the_climb(disp):
 async def test_top_rung_cap_refuses_claude_code(disp):
     d, reg, state = disp
     state["usage"] = (2, 3)  # already 2 of 3 today, minimum 2: full
-    run = _run(reg.get("local"), Q30)
+    run = _run(reg.get("local"), MID)
     await d._climb(run, 2, [FAIL])
     assert run.driver.name == "local"
     assert "top-rung cap reached (2 of 3 today)" in run.escalations[-1]["blocked"]
@@ -296,7 +298,7 @@ async def test_top_rung_cap_refuses_claude_code(disp):
 async def test_unreadable_top_usage_refuses_the_top_rung(disp):
     d, reg, state = disp
     state["usage"] = None
-    run = _run(reg.get("local"), Q30)
+    run = _run(reg.get("local"), MID)
     await d._climb(run, 2, [FAIL])
     assert run.driver.name == "local" and "could not be counted" in run.escalations[-1]["blocked"]
 
@@ -309,7 +311,7 @@ async def test_subscription_share_refuses_claude_code(disp, monkeypatch):
         return {"state": "over_budget"}
 
     monkeypatch.setattr(ls_mod.accounts_hook, "preview", _preview)
-    run = _run(reg.get("local"), Q30)
+    run = _run(reg.get("local"), MID)
     await d._climb(run, 2, [FAIL])
     assert run.driver.name == "local" and "over_budget" in run.escalations[-1]["blocked"]
 
@@ -326,7 +328,7 @@ async def test_pins_do_not_climb_unless_allowed(disp):
     ]
     run.pin_allows_escalation = True
     await d._climb(run, 2, [FAIL])
-    assert run.packet.persona_model == Q30
+    assert run.packet.persona_model == MID
 
 
 async def test_disabled_ladder_and_off_ladder_drivers_do_not_climb(disp, monkeypatch):
@@ -379,7 +381,7 @@ async def test_default_one_bounce_runs_one_rung_up_then_needs_a_person(disp, mon
     _script(monkeypatch, d, ["fail"], seen)
     run = _run(reg.get("local"), Q14)
     await d._bounce_or_escalate(run, [FAIL])
-    assert seen == [(2, "local", Q30)]  # exactly one bounce, on the next rung
+    assert seen == [(2, "local", MID)]  # exactly one bounce, on the next rung
     assert run.result.metadata["needs_human"] is True
 
 
@@ -390,7 +392,7 @@ async def test_fix_rounds_climb_to_the_top_and_stay_bounded(disp, monkeypatch):
     run = _run(reg.get("local"), Q14)
     run.policy = ap.merge({"verify_fix_rounds": 2}, None)
     await d._bounce_or_escalate(run, [FAIL])
-    assert seen == [(2, "local", Q30), (3, "claude_code", Q14), (4, "claude_code", Q14)]
+    assert seen == [(2, "local", MID), (3, "claude_code", Q14), (4, "claude_code", Q14)]
     assert run.reached_top and run.result.metadata["verify_fix_rounds"] == 2
 
 
@@ -398,9 +400,9 @@ async def test_a_bounce_that_passes_on_the_next_rung_keeps_that_driver(disp, mon
     d, reg, _ = disp
     seen: list = []
     _script(monkeypatch, d, ["pass"], seen)
-    run = _run(reg.get("local"), Q30)
+    run = _run(reg.get("local"), MID)
     await d._bounce_or_escalate(run, [FAIL])
-    assert seen == [(2, "claude_code", Q30)]  # the persona's own model, kept
+    assert seen == [(2, "claude_code", MID)]  # the persona's own model, kept
     assert run.result.success and run.driver.name == "claude_code"
 
 
@@ -473,10 +475,10 @@ async def test_a_local_top_rung_is_not_capped(disp, monkeypatch):
     monkeypatch.setattr(ls_mod, "driver_registry", reg)
     run = _run(reg.get("local"), Q14)
     await d._climb(run, 2, [FAIL])
-    assert run.packet.persona_model == Q30 and run.reached_top
+    assert run.packet.persona_model == MID and run.reached_top
 
 
-# ── Tests tasks start on qwen3-coder:30b (2026-11-29) ───────────
+# ── Tests tasks start on the middle rung (2026-11-29; model 2026-12-01) ──
 
 TESTS_TASK = (
     "Write unit tests, in a new file tests/unit/test_money_merchant_from.py, for "
@@ -484,28 +486,46 @@ TESTS_TASK = (
 )
 
 
+def test_code_defaults_leave_the_30b_out():
+    """Owner, 2026-12-01: qwen3-coder:30b stops being a default (it stays in the registry)."""
+    from life_graph.services.llm.local_model_registry import LOCAL_MODEL_REGISTRY
+
+    fields = type(settings).model_fields
+    assert list(esc.DEFAULT_LADDER) == [
+        "local:ollama_chat/qwen3:14b",
+        f"local:{MID}",
+        "claude_code",
+    ]
+    assert fields["driver_tests_start_rung"].default == f"local:{MID}"
+    assert fields["driver_review_panel_models"].default == (
+        "ollama_chat/qwen2.5-coder:14b,ollama_chat/gpt-oss:20b"
+    )
+    assert "qwen3-coder" not in fields["driver_opencode_model"].default
+    assert "qwen3-coder:30b" in LOCAL_MODEL_REGISTRY
+
+
 @pytest.fixture
 def tests_rung(monkeypatch):
-    monkeypatch.setattr(settings, "driver_tests_start_rung", f"local:{Q30}")
+    monkeypatch.setattr(settings, "driver_tests_start_rung", f"local:{MID}")
 
 
-@pytest.mark.parametrize("model", [Q14, "ollama_chat/gpt-oss:20b"])
-async def test_a_tests_task_starts_on_qwen3_coder(disp, tests_rung, model):
+@pytest.mark.parametrize("model", [Q14, "ollama_chat/qwen3:8b"])
+async def test_a_tests_task_starts_on_the_middle_rung(disp, tests_rung, model):
     d, reg, _ = disp
     run = _run(reg.get("local"), model, instruction=TESTS_TASK)
     await d._apply_start_floor(run)
-    assert run.driver.name == "local" and run.packet.persona_model == Q30
+    assert run.driver.name == "local" and run.packet.persona_model == MID
     assert run.start_reason == "floor: test-writing task"
-    assert (run.start_driver, run.start_model) == ("local", Q30)
+    assert (run.start_driver, run.start_model) == ("local", MID)
     assert not run.reached_top
 
 
 async def test_a_local_pinned_persona_still_gets_the_stronger_model(disp, tests_rung):
     d, reg, _ = disp
-    run = _run(reg.get("local"), "ollama_chat/gpt-oss:20b", instruction=TESTS_TASK)
+    run = _run(reg.get("local"), Q14, instruction=TESTS_TASK)
     run.persona = SimpleNamespace(driver="local", properties={})
     await d._apply_start_floor(run)
-    assert run.packet.persona_model == Q30
+    assert run.packet.persona_model == MID
     assert run.start_reason == "pinned; test-writing task"
 
 
@@ -514,9 +534,9 @@ async def test_tests_rung_leaves_other_tasks_and_stronger_runs_alone(disp, tests
     plain = _run(reg.get("local"), Q14)
     await d._apply_start_floor(plain)
     assert plain.packet.persona_model == Q14 and plain.start_reason == "selection"
-    on30 = _run(reg.get("local"), Q30, instruction=TESTS_TASK)
+    on30 = _run(reg.get("local"), MID, instruction=TESTS_TASK)
     await d._apply_start_floor(on30)
-    assert on30.packet.persona_model == Q30 and on30.start_reason == "selection"
+    assert on30.packet.persona_model == MID and on30.start_reason == "selection"
     cc = _run(reg.get("claude_code"), None, instruction=TESTS_TASK)
     await d._apply_start_floor(cc)
     assert cc.driver.name == "claude_code" and cc.start_reason == "selection"

@@ -7,8 +7,8 @@ the router/council decision, race-app
 What it is. When a landing change is *risky* (:func:`risky_reasons`: the risk
 report has a warn/block finding or is incomplete, the diff touches a protected
 path, or it is larger than ``driver_review_panel_min_lines``), every model in
-``driver_review_panel_models`` (default ``ollama_chat/qwen3:14b`` and
-``ollama_chat/qwen3-coder:30b``) reviews the real diff **in parallel and blind
+``driver_review_panel_models`` (default ``ollama_chat/qwen2.5-coder:14b`` and
+``ollama_chat/gpt-oss:20b``) reviews the real diff **in parallel and blind
 to the others** -- each answers ``objection``, ``approve`` or
 ``not_reviewed``, with a reason. The combine is deterministic
 (:func:`aggregate`): **any objection = the panel objects; otherwise any

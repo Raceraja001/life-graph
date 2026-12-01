@@ -1,7 +1,7 @@
 """Where a queued coding task runs right now: the local GPU, a free cloud model, or later.
 
 One 16 GB GPU serves both the user's speech models (tamil-ai's gemma3, whisper)
-and the coding agents (gpt-oss:20b, qwen3-coder:30b). The user's rules
+and the coding agents (gpt-oss:20b, qwen3:14b). The user's rules
 (2026-10-19):
 
 * while he is active the GPU is his, so queued coding tasks go to a free cloud
