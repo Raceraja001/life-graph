@@ -408,6 +408,33 @@ def test_findings_match_by_count():
     assert introduced == [other]
 
 
+def test_a_changed_landmark_does_not_re_key_what_is_inside_it():
+    """Race-app 77cd6288: an id on the sidebar's <aside> made 56 known tap targets new."""
+    tap = "tap_target|aside > button[type=button]"
+    before = [_f(tap, check="tap_target")] * 3 + [_f("axe|color-contrast|aside > span")]
+    after = [_f("tap_target|aside[id=sidebar] > button[type=button]", check="tap_target")] * 3
+    after += [_f("axe|color-contrast|aside[id=sidebar] > span")]
+    introduced, known = ui_geometry.new_findings(after, before)
+    assert introduced == [] and len(known) == 4
+    # Still by count, and the rule and check still count: a fourth is new, as is
+    # another rule on the same element.
+    after += [_f("tap_target|aside[id=sidebar] > button[type=button]", check="tap_target")]
+    after += [_f("axe|link-name|aside[id=sidebar] > span")]
+    introduced, _ = ui_geometry.new_findings(after, before)
+    assert [f["key"] for f in introduced] == [
+        "tap_target|aside[id=sidebar] > button[type=button]",
+        "axe|link-name|aside[id=sidebar] > span",
+    ]
+
+
+def test_an_exact_match_wins_over_a_loose_one():
+    before = [_f("axe|r|main > p"), _f("axe|r|nav > p")]
+    after = [_f("axe|r|nav > p"), _f("axe|r|footer > p"), _f("axe|r|aside > p")]
+    introduced, known = ui_geometry.new_findings(after, before)
+    # nav matches exactly; main's leftover covers one of the moved ones, not both.
+    assert len(known) == 2 and len(introduced) == 1
+
+
 def test_results_without_a_key_fall_back_to_the_element():
     a = {"route": "r", "viewport": "v", "check": "axe", "element": ".faint"}
     assert ui_geometry.new_findings([a], [a]) == ([], [a])
