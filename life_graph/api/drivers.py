@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
 
 from life_graph.api.approval_identity import decided_by, owner_only, resolver
@@ -22,6 +22,7 @@ from life_graph.drivers.escalation import configured_ladder
 from life_graph.drivers.registry import driver_registry
 from life_graph.services.dev import outcome_log as _outcome_log
 from life_graph.services.dev import tasks as _dev_tasks
+from life_graph.services.dev import ui_artifacts
 from life_graph.services.dev.continuation import ContinueError, continue_task
 from life_graph.services.dev.dependencies import DependencyError
 from life_graph.services.dev.review_stages import latest_per_stage
@@ -900,6 +901,47 @@ async def get_dev_task_review_stages(task_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="No review stage ran for this dev task")
     return success_response(
         data={"task_id": task_id, "results": results, "latest": latest_per_stage(results)}
+    )
+
+
+@router.get(
+    "/tasks/{task_id}/screenshots",
+    summary="Before/after phone screenshots of a dev task's UI check",
+)
+async def get_dev_task_screenshots(task_id: str) -> dict[str, Any]:
+    """What the ui_geometry verifier rendered at phone width on the commit the
+    change started from (``before``) and on the change (``after``), per route
+    and colour scheme (services/dev/ui_artifacts.py). ``pairs`` lines them up
+    for a before/after slider; each id is fetched from ``.../screenshots/{id}``.
+    Empty lists when the task had no UI check."""
+    _task_uuid(task_id)
+    async with async_session() as session:
+        rows = await ui_artifacts.list_for_task(session, get_current_tenant_id(), task_id)
+    return success_response(
+        data={
+            "task_id": task_id,
+            "count": len(rows),
+            "screenshots": [ui_artifacts.describe(r) for r in rows],
+            "pairs": ui_artifacts.pairs(rows),
+        }
+    )
+
+
+@router.get(
+    "/tasks/{task_id}/screenshots/{artifact_id}",
+    summary="One screenshot of a dev task's UI check (PNG)",
+    response_class=Response,
+)
+async def get_dev_task_screenshot(task_id: str, artifact_id: str) -> Response:
+    _task_uuid(task_id)
+    async with async_session() as session:
+        row = await ui_artifacts.get(session, get_current_tenant_id(), task_id, artifact_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Screenshot not found")
+    return Response(
+        content=row.data,
+        media_type=row.content_type,
+        headers={"Cache-Control": "private, max-age=3600", "ETag": f'"{row.sha256}"'},
     )
 
 

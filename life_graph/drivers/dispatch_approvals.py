@@ -16,6 +16,7 @@ from life_graph.drivers.plan_spec import _PLAN_SPEC_MAX_CHARS, _parse_tasks
 from life_graph.models.db import Approval
 from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.change_policy import describe_change, second_opinion
+from life_graph.services.dev.ui_recipe import ui_review
 
 if TYPE_CHECKING:
     import uuid
@@ -371,6 +372,15 @@ class ApprovalFilingMixin:
             }
             if autonomy:
                 payload["autonomy"] = autonomy
+            # A UI change says whether its pages were rendered (services/dev/ui_recipe.py).
+            ui_check = ui_review(
+                change["files"],
+                checks,
+                unverifiable_checks,
+                (change_policy or {}).get("ui_recipe"),
+            )
+            if ui_check:
+                payload["ui_check"] = ui_check
             from life_graph.services.dev.local_merge import pr_mode
 
             # In local mode approving is the merge (services/approvals.py), so say that.
@@ -407,6 +417,8 @@ class ApprovalFilingMixin:
             )
             if change["review_reasons"]:
                 detail += " Needs your review: " + "; ".join(change["review_reasons"]) + "."
+            if ui_check:
+                detail += f"\n\n{ui_check['line']}"
             if pr_description:
                 # Shown before approving, since `detail` is all an approvals
                 # surface renders: the reviewer sees what the PR will say.

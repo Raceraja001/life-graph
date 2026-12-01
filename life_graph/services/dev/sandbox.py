@@ -1105,8 +1105,16 @@ async def run(
     extra_ro: dict[Path, str] | None = None,
     tmp_size: str | None = None,
     writable: bool = False,
+    image: str | None = None,
+    memory: str | None = None,
 ) -> SandboxResult:
     """Run *argv* in the check-phase sandbox with *workdir* mounted at ``/work``.
+
+    *image* replaces the image the dependency arguments chose (the UI check
+    runs the Bun/Node layout in ``verifier_sandbox_ui_image``, which carries
+    the same Bun and Node plus a browser); *memory* replaces the memory limit.
+    Every other restriction (no network, read-only root, no capabilities)
+    stays.
 
     *writable* mounts the worktree read-write, for a fix written back by a
     trusted tool from the image (mechanical_autofix's ruff); everything else
@@ -1133,6 +1141,7 @@ async def run(
         SandboxUnavailableError: the container could not run or timed out.
     """
     path = "/usr/local/bin:/usr/bin:/bin"
+    image_override, memory_override = image, memory
     image = settings.verifier_sandbox_image
     mounts = ["-v", f"{workdir}:{WORK}" + ("" if writable else ":ro")]
     if venv is not None:
@@ -1192,6 +1201,8 @@ async def run(
             ],
             "3g",
         )
+    image = image_override or image
+    memory = memory_override or memory
     container = f"lg-verify-{uuid.uuid4().hex[:12]}"
     docker_argv = [
         "docker",

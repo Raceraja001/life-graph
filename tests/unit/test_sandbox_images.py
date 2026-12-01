@@ -22,6 +22,7 @@ DRIVER = "life-graph-claude-driver:2725d12-cli2.1.328"
 EGRESS = "life-graph-sandbox-egress:6ce846a"
 VERIFIER = "life-graph-verifier:py3.12-821beec"
 NODE = "life-graph-verifier:node22-2725d12"
+UI = "life-graph-verifier:ui-2725d12"
 
 
 @pytest.fixture(autouse=True)
@@ -32,6 +33,7 @@ def _prod_like(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "driver_runtime_egress_image", EGRESS)
     monkeypatch.setattr(settings, "verifier_sandbox_image", VERIFIER)
     monkeypatch.setattr(settings, "verifier_sandbox_node_image", NODE)
+    monkeypatch.setattr(settings, "verifier_sandbox_ui_image", UI)
     monkeypatch.setattr(settings, "sandbox_images_state_dir", str(tmp_path / "state"))
     monkeypatch.setattr(settings, "sandbox_images_auto_rebuild", True)
     monkeypatch.setattr(settings, "sandbox_images_check_enabled", True)
@@ -127,9 +129,10 @@ def test_configured_follows_the_sandbox_settings(monkeypatch):
         "egress",
         "verifier",
         "verifier_node",
+        "verifier_ui",
     ]
     monkeypatch.setattr(settings, "driver_claude_sandbox", "none")
-    assert [s.role for s in si.configured()] == ["egress", "verifier", "verifier_node"]
+    assert [s.role for s in si.configured()] == ["egress", "verifier", "verifier_node", "verifier_ui"]
     monkeypatch.setattr(settings, "verifier_sandbox", "none")
     assert si.configured() == []
 
@@ -139,15 +142,15 @@ def test_configured_follows_the_sandbox_settings(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_check_healthy_when_all_present():
-    state = await si.check(FakeDocker([DRIVER, EGRESS, VERIFIER, NODE]), now=NOW)
+    state = await si.check(FakeDocker([DRIVER, EGRESS, VERIFIER, NODE, UI]), now=NOW)
     assert state["status"] == "healthy"
     assert state["missing"] == []
-    assert state["total"] == 4
+    assert state["total"] == 5
 
 
 @pytest.mark.asyncio
 async def test_check_degraded_names_the_missing_image():
-    state = await si.check(FakeDocker([DRIVER, EGRESS, VERIFIER]), now=NOW)
+    state = await si.check(FakeDocker([DRIVER, EGRESS, VERIFIER, UI]), now=NOW)
     assert state["status"] == "degraded"
     assert state["missing"] == [NODE]
     assert state["images"]["verifier_node"] == {"image": NODE, "present": False}
@@ -177,7 +180,7 @@ async def test_check_disabled_without_a_sandbox(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_missing_image_is_rebuilt_from_its_tag_commit_and_notified(tmp_path):
-    fake = FakeDocker([DRIVER, EGRESS, NODE])
+    fake = FakeDocker([DRIVER, EGRESS, NODE, UI])
     notes = Notes()
     state = await si.ensure(fake, notes, now=NOW, root=tmp_path, repo=tmp_path)
     assert state["status"] == "healthy"
@@ -195,7 +198,7 @@ async def test_missing_image_is_rebuilt_from_its_tag_commit_and_notified(tmp_pat
 
 @pytest.mark.asyncio
 async def test_driver_and_egress_use_their_own_build_recipes(tmp_path):
-    fake = FakeDocker([VERIFIER, NODE])
+    fake = FakeDocker([VERIFIER, NODE, UI])
     await si.ensure(fake, Notes(), now=NOW, root=tmp_path, repo=tmp_path)
     builds = fake.builds()
     assert ["bash", "docker/claude-driver/build.sh", DRIVER] in builds
@@ -205,7 +208,7 @@ async def test_driver_and_egress_use_their_own_build_recipes(tmp_path):
 
 @pytest.mark.asyncio
 async def test_one_attempt_per_image_per_hour(tmp_path):
-    fake = FakeDocker([DRIVER, EGRESS, NODE], build_ok=False)
+    fake = FakeDocker([DRIVER, EGRESS, NODE, UI], build_ok=False)
     notes = Notes()
     first = await si.ensure(fake, notes, now=NOW, root=tmp_path, repo=tmp_path)
     assert first["status"] == "degraded"
@@ -224,7 +227,7 @@ async def test_one_attempt_per_image_per_hour(tmp_path):
 @pytest.mark.asyncio
 async def test_unparseable_tag_stays_degraded_and_notifies(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "verifier_sandbox_image", "life-graph-verifier:latest")
-    fake = FakeDocker([DRIVER, EGRESS, NODE])
+    fake = FakeDocker([DRIVER, EGRESS, NODE, UI])
     notes = Notes()
     state = await si.ensure(fake, notes, now=NOW, root=tmp_path, repo=tmp_path)
     assert state["status"] == "degraded"
@@ -234,7 +237,7 @@ async def test_unparseable_tag_stays_degraded_and_notifies(monkeypatch, tmp_path
 
 @pytest.mark.asyncio
 async def test_unknown_commit_stays_degraded(tmp_path):
-    fake = FakeDocker([DRIVER, EGRESS, NODE], commits=())
+    fake = FakeDocker([DRIVER, EGRESS, NODE, UI], commits=())
     notes = Notes()
     state = await si.ensure(fake, notes, now=NOW, root=tmp_path, repo=tmp_path)
     assert state["status"] == "degraded"
@@ -244,7 +247,7 @@ async def test_unknown_commit_stays_degraded(tmp_path):
 
 @pytest.mark.asyncio
 async def test_a_held_lock_means_no_rebuild(tmp_path):
-    fake = FakeDocker([DRIVER, EGRESS, NODE])
+    fake = FakeDocker([DRIVER, EGRESS, NODE, UI])
     with si.rebuild_lock(tmp_path, now=NOW) as held:
         assert held
         state = await si.ensure(fake, Notes(), now=NOW, root=tmp_path, repo=tmp_path)
@@ -267,7 +270,7 @@ def test_a_stale_lock_is_taken_over(tmp_path):
 @pytest.mark.asyncio
 async def test_auto_rebuild_off_only_notifies(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "sandbox_images_auto_rebuild", False)
-    fake = FakeDocker([DRIVER, EGRESS, NODE])
+    fake = FakeDocker([DRIVER, EGRESS, NODE, UI])
     notes = Notes()
     state = await si.ensure(fake, notes, now=NOW, root=tmp_path, repo=tmp_path)
     assert state["status"] == "degraded"
@@ -303,7 +306,7 @@ async def test_health_view_uses_a_fresh_worker_result_and_hides_errors():
 
 @pytest.mark.asyncio
 async def test_health_view_checks_directly_when_the_worker_is_silent():
-    view = await si.health_view(FakeDocker([DRIVER, EGRESS, VERIFIER, NODE]))
+    view = await si.health_view(FakeDocker([DRIVER, EGRESS, VERIFIER, NODE, UI]))
     assert view["status"] == "healthy"
     assert view["source"] == "api"
 

@@ -12,13 +12,14 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from life_graph.api.responses import success_response
 from life_graph.config import settings
 from life_graph.core.tenant import get_current_tenant_id
 from life_graph.services.approvals import ApprovalActionError
+from life_graph.services.dev import ui_artifacts
 from life_graph.services.notifications import push_actions
 from life_graph.services.notifications.decision_hash import STALE_DIFF
 from life_graph.services.notifications.webpush import PushService
@@ -106,3 +107,28 @@ async def push_action(
     except ApprovalActionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
     return success_response(data=data)
+
+
+@router.get(
+    "/shots/{artifact_id}",
+    summary="The screenshot an approval push shows (Android), by its short-lived token",
+    response_class=Response,
+)
+async def push_shot(
+    artifact_id: str,
+    t: str = Query(..., min_length=1, max_length=200),
+    tenant_id: str = Depends(get_current_tenant_id),
+) -> Response:
+    """The push's ``image`` (services/notifications/approval_push.py): the
+    notification fetches it without the owner's key, so the token is the
+    credential. It opens only this image, expires with the push's buttons, and
+    is never logged. 404 for a wrong, expired or other tenant's token."""
+    async with async_session() as session:
+        row = await ui_artifacts.shared(session, tenant_id, artifact_id, t)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return Response(
+        content=row.data,
+        media_type=row.content_type,
+        headers={"Cache-Control": "private, max-age=600"},
+    )
