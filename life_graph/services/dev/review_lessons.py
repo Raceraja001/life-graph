@@ -336,23 +336,17 @@ async def sweep(
     session_factory: async_sessionmaker[AsyncSession],
     tenant_id: str,
     *,
+    create_task: Any,
+    projects: Any,
     now: datetime | None = None,
-    create_task: Any = None,
-    projects: Any = None,
 ) -> list[dict[str, Any]]:
     """Draft at most one review-lesson task per project; returns what was drafted.
 
-    *create_task* (``services.dev.tasks.create_dev_task``) and *projects* (an
-    async ``tenant_id, project_id -> project dict``) are injectable for tests.
+    *create_task* is ``services.dev.tasks.create_dev_task`` and *projects* an
+    async ``tenant_id, project_id -> project dict`` (the registry's
+    ``get_by_id``); the worker (workers/review_lessons.py) passes them.
     """
-    from life_graph.services.dev import tasks as dev_tasks
-
     now = now or datetime.now(UTC)
-    create_task = create_task or dev_tasks.create_dev_task
-    if projects is None:
-        from life_graph.runtime import get_project_registry
-
-        projects = get_project_registry().get_by_id
     async with session_factory() as session:
         signals = await collect_signals(session, tenant_id, now - timedelta(days=WINDOW_DAYS))
     drafted: list[dict[str, Any]] = []
