@@ -206,6 +206,11 @@ class MemStore:
         if run:
             run.outcome, run.task_id, run.detail = outcome, task_id, detail
 
+    async def set_run_check(self, tenant_id, run_id, check):
+        run = self._run(tenant_id, run_id)
+        if run:
+            run.check = check
+
     async def release_run(self, tenant_id, run_id):
         self.runs = [(t, r) for t, r in self.runs if not (t == tenant_id and r.id == run_id)]
 

@@ -163,7 +163,9 @@ class FindingsBridge:
                 continue
             if urgent:
                 try:
-                    await self._push.send_to_tenant(tenant_id, f["title"], f["detail"], "/m")
+                    await self._push.send_to_tenant(
+                        tenant_id, f["title"], f["detail"], "/m", kind="report"
+                    )
                 except Exception:  # delivery must never break the flow
                     logger.warning("Findings bridge: urgent push failed", exc_info=True)
         return created

@@ -21,7 +21,7 @@ from life_graph.config import settings
 from life_graph.drivers import claude_code, opencode
 from life_graph.drivers.base import ContextPacket
 from life_graph.drivers.claude_code import ClaudeCodeDriver
-from life_graph.services.dev import sandbox, sandbox_deps, task_runtime
+from life_graph.services.dev import sandbox, sandbox_budget, sandbox_deps, task_runtime
 from life_graph.services.dev.sandbox_deps import DepsMount, DepsPlan, DepsUnavailableError
 
 RID = "0123456789abcdef"
@@ -57,6 +57,7 @@ def task_mode(monkeypatch):
     monkeypatch.setattr(settings, "driver_claude_sandbox_cpus", "4")
     # The host CPU budget (sandbox_budget) on any runner: 8 CPUs over 2 slots = 4 each.
     monkeypatch.setattr(settings, "verifier_cpu_budget", 8.0)
+    monkeypatch.setattr(sandbox_budget, "host_cpus", lambda: 16)
     monkeypatch.setattr(settings, "verifier_max_parallel", 2)
     monkeypatch.setattr(settings, "verifier_sandbox_cpu_shares", 256)
     monkeypatch.setattr(settings, "driver_runtime_pids_limit", 512)

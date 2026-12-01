@@ -159,6 +159,9 @@ class DevSchedule(Base):
         UUID(as_uuid=True), ForeignKey("dev_schedules.id", ondelete="SET NULL"), nullable=True
     )
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Optional definition of done ({command?, expect?, timeout}), checked after the
+    # job's task finished (automation/success_check.py, migration 074).
+    success_check: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -192,6 +195,9 @@ class DevScheduleRun(Base):
     outcome: Mapped[str] = mapped_column(String(32), nullable=False)
     task_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The job's success check on this run's task: {status: passed | failed |
+    # inconclusive, detail, at}; null = none ran (migration 074).
+    check_result: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )

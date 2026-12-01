@@ -9,11 +9,14 @@ keep-or-not sample is due. Nothing here writes, draws a sample or answers one.
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
 
+from life_graph.models.db import Project
+from life_graph.models.dev_automation import DevScheduleRun
 from life_graph.models.dev_outcomes import DevOutcomeLog
 from life_graph.services import night_shift
 from life_graph.services.dev import keep_sample
@@ -131,6 +134,12 @@ async def health_check_facts(
             except Exception:  # noqa: BLE001 — reported as gone
                 task = None
         outcome, bad = task_outcome(task)
+        check = await _run_check(session, tenant_id, job.id, job.last_task_id)
+        if check:
+            status = str(check.get("status") or "")
+            detail = str(check.get("detail") or "").strip()
+            outcome = f"{outcome}; success check {status}" + (f": {detail}" if detail else "")
+            bad = bad or status == "failed"
         out.append(
             {
                 "name": job.name,
@@ -138,9 +147,43 @@ async def health_check_facts(
                 "bad": bad,
                 "task_id": job.last_task_id,
                 "ran_at": ran.isoformat(),
+                **({"check": check} if check else {}),
             }
         )
     return out
+
+
+async def _run_check(
+    session: AsyncSession, tenant_id: str, job_id: str | None, task_id: str | None
+) -> dict | None:
+    """The success-check result of the job's run of *task_id* (automation/success_check.py)."""
+    if not job_id or not task_id:
+        return None
+    try:
+        job_uuid, task_uuid = uuid.UUID(job_id), uuid.UUID(task_id)
+    except ValueError:
+        return None
+    return (
+        await session.execute(
+            select(DevScheduleRun.check_result)
+            .where(
+                DevScheduleRun.tenant_id == tenant_id,
+                DevScheduleRun.schedule_id == job_uuid,
+                DevScheduleRun.task_id == task_uuid,
+                DevScheduleRun.check_result.isnot(None),
+            )
+            .order_by(DevScheduleRun.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+async def project_paths(session: AsyncSession, tenant_id: str) -> list[str]:
+    """The checkouts of the tenant's active projects (for the stale agent-PR sweep)."""
+    rows = await session.execute(
+        select(Project.path).where(Project.tenant_id == tenant_id, Project.is_active.is_(True))
+    )
+    return [str(p) for (p,) in rows.all() if p]
 
 
 async def release_facts(runner: Runner, repo: Path, since: datetime) -> list[dict[str, str]]:

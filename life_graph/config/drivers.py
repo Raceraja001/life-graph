@@ -266,6 +266,10 @@ class DriverSettings(BaseModel):
     morning_report_enabled: bool = True
     morning_report_time: str = "06:30"
     morning_report_tenants: str = ""
+    # Stale agent-PR sweep (services/morning_report/stale_prs.py): an agent's PR
+    # (branch lg/*) open longer than this many days, or with red CI, is listed in
+    # the morning report. Warn only: nothing is ever closed. 0 turns it off.
+    morning_report_stale_pr_days: int = Field(3, ge=0, le=90)
     # External check results (services/morning_report/external.py): one JSON
     # file per check, written by host jobs before the report (race-app's
     # nightly smoke + visual check). "" = ~/.cache/life-graph/checks.
