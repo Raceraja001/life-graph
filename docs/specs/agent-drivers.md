@@ -581,7 +581,7 @@ owner's auto-approval conditions can only **narrow** `change_policy.auto_gate`.
 > the Mixture-of-Agents study (togethercomputer/MoA, Apache-2.0); no code was ported.
 
 - Settings: `driver_review_panel_mode` = `off` (default) | `shadow` | `enforce`;
-  `driver_review_panel_models` (default `ollama_chat/qwen3:14b,ollama_chat/qwen3-coder:30b`);
+  `driver_review_panel_models` (default `ollama_chat/qwen2.5-coder:14b,ollama_chat/gpt-oss:20b` since 2026-12-01);
   `driver_review_panel_timeout_seconds` (300, per member); `driver_review_panel_min_lines` (150).
 - GIVEN mode is not `off` WHEN a change lands THEN the panel runs only if the diff is **risky**:
   the risk report has a warn or block finding, or is missing/incomplete; the diff touches a
@@ -1613,14 +1613,14 @@ auto-land.
 ### Escalation ladder
 
 A list of rungs `driver[:model]`, weakest first (`driver_escalation_ladder`; empty = the
-default `local:ollama_chat/qwen3:14b, local:ollama_chat/qwen3-coder:30b, claude_code`). A rung
+default `local:ollama_chat/qwen3:14b, local:ollama_chat/gpt-oss:20b, claude_code`). A rung
 whose driver is not registered is dropped; a `pin_required` driver (`cloud`) is **never** a
 rung, even if listed. A run's position: the rung with its driver and model (provider prefix
 ignored), else its driver's driver-only rung, else its driver's lowest rung; a driver not on
 the ladder is off it.
 
 - GIVEN a code task on `local` / qwen3:14b WHEN verification fails and the one bounce runs THEN
-  the bounce runs on `local` / qwen3-coder:30b (a model swap) instead of the same model; with
+  the bounce runs on `local` / gpt-oss:20b (a model swap) instead of the same model; with
   the owner's `verify_fix_rounds` ≥ 1 the next round runs on `claude_code`, later rounds stay
   there. The ladder never steps down and adds no bounce or round: the one-bounce rule, the D2
   round limits, `_round_allowed` and `needs_human` at the end are unchanged.
@@ -1824,7 +1824,7 @@ Plan task line format (extends `Files:`; any order, same line or not):
   (`task N: unknown agent 'x' …`). GIVEN a tier that is not one of the three THEN ignored with a
   warning. The plan never fails over these.
 - GIVEN a valid tier THEN the ladder position is `cheap` = 0, `best` = n − 1, `balanced` =
-  (n − 1) // 2 (on the default 3-rung ladder: qwen3:14b / qwen3-coder:30b / claude_code). The
+  (n − 1) // 2 (on the default 3-rung ladder: qwen3:14b / gpt-oss:20b / claude_code). The
   rung must pass the same per-rung checks; a refused rung falls to the next **lower** one, then
   upward — so `best` over the daily top-rung cap lands on the highest allowed rung — with a
   warning naming what was refused. The checks count the fan-out's own top-rung picks. No rung

@@ -32,9 +32,14 @@ from life_graph.services.dev.change_policy import protected_hits
 
 #: The real ladder on this machine: a model swap on the local driver, then
 #: the Claude subscription. ``cloud`` is deliberately absent (pin-only).
+#: The middle rung is no longer qwen3-coder:30b (18.6 GB, does not fit the 16 GB
+#: GPU, ~10-minute load stalls): owner, 2026-12-01. The pick was qwen2.5-coder:14b
+#: (9 GB), but it writes its tool calls as text instead of calling the tools (task
+#: 1c75a735), so gpt-oss:20b holds the rung for now. qwen2.5-coder:14b comes back
+#: once text tool-call recovery lands in the local driver and the orchestrator.
 DEFAULT_LADDER: tuple[str, ...] = (
     "local:ollama_chat/qwen3:14b",
-    "local:ollama_chat/qwen3-coder:30b",
+    "local:ollama_chat/gpt-oss:20b",
     "claude_code",
 )
 

@@ -153,9 +153,9 @@ async def test_failed_verification_logs_needs_human_and_the_rounds(logged, monke
     (row,) = rows
     assert row["outcome"] == "needs_human" and row["verification"] == "failed"
     assert row["rounds_used"] == 1  # the bounce
-    # The bounce climbed the default ladder: qwen3:14b -> qwen3-coder:30b.
-    assert row["escalations"][0]["to"] == "local:ollama_chat/qwen3-coder:30b"
-    # Only local is registered here, so qwen3-coder:30b is the top rung -- and
+    # The bounce climbed the default ladder: qwen3:14b -> gpt-oss:20b.
+    assert row["escalations"][0]["to"] == "local:ollama_chat/gpt-oss:20b"
+    # Only local is registered here, so gpt-oss:20b is the top rung -- and
     # a local top rung is not capped (there is no subscription to protect).
     assert row["final_tier"] == "best" and row["reached_top"] is True
 

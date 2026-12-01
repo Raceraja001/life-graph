@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-01 06:55 UTC` from `fix/names-resolve-mypy-bases` @ `73294240`
+Generated `2026-12-01 07:21 UTC` from `chore/default-qwen25-coder` @ `8d98ba81`
 
 ---
 
@@ -24,9 +24,9 @@ Generated `2026-12-01 06:55 UTC` from `fix/names-resolve-mypy-bases` @ `73294240
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
 | Config settings | **411** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7729** in 771 files |
+| Test functions | **7730** in 771 files |
 | Dashboard pages | **23** |
-| Python | 635 files, 191,251 lines |
+| Python | 635 files, 191,263 lines |
 
 ---
 
@@ -1145,10 +1145,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 601 | 6635 |
+| `tests/unit/` | 601 | 6636 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **771** | **7729** |
+| **total** | **771** | **7730** |
 
 ---
 
@@ -1334,7 +1334,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_CLAUDE_CODE_OAUTH_TOKEN` | `''` |
 | `LIFE_GRAPH_DRIVER_OPENCODE_ENABLED` | `False` |
 | `LIFE_GRAPH_DRIVER_OPENCODE_BIN` | `'opencode'` |
-| `LIFE_GRAPH_DRIVER_OPENCODE_MODEL` | `'ollama/qwen3-coder:30b'` |
+| `LIFE_GRAPH_DRIVER_OPENCODE_MODEL` | `'ollama/gpt-oss:20b'` |
 | `LIFE_GRAPH_DRIVER_OPENCODE_OLLAMA_BASE` | `'http://localhost:11434/v1'` |
 | `LIFE_GRAPH_DRIVER_OPENCODE_TIMEOUT_SECONDS` | `1200` |
 | `LIFE_GRAPH_DRIVER_OPENCODE_ALLOW_BASH` | `False` |
@@ -1407,14 +1407,14 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_CHANGE_REVIEW_MODEL` | `''` |
 | `LIFE_GRAPH_DRIVER_PR_AGENT_BIN` | `'pr-agent'` |
 | `LIFE_GRAPH_DRIVER_REVIEW_PANEL_MODE` | `'off'` |
-| `LIFE_GRAPH_DRIVER_REVIEW_PANEL_MODELS` | `'ollama_chat/qwen3:14b,ollama_chat/qwen3-coder:30b'` |
+| `LIFE_GRAPH_DRIVER_REVIEW_PANEL_MODELS` | `'ollama_chat/qwen2.5-coder:14b,ollama_chat/gpt-oss:20b'` |
 | `LIFE_GRAPH_DRIVER_REVIEW_PANEL_TIMEOUT_SECONDS` | `300.0` |
 | `LIFE_GRAPH_DRIVER_REVIEW_PANEL_MIN_LINES` | `150` |
 | `LIFE_GRAPH_DRIVER_PR_DESCRIPTION_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_CODE_CONTEXT_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_TEST_CONTEXT_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_UI_CONTEXT_ENABLED` | `True` |
-| `LIFE_GRAPH_DRIVER_TESTS_START_RUNG` | `'local:ollama_chat/qwen3-coder:30b'` |
+| `LIFE_GRAPH_DRIVER_TESTS_START_RUNG` | `'local:ollama_chat/gpt-oss:20b'` |
 | `LIFE_GRAPH_DRIVER_TRIAGE_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_TRIAGE_MODEL` | `'ollama_chat/qwen3:14b'` |
 | `LIFE_GRAPH_DRIVER_TRIAGE_LOAD_TIMEOUT_SECONDS` | `600.0` |
