@@ -17,19 +17,49 @@
 //
 // The plan (JSON in the file $UI_CHECK_PLAN_FILE, or in $UI_CHECK_PLAN) is built by ui_geometry.py from the project
 // registry's ui_recipe, never from the worktree.
+//
+// Every finding carries `key`: its identity across the base commit and the change, which
+// ui_geometry.py compares by key and count. The key is built from the check, the axe rule,
+// the element's tag and role and its stable attributes (id, data-testid, name, type: only
+// values without digits) and its nearest landmark -- never text, aria-label text, dates,
+// classes or positions, which a change (or the clock) moves without the problem changing.
+// `element` stays the human description. Both runs use the same caps; a render past them
+// reports `dropped`, and ui_geometry.py then refuses to compare (fail-closed).
 "use strict";
-
-const { chromium } = require("playwright-core");
-const axeSource = require("fs").readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 const PHONE_MAX = 480;
 const MIN_TAP = 44;
-const MAX_FINDINGS_PER_RENDER = 25;
+const MAX_FINDINGS_PER_RENDER = 400;
+const MAX_AXE_NODES_PER_RULE = 100;
 const NAV_TIMEOUT = 30000;
 const STEP_TIMEOUT = 8000;
+let axeSource = null; // read in main(): requiring this file for its helpers needs no browser
 
 function emit(result) {
   process.stdout.write(`UI_CHECK_RESULT ${JSON.stringify(result)}\n`);
+}
+
+/** Runs in the page (installed as window.__lgStableKey): an element's stable identity. */
+function stableKey(el) {
+  if (!el || !el.tagName) return "?";
+  const stable = (v) => typeof v === "string" && v.length > 0 && v.length <= 40 && /^[A-Za-z_-]+$/.test(v);
+  const part = (e) => {
+    let d = e.tagName.toLowerCase();
+    for (const a of ["role", "id", "data-testid", "name", "type"]) {
+      const v = e.getAttribute(a);
+      if (stable(v)) d += `[${a}=${v}]`;
+    }
+    return d;
+  };
+  const landmarks = "header,nav,main,aside,footer,dialog,form,[role=dialog],[role=navigation],[role=main],[role=banner],[role=contentinfo],[role=complementary],[role=menu],[role=listbox],[role=tablist]";
+  const ctx = el.parentElement && el.parentElement.closest ? el.parentElement.closest(landmarks) : null;
+  return ctx ? `${part(ctx)} > ${part(el)}` : part(el);
+}
+
+/** A console message without its volatile parts (numbers, ports, ids, quoted values). */
+function consoleKey(text) {
+  return String(text).replace(/https?:\/\/[^\s)]+/g, "<url>").replace(/(["'`]).*?\1/g, "<str>")
+    .replace(/[0-9a-f]{8,}/gi, "<id>").replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 160);
 }
 
 /** Runs in the page: every geometry finding for this render. */
@@ -47,6 +77,7 @@ function measure(opts) {
       .replace(/\s+/g, " ").trim().slice(0, 40);
     return label ? `${d} "${label}"` : d;
   };
+  const key = (check, el) => `${check}|${window.__lgStableKey(el)}`;
   const size = (r) => `${Math.round(r.width)}x${Math.round(r.height)}px`;
   const visible = (el, r) => {
     if (r.width < 1 || r.height < 1) return false;
@@ -69,7 +100,7 @@ function measure(opts) {
   const interactive = "a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=switch],[role=radio]";
 
   if (document.documentElement.scrollWidth - vw > 1) {
-    out.push({ check: "overflow", element: "html", size: `${document.documentElement.scrollWidth}px wide in a ${vw}px viewport`,
+    out.push({ check: "overflow", key: "overflow|html", element: "html", size: `${document.documentElement.scrollWidth}px wide in a ${vw}px viewport`,
       detail: `the page scrolls sideways by ${document.documentElement.scrollWidth - vw}px` });
   }
 
@@ -85,7 +116,7 @@ function measure(opts) {
       const parentOff = el.parentElement && seen.has(el.parentElement);
       if (!parentOff) {
         const side = r.left < -1 ? `${Math.round(-r.left)}px past the left edge` : `${Math.round(r.right - vw)}px past the right edge`;
-        out.push({ check: "offscreen", element: describe(el), size: size(r), detail: side });
+        out.push({ check: "offscreen", key: key("offscreen", el), element: describe(el), size: size(r), detail: side });
       }
       seen.add(el);
     }
@@ -96,7 +127,7 @@ function measure(opts) {
       const inlineLink = el.tagName === "A" && s.display === "inline" && el.parentElement && ownText(el.parentElement);
       const tinyInput = el.tagName === "INPUT" && /^(checkbox|radio)$/.test(el.type) && el.closest("label");
       if (!inlineLink && !tinyInput && (r.width < minTap || r.height < minTap)) {
-        out.push({ check: "tap_target", element: describe(el), size: size(r), detail: `under ${minTap}x${minTap}px on a phone` });
+        out.push({ check: "tap_target", key: key("tap_target", el), element: describe(el), size: size(r), detail: `under ${minTap}x${minTap}px on a phone` });
       }
     }
 
@@ -119,7 +150,7 @@ function measure(opts) {
           return (cutY && cr.bottom > box.bottom + 2) || (cutX && cr.right > box.right + 1);
         });
         if (hidesText) {
-          out.push({ check: "clipped_text", element: describe(el), size: size(r),
+          out.push({ check: "clipped_text", key: key("clipped_text", el), element: describe(el), size: size(r),
             detail: dy > 2 ? `text needs ${el.scrollHeight}px, box is ${el.clientHeight}px tall` : `text needs ${el.scrollWidth}px, box is ${el.clientWidth}px wide` });
         }
       }
@@ -136,6 +167,34 @@ async function runSteps(page, steps) {
     else if (step.fill) await page.locator(step.fill).first().fill(String(step.value ?? ""), { timeout: STEP_TIMEOUT });
     if (step.wait) await page.waitForTimeout(Math.min(Number(step.wait) || 0, 5000));
   }
+}
+
+/**
+ * Before measuring: the pointer on a spot that hovers nothing (a click step left it on a
+ * row, whose hover style then moved findings between runs) and no focused control (a
+ * focus ring or an open-on-focus popover). Focus inside an open dialog/menu stays: the
+ * steps opened it to be measured.
+ */
+async function neutralize(page, width, height) {
+  const point = await page.evaluate(({ w, h }) => {
+    const hoverable = "a,button,input,select,textarea,summary,label,[role],[tabindex],tr,li,[onclick]";
+    const spots = [[w - 2, h - 2], [2, h - 2], [Math.floor(w / 2), h - 2], [w - 2, 2], [2, 2]];
+    const plain = spots.find(([x, y]) => {
+      const e = document.elementFromPoint(x, y);
+      return !e || e === document.body || e === document.documentElement;
+    });
+    return plain || spots.find(([x, y]) => {
+      const e = document.elementFromPoint(x, y);
+      return !e || !e.closest(hoverable);
+    }) || spots[0];
+  }, { w: width, h: height });
+  await page.mouse.move(point[0], point[1]);
+  await page.evaluate(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body || a === document.documentElement) return;
+    if (a.closest("dialog,[role=dialog],[role=alertdialog],[role=menu],[role=listbox]")) return;
+    if (typeof a.blur === "function") a.blur();
+  });
 }
 
 async function render(browser, plan, route, width, scheme) {
@@ -159,36 +218,66 @@ async function render(browser, plan, route, width, scheme) {
   page.on("console", (m) => { if (m.type() === "error" && !offline.test(m.text())) errors.push(m.text()); });
   const label = `${route.name} @ ${width}px ${scheme}`;
   const findings = [];
+  let axeDropped = 0;
   let shot = null;
   try {
     await page.goto(new URL(route.path || "/", plan.base_url).href, { waitUntil: "load", timeout: NAV_TIMEOUT });
     if (route.wait_for || plan.wait_for) await page.locator(route.wait_for || plan.wait_for).first().waitFor({ timeout: NAV_TIMEOUT });
     await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
     await runSteps(page, route.steps);
+    await neutralize(page, width, height);
     await page.waitForTimeout(plan.settle_ms ?? 500);
     if (plan.mode !== "shots") {
+      await page.evaluate(`window.__lgStableKey = ${stableKey.toString()}`);
       const geo = await page.evaluate(measure, { phone, minTap: MIN_TAP, allow: plan.allow || [] });
       findings.push(...geo);
       await page.addScriptTag({ content: axeSource });
-      const axe = await page.evaluate(async () => {
+      const axe = await page.evaluate(async (perRule) => {
         const res = await window.axe.run(document, { resultTypes: ["violations"] });
+        const find = (target) => {
+          try {
+            // A target inside a shadow root is a path of selectors; follow it.
+            let root = document;
+            let e = null;
+            for (const sel of target) {
+              e = root.querySelector(sel);
+              if (!e) return null;
+              root = e.shadowRoot || e;
+            }
+            return e;
+          } catch { return null; }
+        };
         return res.violations
           .filter((v) => v.impact === "serious" || v.impact === "critical")
-          .flatMap((v) => v.nodes.slice(0, 5).map((n) => ({ id: v.id, impact: v.impact, help: v.help, target: n.target.join(" "), el: (() => { try { const e = document.querySelector(n.target[0]); if (!e) return null; const r = e.getBoundingClientRect(); return { text: (e.innerText || "").replace(/\s+/g, " ").trim().slice(0, 40), size: `${Math.round(r.width)}x${Math.round(r.height)}px` }; } catch { return null; } })(), summary: (n.failureSummary || "").split("\n").slice(1, 2).join(" ").trim() })));
-      });
+          .flatMap((v) => v.nodes.slice(0, perRule).map((n) => {
+            const e = find(n.target);
+            const r = e ? e.getBoundingClientRect() : null;
+            return {
+              id: v.id, impact: v.impact, help: v.help, target: n.target.join(" "),
+              key: `axe|${v.id}|${e ? window.__lgStableKey(e) : "?"}`,
+              text: e ? (e.innerText || "").replace(/\s+/g, " ").trim().slice(0, 40) : "",
+              size: r ? `${Math.round(r.width)}x${Math.round(r.height)}px` : "",
+              summary: (n.failureSummary || "").split("\n").slice(1, 2).join(" ").trim(),
+            };
+          }))
+          .concat(res.violations
+            .filter((v) => (v.impact === "serious" || v.impact === "critical") && v.nodes.length > perRule)
+            .map((v) => ({ dropped: v.nodes.length - perRule })));
+      }, MAX_AXE_NODES_PER_RULE);
       for (const v of axe) {
-        findings.push({ check: "axe", element: v.el && v.el.text ? `${v.target} "${v.el.text}"` : v.target, size: v.el ? v.el.size : "", detail: `${v.id} (${v.impact}): ${v.help}${v.summary ? ` — ${v.summary}` : ""}` });
+        if (v.dropped) { axeDropped += v.dropped; continue; }
+        findings.push({ check: "axe", key: v.key, element: v.text ? `${v.target} "${v.text}"` : v.target, size: v.size, detail: `${v.id} (${v.impact}): ${v.help}${v.summary ? ` — ${v.summary}` : ""}` });
       }
-      for (const e of new Set(errors)) findings.push({ check: "console", element: "console", size: "", detail: e.replace(/\s+/g, " ").slice(0, 300) });
+      for (const e of new Set(errors)) findings.push({ check: "console", key: `console|${consoleKey(e)}`, element: "console", size: "", detail: e.replace(/\s+/g, " ").slice(0, 300) });
     }
     if (plan.shots && phone && (!plan.shot_routes || plan.shot_routes.includes(route.name))) shot = (await page.screenshot({ fullPage: false })).toString("base64");
   } catch (err) {
-    findings.push({ check: "render", element: route.path || "/", size: "", detail: `could not render: ${String(err && err.message ? err.message : err).split("\n")[0].slice(0, 300)}` });
+    findings.push({ check: "render", key: "render", element: route.path || "/", size: "", detail: `could not render: ${String(err && err.message ? err.message : err).split("\n")[0].slice(0, 300)}` });
   } finally {
     await context.close();
   }
   const capped = findings.slice(0, MAX_FINDINGS_PER_RENDER).map((f) => ({ route: route.name, viewport: `${width}px ${scheme}`, ...f }));
-  return { label, route: route.name, width, scheme, findings: capped, dropped: Math.max(0, findings.length - capped.length), shot };
+  return { label, route: route.name, width, scheme, findings: capped, dropped: axeDropped + Math.max(0, findings.length - capped.length), shot };
 }
 
 async function main() {
@@ -200,6 +289,8 @@ async function main() {
     emit({ ok: false, error: `bad plan: ${err}` });
     return;
   }
+  const { chromium } = require("playwright-core");
+  axeSource = require("fs").readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
   // chromiumSandbox off: the container is the sandbox (no capabilities, no network).
   const browser = await chromium.launch({ chromiumSandbox: false, args: ["--disable-dev-shm-usage"] });
   const renders = [];
@@ -218,4 +309,8 @@ async function main() {
   emit({ ok: true, renders });
 }
 
-main().catch((err) => emit({ ok: false, error: String(err && err.stack ? err.stack : err).slice(0, 800) }));
+if (require.main === module) {
+  main().catch((err) => emit({ ok: false, error: String(err && err.stack ? err.stack : err).slice(0, 800) }));
+} else {
+  module.exports = { stableKey, consoleKey };
+}

@@ -212,7 +212,8 @@ async def test_fails_on_findings_the_change_introduced_and_reports_known_ones(
     assert ev["known_before_change"] == 1 and ev["compared_with_base"] is True
     assert ev["screenshots"] == 2
     assert stored["shots"] == [("before", "home", 390, "dark"), ("after", "home", 390, "dark")]
-    assert len(calls) == 2 and calls[1] != repo  # the base was rendered from an export
+    assert len(calls) == 2 and calls[1] != repo  # the base was rendered from a checkout
+    assert ev["counts"] == {"axe": [1, 1], "tap_target": [0, 1]}
 
 
 async def test_passes_when_nothing_new(repo, monkeypatch, docker_on):
@@ -296,6 +297,122 @@ def test_sandbox_run_honours_the_image_override(tmp_path, monkeypatch):
     assert "--read-only" in argv
 
 
+# ── the base commit (2026-12-01 dogfood: it silently went missing) ──
+
+
+async def test_the_base_is_a_real_checkout_that_is_removed_afterwards(repo, monkeypatch, docker_on):
+    """sandbox_deps asks git whether node_modules/ is ignored: the base must be a
+    real checkout (a git archive export had no .git and was refused)."""
+    (repo / ".gitignore").write_text("node_modules/\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "ignore")
+    (repo / "App.tsx").write_text("changed\n")
+    seen = []
+
+    async def fake_run(workdir, ctx, recipe, plan):
+        if workdir != repo:
+            ignored = subprocess.run(
+                ["git", "check-ignore", "-q", "node_modules/"], cwd=workdir
+            ).returncode
+            seen.append((workdir, ignored, (workdir / "App.tsx").exists()))
+        return _result([OLD]), ""
+
+    monkeypatch.setattr(ui_geometry, "run_check", fake_run)
+    ok, ev = await ui_geometry.verify(repo, {"ui_recipe": RECIPE})
+    assert ok is True and ev["compared_with_base"] is True
+    [(base_dir, ignored, has_change)] = seen
+    assert ignored == 0 and has_change is False  # git works there; the change is not in it
+    assert not base_dir.exists()
+    listed = subprocess.run(
+        ["git", "worktree", "list"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout
+    assert len(listed.strip().splitlines()) == 1
+
+
+@pytest.mark.parametrize("failure", ["deps", "no_result", "dead", "no_commit"])
+async def test_a_base_that_cannot_render_is_unverified_never_all_new(
+    repo, monkeypatch, docker_on, failure
+):
+    """Regression: the base raised DepsUnavailableError, before became None and
+    every existing finding counted as new: three UI tasks failed on known problems."""
+    (repo / "App.tsx").write_text("x\n")
+    calls = []
+
+    async def fake_run(workdir, ctx, recipe, plan):
+        calls.append(workdir)
+        if len(calls) == 1:
+            return _result([TAP, OLD]), ""
+        if failure == "deps":
+            from life_graph.services.dev.sandbox_deps import DepsUnavailableError
+
+            raise DepsUnavailableError("node_modules/ is not ignored by git")
+        if failure == "dead":
+            return None, "APP_DID_NOT_START"
+        return {"ok": False, "error": "x"}, ""
+
+    if failure == "no_commit":
+
+        def no_base(_w):
+            raise ui_geometry.BaseUnavailableError("no commit")
+
+        monkeypatch.setattr(ui_geometry, "base_checkout", no_base)
+    monkeypatch.setattr(ui_geometry, "run_check", fake_run)
+    ok, ev = await ui_geometry.verify(repo, {"ui_recipe": RECIPE})
+    assert ok is None, ev
+    assert ev["compared_with_base"] is False
+    assert "against the base" in ev["note"] and "findings" not in ev
+    assert ev["findings_after_change"] == {"axe": 1, "tap_target": 1}
+
+
+async def test_a_render_past_the_cap_is_unverified(repo, monkeypatch, docker_on):
+    (repo / "App.tsx").write_text("x\n")
+
+    async def fake_run(*_a):
+        res = _result([OLD])
+        res["renders"][0]["dropped"] = 3
+        return res, ""
+
+    monkeypatch.setattr(ui_geometry, "run_check", fake_run)
+    ok, ev = await ui_geometry.verify(repo, {"ui_recipe": RECIPE})
+    assert ok is None and "too many findings" in ev["note"]
+
+
+# ── matching by stable key and count ──
+
+
+def _f(key, element="x", check="axe"):
+    return {
+        "route": "home",
+        "viewport": "390px dark",
+        "check": check,
+        "key": key,
+        "element": element,
+    }
+
+
+def test_findings_match_by_stable_key_not_by_their_text():
+    before = [_f("axe|color-contrast|main > time", 'time[datetime="2026-12-01T08:00"] "8:00"')]
+    after = [_f("axe|color-contrast|main > time", 'time[datetime="2026-12-01T09:12"] "9:12"')]
+    introduced, known = ui_geometry.new_findings(after, before)
+    assert introduced == [] and len(known) == 1
+
+
+def test_findings_match_by_count():
+    k = "axe|color-contrast|main > li"
+    before = [_f(k)] * 8
+    assert ui_geometry.new_findings([_f(k)] * 3, before) == ([], [_f(k)] * 3)
+    introduced, known = ui_geometry.new_findings([_f(k)] * 9, before)
+    assert len(introduced) == 1 and len(known) == 8
+    other = _f("tap_target|main > button[type=button]", check="tap_target")
+    introduced, _ = ui_geometry.new_findings([*([_f(k)] * 2), other], before)
+    assert introduced == [other]
+
+
+def test_results_without_a_key_fall_back_to_the_element():
+    a = {"route": "r", "viewport": "v", "check": "axe", "element": ".faint"}
+    assert ui_geometry.new_findings([a], [a]) == ([], [a])
+
+
 def test_parse_result_and_format():
     out = 'noise\nUI_CHECK_RESULT {"ok": true, "renders": []}\n'
     assert ui_geometry.parse_result(out) == {"ok": True, "renders": []}
@@ -374,3 +491,49 @@ def test_push_payload_carries_the_image_path():
         title="t", body="b", approval_id="a", task_id="k", diff_hash="h", tokens={}
     )
     assert approval_push.image_path("id1", "tok") == "/lg-push/shot/id1?t=tok"
+
+
+# ── check.cjs's stable keys (node, no browser: plain objects stand in for elements) ──
+
+_KEY_JS = r"""
+const { stableKey, consoleKey } = require(process.argv[1]);
+const el = (tag, attrs = {}, parent = null, landmark = false) => ({
+  tagName: tag.toUpperCase(),
+  getAttribute: (a) => (a in attrs ? attrs[a] : null),
+  parentElement: parent,
+  closest: (_sel) => (landmark ? parent && parent.__self : null),
+});
+const main = el("main", { id: "content" });
+const wrap = { closest: () => main };
+const time1 = el("time", { datetime: "2026-12-01T08:00:00Z", "aria-label": "8 am" }, wrap);
+const time2 = el("time", { datetime: "2026-12-01T09:12:00Z", "aria-label": "9 am" }, wrap);
+const btnA = el("button", { type: "button", id: "r12", "aria-label": "Refresh abc" }, wrap);
+const btnB = el("button", { type: "button", id: "r97", "aria-label": "Refresh xyz" }, wrap);
+const named = el("input", { name: "email", type: "email", "data-testid": "signup-email" }, null);
+console.log(JSON.stringify({
+  t1: stableKey(time1), t2: stableKey(time2), b1: stableKey(btnA), b2: stableKey(btnB),
+  named: stableKey(named),
+  c1: consoleKey("Failed to load http://127.0.0.1:5173/a.js?t=171 (500) at 12:01"),
+  c2: consoleKey("Failed to load http://127.0.0.1:5199/a.js?t=999 (500) at 13:44"),
+}));
+"""
+
+
+def test_check_keys_leave_out_volatile_values():
+    import shutil as _shutil
+
+    node = _shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    out = subprocess.run(
+        [node, "-e", _KEY_JS, str(ui_geometry.CHECK_DIR / "check.cjs")],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    ).stdout
+    keys = json.loads(out)
+    assert keys["t1"] == keys["t2"] == "main[id=content] > time"
+    assert keys["b1"] == keys["b2"] == "main[id=content] > button[type=button]"
+    assert keys["named"] == "input[data-testid=signup-email][name=email][type=email]"
+    assert keys["c1"] == keys["c2"]

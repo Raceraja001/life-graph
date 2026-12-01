@@ -50,6 +50,7 @@ async def test_task_diff_found(monkeypatch):
         "diff": TWO_FILE_DIFF,
         "truncated": False,
         "diff_hash": diff_hash(TWO_FILE_DIFF),
+        "landed": True,
     }
     assert calls == [("/repo", "a" * 40, "b" * 40)]
     # Scoped to the tenant and the driver_pr kind, newest first.

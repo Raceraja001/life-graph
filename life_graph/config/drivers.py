@@ -24,6 +24,11 @@ class DriverSettings(BaseModel):
     pushes, and never touches the default branch -- it leaves a reviewable
     branch for the approval step."""
 
+    driver_ui_auto_merge: bool = False
+    """Let a change that ``ui_geometry`` checked auto-merge (when its project
+    has ``auto_merge``). Off until that verifier has a clean track record:
+    every UI diff then waits for a person (drivers/dispatcher.ui_needs_person)."""
+
     drivers_dispatch_endpoint: bool = False
     """Serve ``POST /kernel/drivers/dispatch`` (a test hook, api/drivers.py).
 
