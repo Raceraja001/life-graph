@@ -13,10 +13,14 @@ recipe (services/dev/ui_recipe.py), this:
    light (``ui_check/check.cjs``) and measures: horizontal overflow,
    elements off-screen, tap targets under 44px on the phone, clipped text,
    axe-core serious/critical issues, console errors;
-3. does the same on the commit the change started from, and fails only on
-   findings the change introduced. A project's existing problems are reported
-   as "known" and never bounce the task (a verifier judges the diff, like
-   lint_clean_diff);
+3. does the same on the commit the change started from -- a real, detached
+   ``git worktree`` of it, so the dependency plan treats it like the task's
+   own worktree -- and fails only on findings the change introduced. Findings
+   are matched by a stable key (check, rule, role, stable attributes: never
+   text, labels or dates) and counted, so a change that fixes some of many
+   alike problems shows no "new" ones. A project's existing problems are
+   reported as "known" and never bounce the task (a verifier judges the diff,
+   like lint_clean_diff);
 4. keeps the phone-width before/after screenshots as the task's artifacts
    (services/dev/ui_artifacts.py) for the approval.
 
@@ -25,20 +29,24 @@ to the driver on the bounce (verifiers.failure_text).
 
 Fail-closed: on a UI diff, anything that stops the check from running (no
 sandbox, no image, a malformed recipe, a dev server that does not start, no
-result) is *inconclusive* -- unverified, never a pass. A diff with no UI file
-passes at once without starting anything.
+result) is *inconclusive* -- unverified, never a pass. So is a base commit
+that cannot be checked out or rendered: without it nothing tells existing
+problems from new ones, and counting them all as new failed every task of the
+2026-12-01 dogfood run (race-app 8bf5d199, 28f9ddfa, 78055ed1). A diff with no
+UI file passes at once without starting anything.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import shutil
 import subprocess
-import tarfile
 import tempfile
+from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from life_graph.config import settings
 from life_graph.services.dev import sandbox, ui_artifacts, ui_recipe
@@ -48,6 +56,9 @@ from life_graph.services.dev.verifiers import (
     _changed_files,
     diff_base,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 logger = logging.getLogger(__name__)
 
@@ -132,22 +143,43 @@ def parse_result(stdout: str) -> dict[str, Any] | None:
 
 
 def _key(f: dict[str, Any]) -> tuple[str, str, str, str]:
-    """A finding's identity across before/after: route, viewport, check, element."""
-    return (str(f.get("route")), str(f.get("viewport")), str(f.get("check")), str(f.get("element")))
+    """A finding's identity across before/after: route, viewport, check and the
+    stable key check.cjs built (rule id, role, stable attributes; never text,
+    labels, dates or positions). Older results without one fall back to the
+    element description."""
+    ident = f.get("key") or f.get("element")
+    return (str(f.get("route")), str(f.get("viewport")), str(f.get("check")), str(ident))
 
 
 def findings_of(result: dict[str, Any]) -> list[dict[str, Any]]:
     return [f for r in result.get("renders") or [] for f in r.get("findings") or []]
 
 
-def new_findings(after: list[dict], before: list[dict] | None) -> tuple[list[dict], list[dict]]:
-    """``(introduced, known)``: findings not on the base commit, and those that were."""
-    if before is None:
-        return list(after), []
-    seen = {_key(f) for f in before}
-    introduced = [f for f in after if _key(f) not in seen]
-    known = [f for f in after if _key(f) in seen]
+def dropped_of(result: dict[str, Any]) -> int:
+    """Findings the check had to leave out (past its per-render cap)."""
+    return sum(int(r.get("dropped") or 0) for r in result.get("renders") or [])
+
+
+def new_findings(after: list[dict], before: list[dict]) -> tuple[list[dict], list[dict]]:
+    """``(introduced, known)`` by stable key *and count*: with three alike
+    problems on the base and two after the change, both are known; with three
+    and four, one is introduced. Matching by count keeps a partial fix from
+    surfacing the untouched ones as new."""
+    budget = Counter(_key(f) for f in before)
+    introduced: list[dict] = []
+    known: list[dict] = []
+    for f in after:
+        k = _key(f)
+        if budget[k] > 0:
+            budget[k] -= 1
+            known.append(f)
+        else:
+            introduced.append(f)
     return introduced, known
+
+
+def counts_by_check(findings: list[dict[str, Any]]) -> dict[str, int]:
+    return dict(sorted(Counter(str(f.get("check")) for f in findings).items()))
 
 
 def format_findings(findings: list[dict[str, Any]], limit: int = _MAX_LINES) -> str:
@@ -234,36 +266,86 @@ async def run_check(
     return parsed, tail
 
 
-def export_base(workdir: Path) -> Path | None:
-    """The commit the change started from, as a plain directory (``git
-    archive``: no .git, nothing of the agent's), or None when it cannot be made."""
-    try:
-        base = diff_base(workdir)
-    except Exception:  # noqa: BLE001 — no base: every finding counts as new
-        return None
-    if base != "HEAD":
-        return None
-    root = Path(tempfile.mkdtemp(prefix="lg-ui-base-"))
-    tar_path = root / "base.tar"
+class BaseUnavailableError(RuntimeError):
+    """The commit the change started from could not be checked out."""
+
+
+def _git_base(workdir: Path, *args: str) -> str:
     try:
         proc = subprocess.run(
-            [*_HARDENED_GIT, "archive", "--format=tar", "-o", str(tar_path), "HEAD"],
+            [*_HARDENED_GIT, *args],
             capture_output=True,
-            timeout=120,
+            text=True,
+            timeout=180,
             cwd=str(workdir),
         )
-        if proc.returncode != 0:
-            raise OSError(proc.stderr.decode(errors="replace")[-200:])
-        out = root / "tree"
-        out.mkdir()
-        with tarfile.open(tar_path) as tar:
-            tar.extractall(out, filter="data")
-        tar_path.unlink(missing_ok=True)
-        return out
-    except Exception:  # noqa: BLE001
-        logger.warning("ui_geometry: could not export the base commit", exc_info=True)
-        shutil.rmtree(root, ignore_errors=True)
-        return None
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BaseUnavailableError(f"git {args[0]} could not run: {exc}") from exc
+    if proc.returncode != 0:
+        raise BaseUnavailableError(
+            f"git {args[0]} exited {proc.returncode}: {(proc.stderr or '').strip()[-200:]}"
+        )
+    return proc.stdout.strip()
+
+
+def _remove_checkout(workdir: Path, tree: Path) -> None:
+    try:
+        _git_base(workdir, "worktree", "remove", "--force", str(tree))
+    except BaseUnavailableError:
+        logger.warning("ui_geometry: could not remove the base checkout %s", tree, exc_info=True)
+    shutil.rmtree(tree.parent, ignore_errors=True)
+    with contextlib.suppress(BaseUnavailableError):
+        _git_base(workdir, "worktree", "prune")
+
+
+@contextlib.contextmanager
+def base_checkout(workdir: Path) -> Iterator[Path]:
+    """The commit the change started from, as a detached ``git worktree`` that
+    is removed afterwards.
+
+    A real checkout, not an export: ``git archive`` gave a tree with no .git,
+    on which sandbox_deps refused the dependency mountpoints ("node_modules/
+    is not ignored by git"), and the base silently went missing. Nothing of
+    the agent's is in it: only committed files, at HEAD.
+
+    Raises:
+        BaseUnavailableError: no commit to start from, or git failed.
+    """
+    try:
+        base = diff_base(workdir)
+    except Exception as exc:  # noqa: BLE001 — DiffUnavailableError or worse
+        raise BaseUnavailableError(f"the base commit is unknown: {exc}") from exc
+    if base != "HEAD":
+        raise BaseUnavailableError("the repository has no commit to compare the change with")
+    sha = _git_base(workdir, "rev-parse", "--verify", "HEAD^{commit}")
+    tree = Path(tempfile.mkdtemp(prefix="lg-ui-base-")) / "tree"
+    try:
+        _git_base(workdir, "worktree", "add", "--detach", str(tree), sha)
+    except BaseUnavailableError:
+        _remove_checkout(workdir, tree)
+        raise
+    try:
+        yield tree
+    finally:
+        _remove_checkout(workdir, tree)
+
+
+async def _render_base(
+    workdir: Path, ctx: dict, recipe: dict[str, Any], plan: dict[str, Any]
+) -> tuple[dict[str, Any] | None, str]:
+    """``(the base commit's result, None)`` or ``(None, why it is missing)``."""
+    try:
+        with base_checkout(workdir) as base_dir:
+            before, tail = await run_check(base_dir, ctx, recipe, plan)
+    except BaseUnavailableError as exc:
+        return None, f"the base commit could not be checked out: {exc}"
+    except sandbox.SandboxUnavailableError as exc:
+        logger.info("ui_geometry: the base commit could not be rendered", exc_info=True)
+        return None, f"the base commit could not be rendered: {exc}"
+    if before is None or not before.get("ok"):
+        why = "its dev server did not start" if "APP_DID_NOT_START" in tail else "no result"
+        return None, f"the base commit could not be rendered: {why}"
+    return before, ""
 
 
 async def verify(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
@@ -307,21 +389,31 @@ async def verify(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
             "findings": format_findings(findings_of(after), 5),
         }
 
-    before = None
-    base_dir = export_base(workdir)
-    if base_dir is not None:
-        try:
-            before, _ = await run_check(
-                base_dir, ctx, recipe, build_plan(recipe, routes, mode="check")
-            )
-        except sandbox.SandboxUnavailableError:
-            logger.info("ui_geometry: the base commit could not be rendered", exc_info=True)
-        finally:
-            shutil.rmtree(base_dir.parent, ignore_errors=True)
-    if before is not None and not before.get("ok"):
-        before = None
+    # Fail-closed: without the base, existing problems cannot be told from new ones.
+    before, why = await _render_base(workdir, ctx, recipe, build_plan(recipe, routes, mode="check"))
+    after_findings = findings_of(after)
+    if before is None:
+        shot_ids = await ui_artifacts.store(
+            str(ctx.get("tenant_id") or ""),
+            str(ctx.get("task_id") or ""),
+            shots_of(after, "after", shot_routes),
+        )
+        return None, {
+            "note": f"UI not checked against the base: {why}",
+            "compared_with_base": False,
+            "findings_after_change": counts_by_check(after_findings),
+            "screenshots": len(shot_ids),
+        }
+    if dropped_of(after) or dropped_of(before):
+        return None, {
+            "note": "UI not checked against the base: too many findings to compare "
+            f"({dropped_of(before)} dropped before, {dropped_of(after)} after the change)",
+            "compared_with_base": False,
+        }
 
-    introduced, known = new_findings(findings_of(after), findings_of(before) if before else None)
+    before_findings = findings_of(before)
+    was, now = counts_by_check(before_findings), counts_by_check(after_findings)
+    introduced, known = new_findings(after_findings, before_findings)
     shot_ids = await ui_artifacts.store(
         str(ctx.get("tenant_id") or ""),
         str(ctx.get("task_id") or ""),
@@ -333,7 +425,10 @@ async def verify(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
         "viewports": [f"{w}px {s}" for w in WIDTHS for s in SCHEMES],
         "ui_files": changed_ui[:10],
         "screenshots": len(shot_ids),
-        "compared_with_base": before is not None,
+        "compared_with_base": True,
+        # Per check, [on the base, after the change]: what a reviewer reads to see the fix.
+        "counts": {check: [was.get(check, 0), now.get(check, 0)] for check in sorted({*was, *now})},
+        "fixed_since_base": len(before_findings) - len(known),
     }
     if known:
         evidence["known_before_change"] = len(known)
