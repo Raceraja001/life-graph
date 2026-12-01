@@ -91,7 +91,7 @@ from life_graph.drivers.workdir import (
     resolve_workdir,
     worktree_intact,
 )
-from life_graph.services.dev import task_events, team_rungs, test_target
+from life_graph.services.dev import task_events, team_rungs, test_target, ui_target
 from life_graph.services.dev.autonomy_policy import NEUTRAL, EffectivePolicy
 from life_graph.services.dev.change_policy import policy_from_project
 from life_graph.services.dev.second_opinion import ReviewVerdict
@@ -264,6 +264,8 @@ SANDBOX_SETTINGS: tuple[str, ...] = (
     # Thresholds for the proof checks (services/dev/proof_checks.py).
     "diff_coverage_min",
     "mutation_min_kill",
+    # How ui_geometry starts the app and which pages it renders (services/dev/ui_recipe.py).
+    "ui_recipe",
 )
 
 
@@ -306,6 +308,26 @@ async def _test_target_context(workdir: Path, instruction: str, budget: int) -> 
         )
     except Exception:
         logger.warning("Could not build test-target context for %s", workdir, exc_info=True)
+        return ""
+
+
+async def _ui_target_context(
+    workdir: Path, instruction: str, design_system: object, budget: int
+) -> str:
+    """For a UI task: the project's token names, the components the target
+    uses and one sibling page (services/dev/ui_target.py). "" for any other
+    task, a project without a design_system, or on any failure."""
+    if not settings.driver_ui_context_enabled or budget <= 0 or not design_system:
+        return ""
+    try:
+        if not ui_target.is_ui_task(instruction):
+            return ""
+        return await asyncio.wait_for(
+            asyncio.to_thread(ui_target.build_context, workdir, instruction, design_system, budget),
+            timeout=_CODE_CONTEXT_TIMEOUT_SECONDS,
+        )
+    except Exception:
+        logger.warning("Could not build UI-target context for %s", workdir, exc_info=True)
         return ""
 
 
@@ -1198,6 +1220,21 @@ class TaskDispatcher(
                     "use these exact names, signatures and fixtures) ---\n"
                     f"{test_context}"
                 )
+            # Step 4a (UI tasks): the project's design system, tokens, the
+            # components the target uses and a sibling page, in what is left of
+            # the same budget (race-app 2026-12-01 study B).
+            ui_context = await _ui_target_context(
+                run.workdir,
+                run.instruction,
+                packet.project_context.get("design_system"),
+                _test_context_budget(packet),
+            )
+            if ui_context:
+                packet.instruction += (
+                    "\n\n--- UI TARGET (this project's design system, from this worktree; "
+                    "use its components and token names, match the sibling page) ---\n"
+                    f"{ui_context}"
+                )
         if run.seed:
             await self._seed_worktree(run)
 
@@ -1346,9 +1383,15 @@ class TaskDispatcher(
             "scope_instruction": run.instruction,
             **{k: run.packet.project_context.get(k) for k in SANDBOX_SETTINGS},
             "acceptance_tests": run.acceptance_tests or [],
+            # Where ui_geometry files the task's screenshots (services/dev/ui_artifacts.py).
+            "tenant_id": run.tenant_id,
+            "task_id": run.task_id,
         }
         # A tests-only change must prove its tests (verify_chain.TESTS_PROOF_CHECKS).
-        run.verify_chain = with_kind_checks(run.verify_chain, run.workdir)
+        # A UI change in a project with a ui_recipe must render cleanly (ui_geometry).
+        run.verify_chain = with_kind_checks(
+            run.verify_chain, run.workdir, run.packet.project_context
+        )
         # The checks run the project's build/tests: minutes, no transaction.
         await self._end_transaction(run.session)
         v_results = await verifier_chain.run_chain(run.verify_chain, run.workdir, task_context)
@@ -2189,6 +2232,8 @@ class TaskDispatcher(
             "scope_instruction": packet.instruction,
             **{k: packet.project_context.get(k) for k in SANDBOX_SETTINGS},
             "acceptance_tests": acceptance_tests or [],
+            "tenant_id": tenant_id,
+            "task_id": task_id,
         }
         v_results = await verifier_chain.run_chain(verify_chain, workdir, task_context)
         # The same free ruff pass as before the bounce: the retry's own lint

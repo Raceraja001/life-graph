@@ -54,6 +54,7 @@ def test_policy_defaults():
         "protected_paths": [],
         "max_lines": cp.AUTO_MAX_LINES,
         "max_files": cp.AUTO_MAX_FILES,
+        "ui_recipe": None,
     }
 
 

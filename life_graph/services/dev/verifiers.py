@@ -183,6 +183,8 @@ class VerifierChain:
         self.register("no_diff_in_plan", _verify_no_diff_in_plan)
         self.register("acceptance_tests_pass", _verify_acceptance_tests_pass)
         self.register("app_e2e_pass", _verify_app_e2e_pass)
+        # Rendered-UI geometry and a11y (services/dev/ui_geometry.py, 2026-12-01).
+        self.register("ui_geometry", _proof("verify", "ui_geometry"))
 
 
 # ── 9 Built-in Verifiers ─────────────────────────────────────
@@ -1506,13 +1508,15 @@ async def _verify_diff_within_scope(workdir: Path, ctx: dict) -> tuple[bool, dic
 
 
 def _proof(name: str, module: str = "proof_checks"):
-    """A verifier that runs ``proof_checks.<name>`` (or ``resolve_checks.<name>``),
-    imported lazily: both modules import this one."""
+    """A verifier that runs ``proof_checks.<name>`` (or ``resolve_checks.<name>``,
+    ``ui_geometry.<name>``), imported lazily: those modules import this one."""
 
     async def run(workdir: Path, ctx: dict):
-        from life_graph.services.dev import proof_checks, resolve_checks
+        from life_graph.services.dev import proof_checks, resolve_checks, ui_geometry
 
-        mod = resolve_checks if module == "resolve_checks" else proof_checks
+        mod = {"resolve_checks": resolve_checks, "ui_geometry": ui_geometry}.get(
+            module, proof_checks
+        )
         return await getattr(mod, name)(workdir, ctx)
 
     run.__name__ = f"_verify_{name}"

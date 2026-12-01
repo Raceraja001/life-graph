@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 from life_graph.config import settings
 from life_graph.models.db import Approval
+from life_graph.services.dev import ui_artifacts
 from life_graph.services.notifications import action_tokens
 from life_graph.services.notifications.decision_hash import decision_hash
 
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MOBILE_APPROVALS_URL = "/m/approvals"
+SHOT_PATH = "/lg-push/shot"
 _MAX_BODY = 200
 ACTIONS = [
     {"action": "approve", "title": "Approve"},
@@ -49,9 +51,12 @@ def build_payload(
     task_id: str | None,
     diff_hash: str,
     tokens: dict[str, str],
+    image: str | None = None,
 ) -> dict[str, Any]:
-    """The push payload for one device (see the module doc)."""
-    return {
+    """The push payload for one device (see the module doc). *image*: a
+    same-origin path to the change's "after" phone screenshot (Android shows
+    it; iOS ignores it)."""
+    payload = {
         "title": title,
         "body": body[:_MAX_BODY],
         "url": MOBILE_APPROVALS_URL,
@@ -62,10 +67,39 @@ def build_payload(
         "actions": [dict(a) for a in ACTIONS],
         "actionTokens": dict(tokens),
     }
+    if image:
+        payload["image"] = image
+    return payload
+
+
+def image_path(artifact_id: str, token: str) -> str:
+    """Where the notification fetches the screenshot: race-app's relay
+    (``/lg-push/shot/<id>?t=<token>``), which adds life-graph's key and tenant
+    and calls ``GET /api/v1/push/shots/<id>``."""
+    return f"{SHOT_PATH}/{artifact_id}?t={token}"
 
 
 def token_ttl() -> timedelta:
     return timedelta(minutes=max(1, int(settings.push_action_token_minutes)))
+
+
+async def _image_for(
+    session_factory: Any, tenant_id: str, task_id: str | None, ttl: timedelta, now: datetime
+) -> str | None:
+    """The image path for the task's "after" screenshot, or None. Never raises:
+    a push without a picture is still a push."""
+    if not task_id:
+        return None
+    try:
+        async with session_factory() as session:
+            shared = await ui_artifacts.push_image(session, tenant_id, task_id, ttl, now=now)
+            if shared is None:
+                return None
+            await session.commit()
+        return image_path(*shared)
+    except Exception:  # noqa: BLE001
+        logger.warning("approval push: no screenshot for task %s", task_id, exc_info=True)
+        return None
 
 
 async def push_approval(
@@ -96,6 +130,7 @@ async def push_approval(
     task_id = str(raw_task) if raw_task else None
     ttl = token_ttl()
     minted_at = now or datetime.now(UTC)
+    image = await _image_for(session_factory, tenant_id, task_id, ttl, minted_at)
 
     async def payload_for(row: Any) -> str:
         async with session_factory() as session:
@@ -122,6 +157,7 @@ async def push_approval(
                 task_id=task_id,
                 diff_hash=current,
                 tokens=tokens,
+                image=image,
             )
         )
 

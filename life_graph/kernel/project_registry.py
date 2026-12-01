@@ -45,6 +45,12 @@ logger = logging.getLogger(__name__)
 #                          for JS/TS acceptance tests
 #   sandbox_start_command, sandbox_app_port, sandbox_e2e_command, sandbox_e2e_timeout
 #                          app_e2e_pass: start the app in the sandbox, then drive it
+#   ui_recipe             ui_geometry: dev-server command, base URL, routes/states to render
+#                          and an auth fixture (services/dev/ui_recipe.py); without one a
+#                          UI change's approval says "UI not checked"
+#   design_system         a UI task's grounding: kind (astryx/shadcn/storybook/tokens/none),
+#                          package, tokens_path, catalogue_path, cli, ui_root
+#                          (services/dev/ui_target.py); text for the agent, never run here
 #   required_checks       verifiers every dev task in this project must pass
 #   auto_open_pr          open PRs without approval for drivers proven on this project
 #   auto_merge            merge those PRs without approval too, same trust bar — a
@@ -92,6 +98,8 @@ _USER_META_KEYS = frozenset(
         "sandbox_app_port",
         "sandbox_e2e_command",
         "sandbox_e2e_timeout",
+        "ui_recipe",
+        "design_system",
         "required_checks",
         "auto_open_pr",
         "auto_merge",
@@ -278,6 +286,9 @@ def redact_commands(project: dict[str, Any]) -> dict[str, Any]:
 #     pr_mode                                      becomes "local" (no GitHub PR/CI)
 #     nightly_persona, fix_persona                 becomes anything but the default
 #     health_url                                   set or changed (the host probes it hourly)
+#     ui_recipe                                    changed or cleared once set, while auto_merge
+#                                                  is on (it defines what ui_geometry renders;
+#                                                  adding the first one only adds a check)
 #     base_branch and the settings that define the verifier checks (sandbox_setup,
 #       sandbox_test_command, sandbox_start_command, sandbox_e2e_command,
 #       sandbox_toolchain, sandbox_js_test_runner): any change while auto_merge
@@ -419,6 +430,8 @@ def loosened_settings(meta: dict[str, Any] | None, data: dict[str, Any]) -> list
         for key in UNATTENDED_SCOPED_KEYS:
             if after.get(key) != before.get(key):
                 out.append(f"{key} (changing it while auto_merge is on)")
+        if before.get("ui_recipe") and after.get("ui_recipe") != before.get("ui_recipe"):
+            out.append("ui_recipe (changing it while auto_merge is on)")
     return out
 
 

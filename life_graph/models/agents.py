@@ -20,6 +20,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -1104,3 +1105,45 @@ class AutonomyPolicy(Base):
 
     def __repr__(self) -> str:
         return f"<AutonomyPolicy(tenant={self.tenant_id}, scope={self.scope})>"
+
+
+class DevTaskArtifact(Base):
+    """A file a dev task's checks produced for review: today the before/after
+    phone-width screenshots of the ``ui_geometry`` verifier
+    (services/dev/ui_artifacts.py). Small PNGs, stored in the row; a task keeps
+    only its latest set.
+
+    ``share_token_hash``/``share_expires_at``: the SHA-256 of a short-lived
+    token that lets one approval push show this image (the token itself is only
+    in the push payload; services/notifications/approval_push.py).
+    """
+
+    __tablename__ = "dev_task_artifacts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    task_id: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False, default="screenshot")
+    phase: Mapped[str] = mapped_column(String(16), nullable=False)  # before | after
+    route: Mapped[str] = mapped_column(String(100), nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    scheme: Mapped[str] = mapped_column(String(16), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False, default="image/png")
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    share_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    share_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+    __table_args__ = (
+        Index("ix_dev_task_artifacts_tenant_task", "tenant_id", "task_id"),
+        Index("ix_dev_task_artifacts_share", "share_token_hash"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<DevTaskArtifact(id={self.id!s:.8}, {self.phase} {self.route} {self.width})>"

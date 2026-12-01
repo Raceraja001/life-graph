@@ -1,0 +1,347 @@
+"""The ``ui_geometry`` verifier: render a UI change and measure what is wrong.
+
+race-app docs/research/2026-12-01-ui-design-capability, wave 1 item 1. Pixel
+diffs caught none of the 16 problems of the 2026-11-30 UI audit (the baselines
+had already approved the bad layouts); measuring the rendered geometry caught
+most of them. For a change that touches UI files, in a project with a UI
+recipe (services/dev/ui_recipe.py), this:
+
+1. starts the project's dev server inside the ``verifier_sandbox_ui_image``
+   container, which has no network: the browser in the same container reaches
+   the server over loopback, and nothing else;
+2. renders the routes the change can affect at 390px and 1440px, in dark and
+   light (``ui_check/check.cjs``) and measures: horizontal overflow,
+   elements off-screen, tap targets under 44px on the phone, clipped text,
+   axe-core serious/critical issues, console errors;
+3. does the same on the commit the change started from, and fails only on
+   findings the change introduced. A project's existing problems are reported
+   as "known" and never bounce the task (a verifier judges the diff, like
+   lint_clean_diff);
+4. keeps the phone-width before/after screenshots as the task's artifacts
+   (services/dev/ui_artifacts.py) for the approval.
+
+Findings name the element, its size, the route and the viewport, and go back
+to the driver on the bounce (verifiers.failure_text).
+
+Fail-closed: on a UI diff, anything that stops the check from running (no
+sandbox, no image, a malformed recipe, a dev server that does not start, no
+result) is *inconclusive* -- unverified, never a pass. A diff with no UI file
+passes at once without starting anything.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import shutil
+import subprocess
+import tarfile
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from life_graph.config import settings
+from life_graph.services.dev import sandbox, ui_artifacts, ui_recipe
+from life_graph.services.dev.verifiers import (
+    _HARDENED_GIT,
+    _bun_plan,
+    _changed_files,
+    diff_base,
+)
+
+logger = logging.getLogger(__name__)
+
+NAME = "ui_geometry"
+WIDTHS = (390, 1440)
+SCHEMES = ("dark", "light")
+PHONE_WIDTH = 390
+RESULT_MARK = "UI_CHECK_RESULT "
+CHECK_DIR = Path(__file__).parent / "ui_check"
+_IN_CHECK = "/ui-check"
+_IN_PLAN = "/ui-plan"
+_MAX_LINES = 40
+_START_WAIT_S = 120
+
+CHECK_LABELS = {
+    "overflow": "page scrolls sideways",
+    "offscreen": "off-screen",
+    "tap_target": "tap target too small",
+    "clipped_text": "text cut off",
+    "axe": "accessibility",
+    "console": "console error",
+    "render": "could not render",
+}
+
+
+def _changed(workdir: Path) -> list[str]:
+    return [f.relative_to(workdir).as_posix() for f in _changed_files(workdir)]
+
+
+def build_plan(recipe: dict[str, Any], routes: list[dict[str, Any]], *, mode: str) -> dict:
+    """The JSON plan check.cjs runs. *mode* "check" renders every width and
+    scheme; the screenshots are taken at phone width either way."""
+    return {
+        "base_url": recipe["base_url"],
+        "wait_for": recipe.get("wait_for"),
+        "routes": [
+            {"name": r["name"], "path": r["path"], "steps": r["steps"], "wait_for": r["wait_for"]}
+            for r in routes
+        ],
+        "widths": list(WIDTHS),
+        "schemes": list(SCHEMES),
+        "local_storage": recipe["auth"]["local_storage"],
+        "cookies": recipe["auth"]["cookies"],
+        "allow": recipe.get("allow") or [],
+        "settle_ms": recipe.get("settle_ms", 500),
+        "shots": True,
+        "shot_routes": [r["name"] for r in routes[: ui_recipe.MAX_SHOT_ROUTES]],
+        "mode": mode,
+    }
+
+
+def start_script(recipe: dict[str, Any]) -> str:
+    """Start the dev server, wait for its port, run the check, stop the server.
+
+    The dev command is the registry's text (the project owner's, the same
+    trust as sandbox_start_command) and runs only inside the container.
+    """
+    port = int(recipe["port"])
+    return (
+        f"export PORT={port}\n"
+        "mkdir -p /tmp/ui-home\n"
+        f"({recipe['dev_command']}) >/tmp/app.log 2>&1 &\napp=$!\n"
+        f"up=0\nfor i in $(seq 1 {_START_WAIT_S}); do\n"
+        f"  if (echo > /dev/tcp/127.0.0.1/{port}) 2>/dev/null; then up=1; break; fi\n"
+        "  kill -0 $app 2>/dev/null || break\n  sleep 1\ndone\n"
+        'if [ "$up" != 1 ]; then echo "APP_DID_NOT_START"; tail -n 30 /tmp/app.log; exit 97; fi\n'
+        f"node {_IN_CHECK}/check.cjs\nrc=$?\n"
+        "kill $app 2>/dev/null\nexit $rc\n"
+    )
+
+
+def parse_result(stdout: str) -> dict[str, Any] | None:
+    """The check's ``UI_CHECK_RESULT`` line as a dict, or None when absent or unreadable."""
+    for line in reversed(stdout.splitlines()):
+        if line.startswith(RESULT_MARK):
+            try:
+                data = json.loads(line[len(RESULT_MARK) :])
+            except ValueError:
+                return None
+            return data if isinstance(data, dict) else None
+    return None
+
+
+def _key(f: dict[str, Any]) -> tuple[str, str, str, str]:
+    """A finding's identity across before/after: route, viewport, check, element."""
+    return (str(f.get("route")), str(f.get("viewport")), str(f.get("check")), str(f.get("element")))
+
+
+def findings_of(result: dict[str, Any]) -> list[dict[str, Any]]:
+    return [f for r in result.get("renders") or [] for f in r.get("findings") or []]
+
+
+def new_findings(after: list[dict], before: list[dict] | None) -> tuple[list[dict], list[dict]]:
+    """``(introduced, known)``: findings not on the base commit, and those that were."""
+    if before is None:
+        return list(after), []
+    seen = {_key(f) for f in before}
+    introduced = [f for f in after if _key(f) not in seen]
+    known = [f for f in after if _key(f) in seen]
+    return introduced, known
+
+
+def format_findings(findings: list[dict[str, Any]], limit: int = _MAX_LINES) -> str:
+    """One line per problem, merged across the viewports it shows up in:
+    ``- tap target too small: button.save "Save" (31x31px) on home at 390px dark,
+    390px light: under 44x44px on a phone``."""
+    merged: dict[tuple, dict[str, Any]] = {}
+    for f in findings:
+        k = (f.get("route"), f.get("check"), f.get("element"), f.get("size"), f.get("detail"))
+        entry = merged.setdefault(k, {**f, "viewports": []})
+        if str(f.get("viewport")) not in entry["viewports"]:
+            entry["viewports"].append(str(f.get("viewport")))
+    lines = []
+    for f in list(merged.values())[:limit]:
+        label = CHECK_LABELS.get(str(f.get("check")), str(f.get("check")))
+        size = f" ({f['size']})" if f.get("size") else ""
+        lines.append(
+            f"- {label}: {f.get('element')}{size} on {f.get('route')} at "
+            f"{', '.join(f['viewports'])}: {f.get('detail')}"
+        )
+    if len(merged) > limit:
+        lines.append(f"- ... and {len(merged) - limit} more")
+    return "\n".join(lines)
+
+
+def shots_of(
+    result: dict[str, Any] | None, phase: str, routes: list[str]
+) -> list[ui_artifacts.Shot]:
+    out = []
+    for r in (result or {}).get("renders") or []:
+        if r.get("width") != PHONE_WIDTH or r.get("route") not in routes:
+            continue
+        png = ui_artifacts.decode_png(r.get("shot"))
+        if png:
+            out.append(
+                ui_artifacts.Shot(phase, str(r["route"]), PHONE_WIDTH, str(r["scheme"]), png)
+            )
+    return out
+
+
+async def _deps(workdir: Path, ctx: dict) -> dict[str, Any]:
+    """The dependency arguments for sandbox.run on the project's toolchain."""
+    if sandbox.bun_toolchain(ctx):
+        return {"deps": await _bun_plan(workdir, ctx)}
+    if sandbox.node_toolchain(ctx):
+        return {
+            "node_deps": await sandbox.prepare_node_env(
+                workdir, ctx.get("sandbox_setup"), allow=ctx.get("sandbox_setup_allow")
+            )
+        }
+    return {}
+
+
+async def run_check(
+    workdir: Path, ctx: dict, recipe: dict[str, Any], plan: dict[str, Any]
+) -> tuple[dict[str, Any] | None, str]:
+    """Run one pass in the sandbox: ``(parsed result or None, output tail)``.
+
+    Raises:
+        sandbox.SandboxUnavailableError: docker, the image or the deps are missing.
+    """
+    deps = await _deps(workdir, ctx)
+    timeout = int(recipe.get("timeout") or settings.verifier_ui_timeout)
+    plan_dir = Path(tempfile.mkdtemp(prefix="lg-ui-plan-"))
+    try:
+        (plan_dir / "plan.json").write_text(json.dumps(plan))
+        plan_dir.chmod(0o755)
+        (plan_dir / "plan.json").chmod(0o644)
+        script = f"export UI_CHECK_PLAN_FILE={_IN_PLAN}/plan.json\n" + start_script(recipe)
+        result = await sandbox.run(
+            ["bash", "-c", script],
+            workdir,
+            timeout=timeout,
+            extra_ro={CHECK_DIR: _IN_CHECK, plan_dir: _IN_PLAN},
+            tmp_size="2g",
+            image=settings.verifier_sandbox_ui_image,
+            **deps,
+        )
+    finally:
+        shutil.rmtree(plan_dir, ignore_errors=True)
+    out = f"{result.stdout}\n{result.stderr}"
+    parsed = parse_result(result.stdout)
+    tail = "\n".join(ln for ln in out.splitlines() if not ln.startswith(RESULT_MARK))[-1500:]
+    return parsed, tail
+
+
+def export_base(workdir: Path) -> Path | None:
+    """The commit the change started from, as a plain directory (``git
+    archive``: no .git, nothing of the agent's), or None when it cannot be made."""
+    try:
+        base = diff_base(workdir)
+    except Exception:  # noqa: BLE001 — no base: every finding counts as new
+        return None
+    if base != "HEAD":
+        return None
+    root = Path(tempfile.mkdtemp(prefix="lg-ui-base-"))
+    tar_path = root / "base.tar"
+    try:
+        proc = subprocess.run(
+            [*_HARDENED_GIT, "archive", "--format=tar", "-o", str(tar_path), "HEAD"],
+            capture_output=True,
+            timeout=120,
+            cwd=str(workdir),
+        )
+        if proc.returncode != 0:
+            raise OSError(proc.stderr.decode(errors="replace")[-200:])
+        out = root / "tree"
+        out.mkdir()
+        with tarfile.open(tar_path) as tar:
+            tar.extractall(out, filter="data")
+        tar_path.unlink(missing_ok=True)
+        return out
+    except Exception:  # noqa: BLE001
+        logger.warning("ui_geometry: could not export the base commit", exc_info=True)
+        shutil.rmtree(root, ignore_errors=True)
+        return None
+
+
+async def verify(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
+    """The verifier (registered as ``ui_geometry`` in verifiers.VerifierChain)."""
+    recipe, error = ui_recipe.safe_recipe(ctx.get("ui_recipe"))
+    changed_ui = ui_recipe.ui_files(_changed(workdir), recipe)
+    if not changed_ui:
+        return True, {"skipped": "the change touches no UI files"}
+    if error:
+        return None, {"note": f"UI not checked: {error}", "ui_files": changed_ui[:10]}
+    if recipe is None:
+        return None, {
+            "note": "UI not checked: this project has no ui_recipe",
+            "ui_files": changed_ui[:10],
+        }
+    if not sandbox.enabled():
+        return None, {"note": "UI not checked: the UI check runs only in the docker sandbox"}
+    routes = ui_recipe.affected_routes(recipe, changed_ui)
+    shot_routes = [r["name"] for r in routes[: ui_recipe.MAX_SHOT_ROUTES]]
+    try:
+        after, tail = await run_check(
+            workdir, ctx, recipe, build_plan(recipe, routes, mode="check")
+        )
+    except sandbox.SandboxUnavailableError as exc:
+        return None, {"note": f"UI not checked: {exc}", "sandbox": "docker"}
+    if after is None or not after.get("ok"):
+        started = "APP_DID_NOT_START" not in tail
+        return None, {
+            "note": "UI not checked: the dev server did not start"
+            if not started
+            else "UI not checked: the render produced no result",
+            "error": (after or {}).get("error"),
+            "output": tail[-800:],
+        }
+    renders = after.get("renders") or []
+    if renders and all(
+        any(f.get("check") == "render" for f in r.get("findings") or []) for r in renders
+    ):
+        return None, {
+            "note": "UI not checked: no page could be rendered",
+            "findings": format_findings(findings_of(after), 5),
+        }
+
+    before = None
+    base_dir = export_base(workdir)
+    if base_dir is not None:
+        try:
+            before, _ = await run_check(
+                base_dir, ctx, recipe, build_plan(recipe, routes, mode="check")
+            )
+        except sandbox.SandboxUnavailableError:
+            logger.info("ui_geometry: the base commit could not be rendered", exc_info=True)
+        finally:
+            shutil.rmtree(base_dir.parent, ignore_errors=True)
+    if before is not None and not before.get("ok"):
+        before = None
+
+    introduced, known = new_findings(findings_of(after), findings_of(before) if before else None)
+    shot_ids = await ui_artifacts.store(
+        str(ctx.get("tenant_id") or ""),
+        str(ctx.get("task_id") or ""),
+        shots_of(before, "before", shot_routes) + shots_of(after, "after", shot_routes),
+    )
+    evidence: dict[str, Any] = {
+        "routes": [r["name"] for r in routes],
+        "renders": len(renders),
+        "viewports": [f"{w}px {s}" for w in WIDTHS for s in SCHEMES],
+        "ui_files": changed_ui[:10],
+        "screenshots": len(shot_ids),
+        "compared_with_base": before is not None,
+    }
+    if known:
+        evidence["known_before_change"] = len(known)
+    if introduced:
+        evidence["findings"] = format_findings(introduced)
+        evidence["hint"] = (
+            "Fix each element named above at the viewport given; measurements come from "
+            "the rendered page (Chromium), not from the source."
+        )
+        return False, evidence
+    return True, evidence

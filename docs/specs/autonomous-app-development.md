@@ -56,6 +56,23 @@ watch. On 2026-10-13 a human had to rescue it from:
    (Playwright or plain HTTP checks) against it.
 6. **Pilot fixture app** with unit and e2e tests, exercised by an
    integration test.
+6b. **Rendered-UI checks (2026-12-01, race-app `docs/research/2026-12-01-ui-design-capability`).**
+   - `ui_geometry` (`services/dev/ui_geometry.py`): for a diff touching UI files in a project
+     with a `ui_recipe`, starts the dev server inside the `verifier-ui` image (Playwright's
+     Chromium, axe-core as an unmodified dependency; `--network none`, the browser reaches only
+     the server on loopback), renders the affected routes at 390px and 1440px in dark and light,
+     and fails on overflow, off-screen elements, tap targets under 44px on the phone, clipped
+     text, axe serious/critical issues and console errors that the change introduced (the base
+     commit is rendered too; its problems are "known"). Anything that stops it running on a UI
+     diff is inconclusive, never a pass. Proven on `tests/fixtures/ui_geometry`.
+   - `ui_recipe` (registry): dev-server command, loopback base URL, routes and states (clicks),
+     auth fixture. Without one, a UI change's approval says "UI not checked" (`payload.ui_check`).
+   - Phone before/after screenshots are kept in `dev_task_artifacts`
+     (`GET /kernel/drivers/tasks/{id}/screenshots`); the approval push carries the "after" one as
+     its `image` through a short-lived token (`GET /push/shots/{id}?t=`).
+   - `design_system` (registry) grounds UI tasks: the dispatcher appends the project's token
+     names, the components the target uses and one sibling page (`services/dev/ui_target.py`),
+     within the test-target budget, from the worktree and registry only.
 
 ### Phase 2 — Engines and hands-off approvals — BUILT
 7. **OpenCode driver.** `opencode run` headless **on the host** (bash denied, allowlisted
