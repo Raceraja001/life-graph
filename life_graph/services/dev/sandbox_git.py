@@ -35,6 +35,7 @@ Pure ``pathlib`` (plus one ``git config`` read): imported by ``sandbox``.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -142,11 +143,20 @@ def worktree_layout(worktree: Path) -> GitLayout:
     return GitLayout(worktree=wt.resolve(), gitdir=gitdir, common=common, paths=tuple(paths))
 
 
+def _git_env() -> dict[str, str]:
+    """This process's environment minus every ``GIT_*`` variable (GIT_DIR, GIT_CONFIG_*...)."""
+    return {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+
+
 def _repo_format(common: Path) -> tuple[str, dict[str, str]]:
     """The real config's format version and the extensions we carry over.
 
     Read with ``git config --file`` (includes are not followed): never with
-    the repository's own environment, never anything else.
+    the repository's own environment, never anything else. git still looks
+    for a repository around its working directory first, and a linked
+    worktree whose gitdir is not there (the verifier container mounts one at
+    /work without its host gitdir) makes that fatal, so the read runs from
+    the filesystem root with no ``GIT_*`` variables.
     """
     try:
         res = subprocess.run(
@@ -162,6 +172,8 @@ def _repo_format(common: Path) -> tuple[str, dict[str, str]]:
             capture_output=True,
             text=True,
             timeout=10,
+            cwd=common.anchor or None,
+            env=_git_env(),
         )
     except (OSError, subprocess.TimeoutExpired):
         return "0", {}

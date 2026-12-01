@@ -3,7 +3,7 @@
 Wave 1, item 1 (race-app docs/research/2026-11-30-feature-scan/04-decision.md). Most of the
 failed and dismissed overnight tasks were ill-posed work: a bug that no longer exists, a vague
 issue, a TODO already done. So an unattended intake, night-shift or bug/fix task first goes
-through one cheap step on the local model (``driver_triage_model``, qwen3-coder:30b):
+through one cheap step on the local model (``driver_triage_model``, qwen3:14b):
 
 * **bug / fix task** -> write a test that reproduces the bug and run it on the base commit. It
   must FAIL there (pytest exit 1: a real test failure, not a collection error). That test then
@@ -49,10 +49,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from life_graph.config import settings
 from life_graph.services.dev.acceptance import is_js_test_ref, is_safe_test_ref
 from life_graph.services.dev.review_panel import is_local_model
 from life_graph.services.dev.verifiers import _verify_acceptance_tests_pass
+from life_graph.services.llm import local_runtime
 from life_graph.services.llm.client import get_resilient_llm
 from life_graph.services.llm.resilient import only_models
 
@@ -101,6 +104,7 @@ _JSON_BLOCK = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
 _JS_FAILED = re.compile(r"(?:Tests:?\s+(\d+) failed|^\s*(\d+) fail\s*$)", re.MULTILINE)
 
 ChatFn = Callable[[str, str], Awaitable[str]]
+LoadFn = Callable[[str], Awaitable[None]]
 RunTestsFn = Callable[[Path, dict], Awaitable[tuple[bool | None, dict]]]
 
 
@@ -468,6 +472,30 @@ def answer_block(question: Mapping[str, Any]) -> str:
 # ── Running it ─────────────────────────────────────────────
 
 
+async def load_local(model: str) -> None:
+    """Load *model* into Ollama with no prompt, at the context size every call asks for.
+
+    Loading is the slow, variable part (a cold load waits for the GPU to be freed and
+    reads the weights from disk); timing it apart keeps the per-call limit honest.
+    Raises on any failure: the caller fails closed. Non-Ollama ids have nothing to load.
+    """
+    name = model.strip()
+    for prefix in ("ollama_chat/", "ollama/"):
+        if name.startswith(prefix):
+            name = name.removeprefix(prefix)
+            break
+    else:
+        return
+    body = {
+        "model": name,
+        "keep_alive": local_runtime.keep_alive(),
+        "options": {"num_ctx": local_runtime.num_ctx()},
+    }
+    async with httpx.AsyncClient(timeout=None) as client:
+        resp = await client.post(f"{local_runtime.ollama_base()}/api/generate", json=body)
+        resp.raise_for_status()
+
+
 async def chat_local(model: str, prompt: str) -> str:
     """One completion on *model* only: no failover to any other (paid) model."""
     with only_models([model]):
@@ -568,7 +596,19 @@ async def _decide(
     chat: ChatFn,
     run_tests: RunTestsFn,
     result: TriageResult,
+    load: LoadFn | None = None,
+    load_timeout: float | None = None,
 ) -> _Verdict:
+    if load is not None:
+        limit = load_timeout or timeout
+        try:
+            await asyncio.wait_for(load(model), limit)
+        except TimeoutError:
+            return _Verdict(UNVERIFIED, f"the triage model did not load within {limit:g}s")
+        except Exception as exc:  # noqa: BLE001 - any load failure: triage could not run
+            return _Verdict(
+                UNVERIFIED, f"the triage model could not be loaded ({type(exc).__name__})"
+            )
     tests = list_tests(workdir) if bug else []
     feedback: str | None = None
     unreadable = False
@@ -614,10 +654,14 @@ async def triage(
     timeout: float,
     chat: ChatFn | None = None,
     run_tests: RunTestsFn | None = None,
+    load: LoadFn | None = None,
+    load_timeout: float | None = None,
 ) -> TriageResult:
     """Triage one task in its fresh worktree (at the base commit). Never raises.
 
     A reproduced bug leaves its test file in *workdir*; every other outcome removes it.
+    The model is loaded first (*load*, within *load_timeout*; the real Ollama load when
+    *chat* is the real one too), then each call has *timeout*.
     """
     started = time.monotonic()
     result = TriageResult(verdict=UNVERIFIED, kind="bug" if bug else "change", model=model)
@@ -634,6 +678,8 @@ async def triage(
             chat=chat or chat_local,
             run_tests=run_tests or _verify_acceptance_tests_pass,
             result=result,
+            load=load or (load_local if chat is None else None),
+            load_timeout=load_timeout,
         )
     result.verdict, result.reason = outcome.verdict, outcome.reason[:500]
     for key, value in outcome.extra.items():

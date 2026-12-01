@@ -217,6 +217,7 @@ class TriageMixin:
                 test_ctx=test_ctx,
                 model=settings.driver_triage_model,
                 timeout=float(settings.driver_triage_timeout_seconds),
+                load_timeout=float(settings.driver_triage_load_timeout_seconds),
             )
         record = {**result.as_dict(), "why": why}
         run.triage = record
