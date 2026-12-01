@@ -125,6 +125,10 @@ class LocalDriver:
                 else AgentOrchestrator()
             )
             orchestrator.MAX_ITERATIONS = self.MAX_AGENT_ITERATIONS
+            # A model that writes its tool calls as text (qwen2.5-coder on
+            # Ollama: task 1c75a735, 2026-12-01) gets them read back, strictly
+            # (agents/text_tool_calls.py); metadata.recovered_tool_calls counts them.
+            orchestrator.recover_text_tool_calls = True
 
             # The model the orchestrator runs (AgentOrchestrator's own default),
             # and whether the whole run -- failover chain included -- stays on
@@ -195,6 +199,7 @@ class LocalDriver:
             output_parts: list[str] = []
             steps = StepCollector()
             tool_calls = 0
+            recovered_calls = 0
             condensed = 0
             good_edits = failed_edits = 0
             errors: list[str] = []
@@ -245,7 +250,8 @@ class LocalDriver:
                 return None
 
             async def collect() -> None:
-                nonlocal tool_calls, condensed, stop_reason, good_edits, failed_edits
+                nonlocal tool_calls, recovered_calls, condensed, stop_reason
+                nonlocal good_edits, failed_edits
                 async for event_str in orchestrator.run(
                     messages=messages,
                     system_prompt=system_prompt,
@@ -269,6 +275,8 @@ class LocalDriver:
                             failed_edits += 1
                         else:
                             good_edits += 1
+                    elif kind == "tool_calls_recovered":
+                        recovered_calls += int(data.get("count") or 0)
                     elif kind == "condensed":
                         condensed += 1
                     elif kind in ("error", "partial_error"):
@@ -347,6 +355,7 @@ class LocalDriver:
                 metadata={
                     "model": getattr(orchestrator, "model", packet.persona_model),
                     "tool_calls": tool_calls,
+                    "recovered_tool_calls": recovered_calls,
                     "condensed": condensed,
                     "nudges": nudges,
                     "self_checks": self_checks,

@@ -13,7 +13,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
-from life_graph.agents import truncated_tool_call
+from life_graph.agents import text_tool_calls, truncated_tool_call
 from life_graph.config import Settings
 from life_graph.connectors.locality import audience_for_model
 from life_graph.core.personal_run import in_personal_run, personal_run_scope
@@ -57,8 +57,14 @@ class AgentOrchestrator:
         model: str | None = None,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        recover_text_tool_calls: bool = False,
     ) -> None:
         settings = Settings()
+        # Read a tool call the model wrote as text back into a real call
+        # (agents/text_tool_calls.py). Off by default: the local driver turns
+        # it on for its coding runs, where a reply such as qwen2.5-coder's
+        # fenced JSON call otherwise fails the whole run.
+        self.recover_text_tool_calls = recover_text_tool_calls
         self.model = model or settings.agent_llm_model
         self.temperature = (
             temperature if temperature is not None else settings.agent_llm_temperature
@@ -302,6 +308,39 @@ class AgentOrchestrator:
                                 if tc.function.arguments:
                                     tool_calls_acc[idx]["arguments"] += tc.function.arguments
 
+                # No structured call, but the reply may be one written out as
+                # text. Only the strict shapes in agents/text_tool_calls.py, only
+                # tools advertised to this run, arguments valid against their
+                # schema; the calls then go through the same allowed-tools gate
+                # and execution below as structured ones.
+                recovered_prose: str | None = None
+                if not tool_calls_acc and has_tools and self.recover_text_tool_calls:
+                    recovered = text_tool_calls.recover("".join(content_parts), resolved_tools)
+                    if recovered is not None:
+                        for i, call in enumerate(recovered.calls):
+                            tool_calls_acc[i] = {
+                                "id": f"recovered_{iteration}_{i}",
+                                "name": call["name"],
+                                "arguments": json.dumps(call["arguments"]),
+                            }
+                        recovered_prose = recovered.prose
+                        names = [c["name"] for c in recovered.calls]
+                        logger.warning(
+                            "Recovered %d text-written tool call(s) (%s) from %s: %s",
+                            len(names),
+                            recovered.shape,
+                            self.model,
+                            names,
+                        )
+                        yield _sse(
+                            {
+                                "type": "tool_calls_recovered",
+                                "count": len(names),
+                                "shape": recovered.shape,
+                                "names": names,
+                            }
+                        )
+
                 # If no tool calls, we're done, unless the caller wants another
                 # try (a coding run that has not edited anything yet).
                 if not tool_calls_acc and keep_going is not None:
@@ -358,7 +397,12 @@ class AgentOrchestrator:
 
                 assistant_msg: dict[str, Any] = {
                     "role": "assistant",
-                    "content": "".join(content_parts) or None,
+                    # A recovered call keeps only the prose around it: the
+                    # history then shows the call once, in the proper form.
+                    "content": (
+                        recovered_prose if recovered_prose is not None else "".join(content_parts)
+                    )
+                    or None,
                     "tool_calls": assistant_tool_calls,
                 }
                 working_messages.append(assistant_msg)
