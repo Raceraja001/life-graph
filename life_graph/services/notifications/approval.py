@@ -98,7 +98,9 @@ class ApprovalNotificationHandler:
             self._pending.add(task)
             task.add_done_callback(self._pending.discard)
             return
-        await self._push.send_to_tenant(tenant_id, title, detail, _MOBILE_APPROVALS_URL)
+        await self._push.send_to_tenant(
+            tenant_id, title, detail, _MOBILE_APPROVALS_URL, kind="approval"
+        )
 
     async def _push_with_buttons(
         self, tenant_id: str, approval_id: str, title: str, detail: str
@@ -124,7 +126,9 @@ class ApprovalNotificationHandler:
                 await asyncio.sleep(delay)
                 if await self._push_with_buttons(tenant_id, approval_id, title, detail):
                     return
-            await self._push.send_to_tenant(tenant_id, title, detail, _MOBILE_APPROVALS_URL)
+            await self._push.send_to_tenant(
+                tenant_id, title, detail, _MOBILE_APPROVALS_URL, kind="approval"
+            )
         except Exception:
             logger.warning("Push delivery of approval notification failed", exc_info=True)
 

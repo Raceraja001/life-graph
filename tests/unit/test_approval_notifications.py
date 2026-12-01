@@ -15,10 +15,12 @@ class _FakePush:
         self.calls = []
         self._raise = raise_on_send
 
-    async def send_to_tenant(self, tenant_id, title, body, url):
+    async def send_to_tenant(self, tenant_id, title, body, url, *, kind="info"):
         if self._raise:
             raise RuntimeError("push backend down")
-        self.calls.append({"tenant_id": tenant_id, "title": title, "body": body, "url": url})
+        self.calls.append(
+            {"tenant_id": tenant_id, "title": title, "body": body, "url": url, "kind": kind}
+        )
 
 
 class _FakeChannel:
@@ -44,14 +46,32 @@ async def test_sends_to_both_channels():
     handler = ApprovalNotificationHandler(push=push, channel=channel)
 
     await handler._on_approval_filed(
-        _event({"tenant_id": "t1", "kind": "driver_pr", "title": "Open PR: fix x", "detail": "the diff..."})
+        _event(
+            {
+                "tenant_id": "t1",
+                "kind": "driver_pr",
+                "title": "Open PR: fix x",
+                "detail": "the diff...",
+            }
+        )
     )
 
     assert push.calls == [
-        {"tenant_id": "t1", "title": "Open PR: fix x", "body": "the diff...", "url": "/m/approvals"}
+        {
+            "tenant_id": "t1",
+            "title": "Open PR: fix x",
+            "body": "the diff...",
+            "url": "/m/approvals",
+            "kind": "approval",
+        }
     ]
     assert channel.calls == [
-        {"tenant_id": "t1", "severity": "important", "title": "Open PR: fix x", "details": "the diff..."}
+        {
+            "tenant_id": "t1",
+            "severity": "important",
+            "title": "Open PR: fix x",
+            "details": "the diff...",
+        }
     ]
 
 

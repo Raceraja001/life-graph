@@ -253,9 +253,18 @@ class Breaker:
         return bool(state and state.tripped)
 
     async def record_failure(
-        self, key: str, label: str, reason: str, task_id: str | None = None
+        self,
+        key: str,
+        label: str,
+        reason: str,
+        task_id: str | None = None,
+        *,
+        trip_now: bool = False,
     ) -> BreakerState | None:
-        """Count one failure (each *task_id* once); notify when it trips."""
+        """Count one failure (each *task_id* once); notify when it trips.
+
+        *trip_now* trips on this failure whatever the threshold (a scheduled
+        job's failed success check, automation/success_check.py)."""
         if not self._settings.enabled:
             return None
         tripped_now = False
@@ -264,8 +273,9 @@ class Breaker:
             nonlocal tripped_now
             if task_id and prev and task_id in prev.counted:
                 return None
+            threshold = 1 if trip_now else self._settings.threshold
             state, tripped_now = apply_failure(
-                prev, key, label, reason, self._settings.threshold, self._now, task_id
+                prev, key, label, reason, threshold, self._now, task_id
             )
             return state
 
@@ -284,6 +294,9 @@ class Breaker:
                 body=(
                     f"Automatic starts for {state.label} stopped after "
                     f"{state.consecutive_failures} identical failures: {state.last_reason}. "
+                    "Manual starts still work; reset the breaker in Settings → Automation."
+                    if not trip_now
+                    else f"Automatic starts for {state.label} stopped: {state.last_reason}. "
                     "Manual starts still work; reset the breaker in Settings → Automation."
                 ),
                 data={"key": key, "reason": state.last_reason},

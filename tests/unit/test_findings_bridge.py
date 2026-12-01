@@ -89,7 +89,7 @@ async def test_process_result_creates_notifications_and_pushes_urgent():
         source_id="11111111-1111-1111-1111-111111111111",
         deliver_at_brief=False,
     )
-    push.send_to_tenant.assert_awaited_once_with("t1", "Urgent", "do x", "/m")
+    push.send_to_tenant.assert_awaited_once_with("t1", "Urgent", "do x", "/m", kind="report")
 
 
 @pytest.mark.asyncio

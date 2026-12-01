@@ -28,6 +28,7 @@ from life_graph.models.db import Approval
 from life_graph.services.dev import ui_artifacts
 from life_graph.services.notifications import action_tokens
 from life_graph.services.notifications.decision_hash import decision_hash
+from life_graph.services.notifications.push_policy import policy
 
 if TYPE_CHECKING:
     from life_graph.services.notifications.webpush import PushService
@@ -52,6 +53,7 @@ def build_payload(
     diff_hash: str,
     tokens: dict[str, str],
     image: str | None = None,
+    seq: int | None = None,
 ) -> dict[str, Any]:
     """The push payload for one device (see the module doc). *image*: a
     same-origin path to the change's "after" phone screenshot (Android shows
@@ -69,6 +71,8 @@ def build_payload(
     }
     if image:
         payload["image"] = image
+    if seq is not None:
+        payload["seq"] = seq
     return payload
 
 
@@ -131,6 +135,20 @@ async def push_approval(
     ttl = token_ttl()
     minted_at = now or datetime.now(UTC)
     image = await _image_for(session_factory, tenant_id, task_id, ttl, minted_at)
+    # Urgency high; held by the push service no longer than the buttons work,
+    # and never past the approval kind's 4 h (push_policy).
+    pol = policy("approval")
+    push_ttl = max(60, min(int(ttl.total_seconds()), pol.ttl_seconds))
+    seq = None
+    if hasattr(push, "record"):
+        seq = await push.record(
+            tenant_id,
+            "approval",
+            title,
+            body,
+            f"/?inbox=lg:{pk}",
+            ttl_seconds=push_ttl,
+        )
 
     async def payload_for(row: Any) -> str:
         async with session_factory() as session:
@@ -158,9 +176,8 @@ async def push_approval(
                 diff_hash=current,
                 tokens=tokens,
                 image=image,
+                seq=seq,
             )
         )
 
-    return await push.send_each(
-        tenant_id, payload_for, ttl=int(ttl.total_seconds()), urgency="high"
-    )
+    return await push.send_each(tenant_id, payload_for, ttl=push_ttl, urgency=pol.urgency)

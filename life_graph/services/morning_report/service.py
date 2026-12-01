@@ -12,7 +12,7 @@ from life_graph.services.dev.automation.clock import local_parts
 from life_graph.services.dev.automation.settings import parse_hhmm, tenant_zone
 from life_graph.services.dev.automation.store import SqlStore
 from life_graph.services.dev.automation.wiring import EventNotifier
-from life_graph.services.morning_report import collect, external, store
+from life_graph.services.morning_report import collect, external, stale_prs, store
 from life_graph.services.morning_report.compose import compose
 from life_graph.storage.database import async_session
 from life_graph.workers.runtime_health import _alert_tenants
@@ -75,6 +75,7 @@ async def build(
             collect.keep_sample_facts(session, tenant_id, now),
             {"due": False, "unanswered": 0},
         )
+        paths = await _safe("projects", collect.project_paths(session, tenant_id), [])
     breakers = collect.breaker_facts(
         await _safe("breakers", auto.list_breakers(tenant_id), []), since
     )
@@ -82,6 +83,16 @@ async def build(
         "releases", collect.release_facts(run, repo or sandbox_images.repo_dir(), since), []
     )
     images = await _safe("sandbox images", sandbox_images.health_view(), {"status": "unknown"})
+    days = int(settings.morning_report_stale_pr_days)
+    agent_prs = (
+        await _safe(
+            "agent PRs",
+            stale_prs.stale_pr_facts(run, paths, now, days),
+            {"days": days, "prs": []},
+        )
+        if days > 0
+        else {"days": 0, "prs": []}
+    )
     try:
         outside = external.external_check_facts(now)
     except Exception:  # noqa: BLE001 — one unreadable part never stops the report
@@ -101,6 +112,7 @@ async def build(
         },
         "keep_sample": keep,
         "external_checks": outside,
+        "agent_prs": agent_prs,
     }
     words = compose(facts)
     return {
@@ -116,6 +128,7 @@ async def build(
         "images": facts["images"],
         "keep_sample": keep,
         "external_checks": outside,
+        "agent_prs": agent_prs,
         "delivered": False,
     }
 

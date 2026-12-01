@@ -4,7 +4,8 @@
 `DELETE /push/subscriptions` removes one; `GET /push/vapid-key` hands the
 frontend the public VAPID key; `POST /push/test` sends a test notification
 to every subscription on the caller's tenant; `POST /push/actions` redeems
-an Approve / Reject tap on an approval push (services/notifications/push_actions.py).
+an Approve / Reject tap on an approval push (services/notifications/push_actions.py);
+`POST /push/missed` returns the unexpired pushes a device missed (push_policy.py).
 See docs/specs/web-push-notifications.md.
 """
 
@@ -106,6 +107,32 @@ async def push_action(
         ) from None
     except ApprovalActionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from None
+    return success_response(data=data)
+
+
+class MissedBody(BaseModel):
+    """A device asking what it missed: its own subscription, and the last ``seq`` it saw."""
+
+    model_config = {"extra": "forbid"}
+
+    endpoint: str = Field(..., min_length=8, max_length=1000)
+    auth: str = Field(..., min_length=8, max_length=200)
+    since: int | None = Field(None, ge=0)
+
+
+@router.post("/missed", summary="Pushes a device missed (unexpired, after its last seq)")
+async def push_missed(
+    body: MissedBody, tenant_id: str = Depends(get_current_tenant_id)
+) -> dict[str, Any]:
+    """race-app's service worker calls this (through the gateway's
+    ``/lg-push/missed`` relay) when it reconnects or sees a gap in ``seq``.
+    The subscription's endpoint and ``auth`` secret are the credential; 404
+    when they match no subscription of this tenant. ``since`` omitted: only
+    ``latest`` (nothing is replayed to a new device). Items never carry an
+    approval's button tokens: a missed approval opens the Inbox."""
+    data = await _service().missed(tenant_id, body.endpoint, body.auth, body.since)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Unknown subscription")
     return success_response(data=data)
 
 

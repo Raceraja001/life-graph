@@ -197,7 +197,7 @@ async def test_notice_handler_creates_pushes_and_telegrams():
             calls.append(("notification", tenant_id, title, kw["priority"], kw["source_type"]))
 
     class Push:
-        async def send_to_tenant(self, tenant_id, title, body, url):
+        async def send_to_tenant(self, tenant_id, title, body, url, *, kind="info"):
             calls.append(("push", tenant_id, title, url))
 
     class Channel:

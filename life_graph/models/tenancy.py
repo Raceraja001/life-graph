@@ -313,6 +313,32 @@ class PushSubscription(Base):
         return f"<PushSubscription(id={self.id!s:.8}, tenant={self.tenant_id})>"
 
 
+class PushLogEntry(Base):
+    """One Web Push life-graph sent (once per push, not per device), until it expires.
+
+    ``id`` is the tenant's push sequence: the payload carries it as ``seq``, so
+    a device that sees a gap, or reconnects, asks for what it missed
+    (``POST /push/missed``, services/notifications/webpush.py). Approval
+    buttons' tokens are never stored here.
+    """
+
+    __tablename__ = "push_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    urgency: Mapped[str] = mapped_column(String(10), nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    url: Mapped[str] = mapped_column(Text, nullable=False, default="/")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    __table_args__ = (Index("ix_push_log_tenant_id", "tenant_id", "id"),)
+
+
 class PushActionToken(Base):
     """A single-use token behind one button on an approval push notification.
 

@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-01 11:39 UTC` from `master` @ `e3f4e2f`
+Generated `2026-12-01 11:43 UTC` from `feat/wave2-push-checks-prs` @ `8d8753dd`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-12-01 11:39 UTC` from `master` @ `e3f4e2f`
 
 | | |
 |---|---|
-| HTTP operations | **460** across 397 paths, 50 tags |
-| Database tables | **103** |
-| Migrations | **73** (head: `073_dev_task_artifacts`) |
+| HTTP operations | **461** across 398 paths, 50 tags |
+| Database tables | **104** |
+| Migrations | **74** (head: `074_push_log_success_checks`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
-| Config settings | **412** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7774** in 775 files |
+| Config settings | **413** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7795** in 778 files |
 | Dashboard pages | **23** |
-| Python | 637 files, 191,780 lines |
+| Python | 641 files, 192,512 lines |
 
 ---
 
 ## HTTP API
 
-460 operations, grouped by OpenAPI tag.
+461 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 45
 
@@ -426,6 +426,18 @@ Generated `2026-12-01 11:39 UTC` from `master` @ `e3f4e2f`
 | PATCH | `/api/v1/procedures/{procedure_id}` | Update a procedure |
 | POST | `/api/v1/procedures/{procedure_id}/apply` | Record a procedure application |
 
+### `push` — 7
+
+| Method | Path | Summary |
+|---|---|---|
+| POST | `/api/v1/push/actions` | Redeem an Approve / Reject tap on an approval push |
+| POST | `/api/v1/push/missed` | Pushes a device missed (unexpired, after its last seq) |
+| GET | `/api/v1/push/shots/{artifact_id}` | The screenshot an approval push shows (Android), by its short-lived token |
+| DELETE | `/api/v1/push/subscriptions` | Remove a browser push subscription |
+| POST | `/api/v1/push/subscriptions` | Save a browser push subscription |
+| POST | `/api/v1/push/test` | Send a test push notification to the caller's tenant |
+| GET | `/api/v1/push/vapid-key` | Get the public VAPID key |
+
 ### `research` — 7
 
 | Method | Path | Summary |
@@ -470,17 +482,6 @@ Generated `2026-12-01 11:39 UTC` from `master` @ `e3f4e2f`
 | DELETE | `/api/v1/preferences/{preference_id}` | Soft-delete a preference |
 | GET | `/api/v1/preferences/{preference_id}` | Get a preference by ID |
 | PATCH | `/api/v1/preferences/{preference_id}` | Update a preference |
-
-### `push` — 6
-
-| Method | Path | Summary |
-|---|---|---|
-| POST | `/api/v1/push/actions` | Redeem an Approve / Reject tap on an approval push |
-| GET | `/api/v1/push/shots/{artifact_id}` | The screenshot an approval push shows (Android), by its short-lived token |
-| DELETE | `/api/v1/push/subscriptions` | Remove a browser push subscription |
-| POST | `/api/v1/push/subscriptions` | Save a browser push subscription |
-| POST | `/api/v1/push/test` | Send a test push notification to the caller's tenant |
-| GET | `/api/v1/push/vapid-key` | Get the public VAPID key |
 
 ### `(untagged)` — 5
 
@@ -748,7 +749,7 @@ Generated `2026-12-01 11:39 UTC` from `master` @ `e3f4e2f`
 
 ## Database tables
 
-103 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
+104 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
 
 | Table | Columns | Tenant | Created by |
 |---|---:|:---:|---|
@@ -779,8 +780,8 @@ Generated `2026-12-01 11:39 UTC` from `master` @ `e3f4e2f`
 | `dev_backlog` | 14 | ✓ | `066_dev_automation` |
 | `dev_intake_sources` | 15 | ✓ | `066_dev_automation` |
 | `dev_outcome_log` | 37 | ✓ | `068_dev_outcome_log` |
-| `dev_schedule_runs` | 11 | ✓ | `066_dev_automation` |
-| `dev_schedules` | 13 | ✓ | `066_dev_automation` |
+| `dev_schedule_runs` | 12 | ✓ | `066_dev_automation` |
+| `dev_schedules` | 14 | ✓ | `066_dev_automation` |
 | `dev_task_artifacts` | 15 | ✓ | `073_dev_task_artifacts` |
 | `dev_task_events` | 9 | ✓ | `060_dev_task_events` |
 | `dev_task_groups` | 10 | ✓ | `067_dev_task_groups_pr_watches` |
@@ -828,6 +829,7 @@ Generated `2026-12-01 11:39 UTC` from `master` @ `e3f4e2f`
 | `projects` | 18 | ✓ | `013_projects_notifications` |
 | `prompt_versions` | 14 | ✓ | `015_self_improving` |
 | `push_action_tokens` | 11 | ✓ | `072_push_action_tokens` |
+| `push_log` | 9 | ✓ | `074_push_log_success_checks` |
 | `push_subscriptions` | 8 | ✓ | `028_push_subscriptions` |
 | `research_runs` | 12 | ✓ | `014_personal_ai` |
 | `review_cards` | 19 | ✓ | `048_review_cards` |
@@ -1133,9 +1135,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-73 revisions, head `073_dev_task_artifacts`.
+74 revisions, head `074_push_log_success_checks`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks`
 
 ---
 
@@ -1145,16 +1147,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 605 | 6680 |
+| `tests/unit/` | 608 | 6701 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **775** | **7774** |
+| **total** | **778** | **7795** |
 
 ---
 
 ## Configuration
 
-412 settings, all overridable by environment variable.
+413 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1400,6 +1402,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_MORNING_REPORT_ENABLED` | `True` |
 | `LIFE_GRAPH_MORNING_REPORT_TIME` | `'06:30'` |
 | `LIFE_GRAPH_MORNING_REPORT_TENANTS` | `''` |
+| `LIFE_GRAPH_MORNING_REPORT_STALE_PR_DAYS` | `3` |
 | `LIFE_GRAPH_MORNING_REPORT_CHECKS_DIR` | `''` |
 | `LIFE_GRAPH_TRAJECTORY_STEP_MAX_CHARS` | `16000` |
 | `LIFE_GRAPH_TRAJECTORY_OPT_OUT_TENANTS` | `''` |

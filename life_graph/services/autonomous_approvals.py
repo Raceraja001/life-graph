@@ -227,7 +227,9 @@ class AutonomousApprovalProducer:
             logger.warning("Autonomous approval notification create failed", exc_info=True)
 
         try:
-            await self._get_push_service().send_to_tenant(tenant_id, title, body, "/m")
+            await self._get_push_service().send_to_tenant(
+                tenant_id, title, body, "/m", kind="approval"
+            )
         except Exception:
             logger.warning("Autonomous approval push failed", exc_info=True)
 
