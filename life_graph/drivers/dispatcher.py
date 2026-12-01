@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, Any
 from life_graph.config import settings
 from life_graph.core.budget import BudgetCategory
 from life_graph.core.events import EventBus, EventType
+from life_graph.drivers import escalation
 from life_graph.drivers.base import ContextPacket, DriverResult
 from life_graph.drivers.context import ContextPacketBuilder
 from life_graph.drivers.continue_run import ContinueRunMixin
@@ -2111,7 +2112,16 @@ class TaskDispatcher(
                     pinned_driver = getattr(persona, "driver", None) or (
                         (persona.properties or {}).get("driver")
                     )
-                    if pinned_driver and pinned_driver != AUTO_DRIVER:
+                    if escalation.local_coding_refused(pinned_driver, task_type):
+                        # driver_local_coding_enabled is off: the pin is
+                        # ignored for a code task, which selection sends on.
+                        logger.info(
+                            "Persona %s pins the local driver; local coding is off, "
+                            "so %s task selects a driver instead",
+                            persona_name,
+                            task_type,
+                        )
+                    elif pinned_driver and pinned_driver != AUTO_DRIVER:
                         driver = driver_registry.get(pinned_driver)
                         if driver and await driver.available():
                             logger.info("Persona %s pins driver %s", persona_name, pinned_driver)
@@ -2130,7 +2140,11 @@ class TaskDispatcher(
                 logger.warning("Failed to check persona driver pin", exc_info=True)
 
         # 2. Cheapest capable trusted driver
-        capable = driver_registry.available_for_task(task_type)
+        capable = [
+            d
+            for d in driver_registry.available_for_task(task_type)
+            if not escalation.local_coding_refused(d.name, task_type)
+        ]
         available = []
         for d in capable:
             try:
@@ -2171,12 +2185,32 @@ class TaskDispatcher(
                 if success_rate >= MIN_TRUST_THRESHOLD:
                     return d
 
-        # 3. Fallback to 'local'
-        local = driver_registry.get("local")
-        if local and await local.available():
-            return local
-
+        # 3. Fallback to 'local' (or, with local coding off, the ladder)
+        last = await self._last_resort(task_type)
+        if last is not None:
+            return last
         raise DispatchError(f"No driver available for task type '{task_type}'")
+
+    @staticmethod
+    async def _last_resort(task_type: str) -> Any:
+        """The driver when nothing capable is trusted: 'local', as always.
+
+        With local coding off (``driver_local_coding_enabled``) a code task
+        takes the first available non-local rung of the ladder (claude_code).
+        """
+        if not escalation.local_coding_refused("local", task_type):
+            local = driver_registry.get("local")
+            return local if local and await local.available() else None
+        for rung in escalation.configured_ladder(driver_registry):
+            other = driver_registry.get(rung.driver)
+            if other is None or rung.driver == "local":
+                continue
+            try:
+                if await other.available():
+                    return other
+            except Exception:
+                logger.debug("Driver %s availability check failed", rung.driver, exc_info=True)
+        return None
 
     async def _bounce_task(
         self,

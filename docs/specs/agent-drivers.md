@@ -2137,3 +2137,29 @@ Code: `services/llm/vram_budget.py`.
 
 `local_resident_api_base` (empty = no resident), `local_resident_model`
 (`qwen2.5-coder:14b`), `local_vram_budget_gb` (10).
+
+## No local coding (owner decision 2026-12-01, "option 2")
+
+The shared resident (qwen2.5-coder:14b) cannot make reliable tool calls, so every
+local coding task failed fast. Jarvis keeps the resident; Life Graph does no local
+coding. All code goes to claude_code. Non-coding local uses stay on the resident.
+
+- **Coding.** With `driver_local_coding_enabled` off, a code task (`code`,
+  `code_change`, `bugfix`, `refactor`, `feature`, `test`, `plan`) never runs on the
+  local driver. Cheapest-first selection skips it. A persona that pins `local` falls
+  through to selection. The last-resort fallback takes the ladder's first available
+  non-local rung instead of `local`. A local ladder rung is refused with "local coding
+  is off". Research, analysis and general tasks may still run locally. Prod runs a
+  one-rung ladder (`claude_code`) with no tests start rung.
+- **Second opinion.** PR-Agent does not know `resident/`. A resident reviewer model
+  is passed as `openai/<name>` with PR-Agent's `OPENAI__API_BASE` set to
+  `local_resident_api_base`, and with `custom_model_max_tokens` 8192 (the server's
+  16384-token context over 2 slots).
+- **Persona runs.** The VRAM budget applies to a persona's model in
+  `ProcessManager._run_agent` (chat, scheduled and delegated runs). Over the budget,
+  a persona with no tools (`allowed_tools` empty) runs on the resident. One with
+  tools (or every tool) is refused: "model over GPU budget: ...".
+
+### Settings
+
+`driver_local_coding_enabled` (default true; prod false).

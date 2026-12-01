@@ -39,12 +39,17 @@ from pathlib import Path
 
 from life_graph.config import settings
 from life_graph.services.dev.second_opinion import ReviewStatus, ReviewVerdict
+from life_graph.services.llm import vram_budget
 
 __all__ = ["PRAgentReviewer", "ReviewStatus", "ReviewVerdict"]
 
 logger = logging.getLogger(__name__)
 
 _TIMEOUT_SECONDS = 180
+# PR-Agent's prompt budget for the shared resident model: the llama-server
+# shares its 16384-token context between 2 slots, so one request gets 8192.
+# PR-Agent refuses a model whose limit it cannot look up.
+_RESIDENT_MAX_TOKENS = 8192
 
 # Asked of PR-Agent on every review (its pr_reviewer settings, configuration.toml).
 REVIEW_FLAGS = (
@@ -63,6 +68,27 @@ def _pr_agent_env() -> dict[str, str]:
     env = dict(os.environ)
     env.setdefault("OLLAMA__API_BASE", settings.ollama_api_base)
     return env
+
+
+def _model_target(model: str) -> tuple[list[str], dict[str, str]]:
+    """PR-Agent's ``--config`` arguments and env for *model*.
+
+    A ``resident/<name>`` id (the shared, already-loaded model,
+    services/llm/vram_budget.py) is not a LiteLLM provider PR-Agent knows:
+    it becomes ``openai/<name>`` on ``local_resident_api_base`` (PR-Agent's
+    ``[openai]`` section through its env overrides), with a token limit.
+    Any other id passes through unchanged.
+    """
+    if not vram_budget.is_resident(model):
+        return [f"--config.model={model}"], {}
+    call_model, target = vram_budget.litellm_target(model)
+    return (
+        [
+            f"--config.model={call_model}",
+            f"--config.custom_model_max_tokens={_RESIDENT_MAX_TOKENS}",
+        ],
+        {"OPENAI__API_BASE": target["api_base"], "OPENAI__KEY": target["api_key"]},
+    )
 
 
 class PRAgentReviewer:
@@ -109,7 +135,9 @@ class PRAgentReviewer:
                     # specific model here; a failure is NOT_REVIEWED below.
                     # PR-Agent >= 0.50 forbids `--config.fallback_models` on the
                     # command line, so it goes in through its env override.
-                    argv.append(f"--config.model={self._model}")
+                    model_args, model_env = _model_target(self._model)
+                    argv.extend(model_args)
+                    env.update(model_env)
                     env["CONFIG__FALLBACK_MODELS"] = "[]"
                 if focus and focus.strip():
                     argv.append(f"--pr_reviewer.extra_instructions={focus.strip()[:2000]}")

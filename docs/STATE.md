@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-01 14:20 UTC` from `feat/shared-resident-vram-budget` @ `fb685ef1`
+Generated `2026-12-01 18:06 UTC` from `feat/option2-claude-only-coding` @ `162512a7`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-01 14:20 UTC` from `feat/shared-resident-vram-budget` @ `fb68
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **41** |
-| Config settings | **420** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7836** in 781 files |
+| Config settings | **421** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7851** in 782 files |
 | Dashboard pages | **23** |
-| Python | 645 files, 193,631 lines |
+| Python | 645 files, 193,784 lines |
 
 ---
 
@@ -1148,16 +1148,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 611 | 6742 |
+| `tests/unit/` | 612 | 6757 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **781** | **7836** |
+| **total** | **782** | **7851** |
 
 ---
 
 ## Configuration
 
-420 settings, all overridable by environment variable.
+421 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1379,6 +1379,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_ARENA_ENABLED` | `False` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_LADDER` | `''` |
+| `LIFE_GRAPH_DRIVER_LOCAL_CODING_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_ALLOW_METERED` | `False` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_TOP_SHARE` | `0.25` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_TOP_DAILY_MIN` | `2` |

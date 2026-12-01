@@ -48,6 +48,25 @@ TIER_CHEAP, TIER_BALANCED, TIER_BEST = "cheap", "balanced", "best"
 #: A persona's ``properties`` key that lets its pinned driver climb anyway.
 PIN_ALLOWS_KEY = "allow_escalation"
 
+#: Task types that are coding (``driver_local_coding_enabled``).
+CODE_TASK_TYPES = frozenset(
+    {"code", "code_change", "bugfix", "refactor", "feature", "test", "plan"}
+)
+
+
+def local_coding_refused(driver_name: str | None, task_type: str | None) -> bool:
+    """Whether *driver_name* may not run *task_type* because local coding is off.
+
+    Owner decision 2026-12-01 ("option 2"): the shared resident model cannot
+    make reliable tool calls, so with ``driver_local_coding_enabled`` off every
+    code task goes to a coding CLI (claude_code) instead of the local driver.
+    """
+    return (
+        not settings.driver_local_coding_enabled
+        and driver_name == "local"
+        and (task_type or "") in CODE_TASK_TYPES
+    )
+
 
 @dataclass(frozen=True)
 class Rung:

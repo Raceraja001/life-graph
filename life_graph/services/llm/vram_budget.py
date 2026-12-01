@@ -199,3 +199,45 @@ def check(model: str | None, *, where: str = "", room: float | None = None) -> V
             limit,
         )
     return VramVerdict(True, m, need_gb=spec.vram_gb, room_gb=limit)
+
+
+# ── Persona runs (chat, scheduled, delegated) ────────────────
+
+
+class OverGpuBudgetError(RuntimeError):
+    """A persona run's model is over the VRAM budget and nothing may stand in."""
+
+
+def resident_model_id() -> str | None:
+    """``resident/<local_resident_model>`` when a resident server is configured."""
+    if not resident_configured():
+        return None
+    return RESIDENT_PREFIX + bare_name(settings.local_resident_model)
+
+
+def persona_run_model(agent_name: str, model: str | None, tools: list[str] | None) -> str | None:
+    """The model a persona run may use under the VRAM budget.
+
+    *model* when it fits (a hosted model always does). Over the budget, a
+    persona that uses no tools (*tools* is an empty list) runs on the resident
+    model instead: it only needs text out, which the resident does reliably.
+    One with tools (*tools* None = every tool) is refused with
+    :class:`OverGpuBudgetError`: the resident cannot make reliable tool calls,
+    and loading its own model would put a second LLM on the GPU.
+    """
+    verdict = check(model, where=f"persona {agent_name}")
+    if verdict.allowed:
+        return model
+    resident = resident_model_id()
+    if tools is not None and not tools and resident and check(resident, where="persona").allowed:
+        logger.info("Persona %s: %s is over the VRAM budget; using %s", agent_name, model, resident)
+        return resident
+    why = (
+        "it uses tools, which the resident model cannot call reliably"
+        if resident
+        else ("no resident model is configured")
+    )
+    raise OverGpuBudgetError(
+        f"model over GPU budget: {agent_name} runs on {model} ({verdict.reason}), and {why}. "
+        f"Put {agent_name} on a hosted model, or raise local_vram_budget_gb."
+    )
