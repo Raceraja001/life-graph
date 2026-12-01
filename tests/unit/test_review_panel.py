@@ -21,7 +21,8 @@ from life_graph.drivers.dispatcher import TaskDispatcher, _DispatchRun
 from life_graph.services.dev import review_panel as rp
 
 A, OBJ, N = rp.APPROVE, rp.OBJECTION, rp.NOT_REVIEWED
-Q14, Q30 = "ollama_chat/qwen3:14b", "ollama_chat/qwen3-coder:30b"
+# The default panel (owner, 2026-12-01): qwen2.5-coder:14b and gpt-oss:20b.
+CODER, OSS = "ollama_chat/qwen2.5-coder:14b", "ollama_chat/gpt-oss:20b"
 
 SMALL_DIFF = "diff --git a/app/x.py b/app/x.py\n+++ b/app/x.py\n@@ -1 +1 @@\n+x = 1\n"
 PROTECTED_DIFF = (
@@ -98,8 +99,8 @@ def test_aggregate_single_objection_is_not_outvoted():
 
 
 def test_only_unanimous_approval_does_not_need_a_person():
-    assert not rp.aggregate([_m(Q14, A), _m(Q30, A)]).needs_person
-    assert rp.aggregate([_m(Q14, A), _m(Q30, N)]).needs_person
+    assert not rp.aggregate([_m(CODER, A), _m(OSS, A)]).needs_person
+    assert rp.aggregate([_m(CODER, A), _m(OSS, N)]).needs_person
 
 
 # ── Parsing ───────────────────────────────────────────────────
@@ -120,11 +121,11 @@ def test_only_unanimous_approval_does_not_need_a_person():
     ],
 )
 def test_parse_member(text, verdict):
-    assert rp.parse_member(Q14, text).verdict == verdict
+    assert rp.parse_member(CODER, text).verdict == verdict
 
 
 def test_parse_member_keeps_reason():
-    got = rp.parse_member(Q14, _answer("object", "SQL injection in app/db.py"))
+    got = rp.parse_member(CODER, _answer("object", "SQL injection in app/db.py"))
     assert got.reason == "SQL injection in app/db.py"
 
 
@@ -146,15 +147,15 @@ async def test_non_local_model_is_refused_and_never_called(model):
 async def test_panel_with_a_cloud_member_never_approves():
     chat = _Chat()
     verdict = await rp.run_panel(
-        "do x", SMALL_DIFF, models=[Q14, "openrouter/some-model"], timeout=5, chat=chat
+        "do x", SMALL_DIFF, models=[CODER, "openrouter/some-model"], timeout=5, chat=chat
     )
     assert verdict.verdict == N
-    assert [m for m, _ in chat.calls] == [Q14]
+    assert [m for m, _ in chat.calls] == [CODER]
 
 
 async def test_timeout_is_not_reviewed():
     chat = _Chat(delay=1.0)
-    verdict = await rp.run_panel("do x", SMALL_DIFF, models=[Q14, Q30], timeout=0.01, chat=chat)
+    verdict = await rp.run_panel("do x", SMALL_DIFF, models=[CODER, OSS], timeout=0.01, chat=chat)
     assert verdict.verdict == N
     assert all(m.verdict == N and "timed out" in (m.reason or "") for m in verdict.members)
 
@@ -162,11 +163,13 @@ async def test_timeout_is_not_reviewed():
 async def test_one_member_timing_out_makes_the_panel_not_reviewed():
     class _Slow(_Chat):
         async def __call__(self, model, prompt):
-            if model == Q30:
+            if model == OSS:
                 await asyncio.sleep(1.0)
             return _answer("approve")
 
-    verdict = await rp.run_panel("do x", SMALL_DIFF, models=[Q14, Q30], timeout=0.05, chat=_Slow())
+    verdict = await rp.run_panel(
+        "do x", SMALL_DIFF, models=[CODER, OSS], timeout=0.05, chat=_Slow()
+    )
     assert verdict.verdict == N
     assert [m.verdict for m in verdict.members] == [A, N]
 
@@ -175,28 +178,28 @@ async def test_model_error_is_not_reviewed():
     async def _boom(model, prompt):
         raise RuntimeError("ollama down")
 
-    verdict = await rp.run_panel("do x", SMALL_DIFF, models=[Q14, Q30], timeout=5, chat=_boom)
+    verdict = await rp.run_panel("do x", SMALL_DIFF, models=[CODER, OSS], timeout=5, chat=_boom)
     assert verdict.verdict == N
     assert all("RuntimeError" in (m.reason or "") for m in verdict.members)
 
 
 async def test_empty_diff_is_not_reviewed():
     chat = _Chat()
-    verdict = await rp.run_panel("do x", "  ", models=[Q14, Q30], timeout=5, chat=chat)
+    verdict = await rp.run_panel("do x", "  ", models=[CODER, OSS], timeout=5, chat=chat)
     assert verdict.verdict == N
     assert chat.calls == []
 
 
 async def test_members_review_in_parallel_and_independently():
-    chat = _Chat({Q14: _answer("approve"), Q30: _answer("object", "breaks tenant filter")})
+    chat = _Chat({CODER: _answer("approve"), OSS: _answer("object", "breaks tenant filter")})
     chat.gate = asyncio.Event()
     pending = asyncio.ensure_future(
-        rp.run_panel("fix app/x.py", SMALL_DIFF, models=[Q14, Q30], timeout=5, chat=chat)
+        rp.run_panel("fix app/x.py", SMALL_DIFF, models=[CODER, OSS], timeout=5, chat=chat)
     )
     await asyncio.sleep(0)
     await asyncio.sleep(0)
     # Both started before either answered: neither can see the other's verdict.
-    assert sorted(m for m, _ in chat.calls) == sorted([Q14, Q30])
+    assert sorted(m for m, _ in chat.calls) == sorted([CODER, OSS])
     chat.gate.set()
     verdict = await pending
     assert verdict.verdict == OBJ
@@ -216,7 +219,7 @@ def test_prompt_has_instruction_diff_and_focus_only():
 
 def test_default_models_are_local_and_two():
     models = rp.panel_models()
-    assert models == [Q14, Q30]
+    assert models == [CODER, OSS]
     assert all(rp.is_local_model(m) for m in models)
     assert rp.panel_models(" a, b ,a,,") == ["a", "b"]
 
@@ -266,7 +269,7 @@ def test_panel_for_outcome():
     assert rp.panel_for_outcome(None) is None
     assert rp.panel_for_outcome({}) is None
     assert rp.panel_for_outcome({rp.PANEL_KEY: "junk"}) is None
-    verdict = rp.aggregate([_m(Q14, A), _m(Q30, OBJ, "bug")])
+    verdict = rp.aggregate([_m(CODER, A), _m(OSS, OBJ, "bug")])
     props = {rp.PANEL_KEY: rp.record("shadow", verdict, risky=["risk report: 0 block, 1 warn"])}
     got = rp.panel_for_outcome(props)
     assert got is not None
@@ -274,8 +277,8 @@ def test_panel_for_outcome():
     assert got["verdict"] == OBJ
     assert got["gated"] is False
     assert got["members"] == [
-        {"model": Q14, "verdict": A, "score": None},
-        {"model": Q30, "verdict": OBJ, "score": None},
+        {"model": CODER, "verdict": A, "score": None},
+        {"model": OSS, "verdict": OBJ, "score": None},
     ]
     assert got["risky"] == ["risk report: 0 block, 1 warn"]
     skipped = rp.panel_for_outcome({rp.PANEL_KEY: rp.record("shadow", None, skipped="not risky")})
@@ -352,7 +355,7 @@ async def test_shadow_does_not_wait_and_never_gates(hook, monkeypatch):
     d, state = hook
     monkeypatch.setattr(settings, "driver_review_panel_mode", "shadow")
     state["chat"] = _Chat(
-        {Q14: _answer("object", "deletes the tenant filter", file="pyproject.toml")}
+        {CODER: _answer("object", "deletes the tenant filter", file="pyproject.toml")}
     )
     state["chat"].gate = asyncio.Event()
     run = _run()
@@ -418,8 +421,8 @@ async def test_not_risky_is_skipped(hook, monkeypatch, mode):
 @pytest.mark.parametrize(
     ("answers", "expected"),
     [
-        ({Q14: _answer("object", "bug", file="pyproject.toml"), Q30: _answer("approve")}, OBJ),
-        ({Q14: _answer("approve"), Q30: "garbled"}, N),
+        ({CODER: _answer("object", "bug", file="pyproject.toml"), OSS: _answer("approve")}, OBJ),
+        ({CODER: _answer("approve"), OSS: "garbled"}, N),
     ],
 )
 async def test_enforce_routes_objection_and_not_reviewed_to_a_person(
@@ -473,10 +476,10 @@ async def test_enforce_unanimous_approval_leaves_the_task_as_it_was(hook, monkey
 async def test_enforce_refuses_a_cloud_member_and_holds(hook, monkeypatch):
     d, state = hook
     monkeypatch.setattr(settings, "driver_review_panel_mode", "enforce")
-    monkeypatch.setattr(settings, "driver_review_panel_models", f"{Q14},openrouter/free-coder")
+    monkeypatch.setattr(settings, "driver_review_panel_models", f"{CODER},openrouter/free-coder")
     run = _run()
     await d._record_risk_report(run)
-    assert [m for m, _ in state["chat"].calls] == [Q14]
+    assert [m for m, _ in state["chat"].calls] == [CODER]
     assert run.hold_auto is True
     assert run.autonomy["review_panel"]["verdict"] == N
 
@@ -557,18 +560,18 @@ async def test_shadow_crash_never_raises(hook, monkeypatch):
 def test_an_objection_without_evidence_is_not_a_veto(missing):
     answer = json.loads(_answer("object", "null deref"))
     answer.pop(missing)
-    got = rp.parse_member(Q14, json.dumps(answer), files={"app/x.py"})
+    got = rp.parse_member(CODER, json.dumps(answer), files={"app/x.py"})
     assert got.verdict == N
     assert got.reason.startswith(f"unsupported objection (no {missing})")
 
 
 def test_an_objection_on_a_file_outside_the_diff_is_not_a_veto():
-    got = rp.parse_member(Q14, _answer("object", "bug", file="app/other.py"), files={"app/x.py"})
+    got = rp.parse_member(CODER, _answer("object", "bug", file="app/other.py"), files={"app/x.py"})
     assert got.verdict == N and "app/other.py is not" in got.reason
 
 
 def test_an_evidence_backed_objection_vetoes_and_names_file_line():
-    got = rp.parse_member(Q14, _answer("object", "drops the tenant filter", score=3),
+    got = rp.parse_member(CODER, _answer("object", "drops the tenant filter", score=3),
                           files={"app/x.py"})  # fmt: skip
     assert got.verdict == OBJ
     assert got.evidence == {
@@ -577,15 +580,15 @@ def test_an_evidence_backed_objection_vetoes_and_names_file_line():
         "file": "app/x.py",
         "line": 1,
     }
-    panel = rp.aggregate([got, _m(Q30, A)])
+    panel = rp.aggregate([got, _m(OSS, A)])
     assert panel.verdict == OBJ and "app/x.py:1: drops the tenant filter" in panel.reason
 
 
 @pytest.mark.parametrize(("score", "kept"), [(1, 1), (10, 10), (11, None), ("x", None)])
 def test_scores_are_logged_and_never_gate(score, kept):
-    got = rp.parse_member(Q14, _answer("approve", score=score))
+    got = rp.parse_member(CODER, _answer("approve", score=score))
     assert got.verdict == A and got.score == kept  # a score of 1 still approves
-    assert rp.aggregate([got, rp.parse_member(Q30, _answer("approve"))]).verdict == A
+    assert rp.aggregate([got, rp.parse_member(OSS, _answer("approve"))]).verdict == A
     assert got.as_dict()["score"] == kept
 
 

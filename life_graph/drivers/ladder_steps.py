@@ -295,8 +295,8 @@ class LadderMixin:
     async def _tests_floor(self, run: _DispatchRun) -> None:
         """A test-writing task starts no lower than ``driver_tests_start_rung``.
 
-        Only a model swap on the same driver (qwen3:14b / gpt-oss:20b ->
-        qwen3-coder:30b on ``local``): a persona that pins the local driver
+        Only a model swap on the same driver (qwen3:14b -> gpt-oss:20b on
+        ``local``): a persona that pins the local driver
         still runs locally, an arena racer is never moved, and a task already
         on a stronger rung or another driver (the floor sent it to the top,
         the router to the cloud) is left alone.

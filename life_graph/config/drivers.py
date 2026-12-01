@@ -57,7 +57,9 @@ class DriverSettings(BaseModel):
     # the way back is moving it into the task runtime (ADR follow-up 3).
     driver_opencode_enabled: bool = False
     driver_opencode_bin: str = "opencode"
-    driver_opencode_model: str = "ollama/qwen3-coder:30b"
+    # A tool-calling model: qwen2.5-coder:14b writes its tool calls as text (task
+    # 1c75a735) and qwen3-coder:30b does not fit the 16 GB GPU (owner, 2026-12-01).
+    driver_opencode_model: str = "ollama/gpt-oss:20b"
     driver_opencode_ollama_base: str = "http://localhost:11434/v1"
     driver_opencode_timeout_seconds: int = 1200
     # The host is not sandboxed for this driver, so OpenCode's shell stays
@@ -175,7 +177,7 @@ class DriverSettings(BaseModel):
     # starting floor, outcome log (2026-11-28)"): a bounce after failed
     # verification moves one rung UP instead of re-running the same driver.
     # Rungs are "driver[:model]", weakest first; empty = the default
-    # local:qwen3:14b -> local:qwen3-coder:30b -> claude_code, minus rungs whose
+    # local:qwen3:14b -> local:gpt-oss:20b -> claude_code, minus rungs whose
     # driver isn't registered. A pin_required driver (cloud) is never a rung.
     # On by default: local rungs are free, a metered (api-billed) rung is
     # skipped unless driver_escalation_allow_metered, and the top rung is capped
@@ -286,7 +288,9 @@ class DriverSettings(BaseModel):
     # not-reviewed verdict sends the task to a person (never approves).
     driver_review_panel_mode: Literal["off", "shadow", "enforce"] = "off"
     # Comma-separated local model ids; a non-local id is refused (not called).
-    driver_review_panel_models: str = "ollama_chat/qwen3:14b,ollama_chat/qwen3-coder:30b"
+    # The panel makes no tool calls, so qwen2.5-coder:14b (fits the GPU) serves
+    # here; qwen3-coder:30b (18.6 GB) stopped being a default 2026-12-01.
+    driver_review_panel_models: str = "ollama_chat/qwen2.5-coder:14b,ollama_chat/gpt-oss:20b"
     # Per-member time limit; a member that runs out is "not reviewed".
     driver_review_panel_timeout_seconds: float = Field(300.0, gt=0)
     # A diff with more changed lines (added + removed) than this is risky.
@@ -308,8 +312,11 @@ class DriverSettings(BaseModel):
     # The rung a test-writing task starts on when cheapest-first selection put
     # it on a weaker model of the same driver (drivers/ladder_steps.py). The
     # 2026-11-29 queue: 61 nightly test tasks failed twice on gpt-oss:20b.
-    # Empty = off.
-    driver_tests_start_rung: str = "local:ollama_chat/qwen3-coder:30b"
+    # Empty = off. Not qwen3-coder:30b: it does not fit the 16 GB GPU and
+    # stalled ~10 minutes loading (owner, 2026-12-01). gpt-oss:20b until text
+    # tool-call recovery lands; then qwen2.5-coder:14b (it writes its tool calls
+    # as text today, task 1c75a735).
+    driver_tests_start_rung: str = "local:ollama_chat/gpt-oss:20b"
     # Readiness / bug triage gate (services/dev/triage.py, wave 1 item 1):
     # before an unattended intake, night-shift or bug/fix task runs, a local
     # model reproduces the bug with a test that must FAIL on the base commit,
