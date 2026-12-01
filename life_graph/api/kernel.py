@@ -39,6 +39,8 @@ from life_graph.services.chat_turn import (
     stream_turn,
 )
 from life_graph.services.delegation import CapabilityRevokeError
+from life_graph.services.dev.ui_recipe import validate as validate_ui_recipe
+from life_graph.services.dev.ui_target import clean_design_system
 from life_graph.services.llm.model_catalog import get_model_catalog
 
 router = APIRouter(prefix="/kernel", tags=["kernel"])
@@ -1021,6 +1023,25 @@ class _ProjectOpsSettings(BaseModel):
     # Polled hourly by watchers/app_uptime_watcher.py; backup_check_command runs daily.
     health_url: str | None = Field(None, max_length=2000, pattern=r"^(https?://\S+)?$")
     backup_check_command: str | None = Field(None, max_length=2000)
+    # How the ui_geometry verifier starts the app and which pages it renders
+    # (services/dev/ui_recipe.py). {} clears it.
+    ui_recipe: dict[str, Any] | None = None
+    # A UI task's design grounding (services/dev/ui_target.py). {} clears it.
+    design_system: dict[str, Any] | None = None
+
+    @field_validator("design_system")
+    @classmethod
+    def _valid_design_system(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        if v:
+            clean_design_system(v)  # a ValueError: a 422 naming the problem
+        return v
+
+    @field_validator("ui_recipe")
+    @classmethod
+    def _valid_ui_recipe(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        if v:
+            validate_ui_recipe(v)  # RecipeError is a ValueError: a 422 naming the problem
+        return v
 
 
 class ProjectRegister(_ProjectOpsSettings):

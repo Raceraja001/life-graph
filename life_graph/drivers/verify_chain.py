@@ -5,6 +5,7 @@ dispatch runs only on local models (split out of dispatcher.py, 2026-10-25)."""
 from __future__ import annotations
 
 from life_graph.config import settings
+from life_graph.services.dev import ui_recipe
 from life_graph.services.dev.change_policy import classify
 from life_graph.services.dev.verifiers import DiffUnavailableError, _changed_files
 
@@ -105,8 +106,18 @@ def _with_required_checks(chain: list[str], project_context: dict) -> list[str]:
     return [*chain, *(c for c in dict.fromkeys(required) if c not in chain)]
 
 
-def with_kind_checks(chain: list[str], workdir) -> list[str]:
-    """*chain* plus TESTS_PROOF_CHECKS when the worktree's change touches only tests.
+UI_CHECK = "ui_geometry"
+
+
+def with_kind_checks(chain: list[str], workdir, project_context: dict | None = None) -> list[str]:
+    """*chain* plus the checks the kind of change calls for:
+
+    * TESTS_PROOF_CHECKS when the worktree's change touches only tests;
+    * ``ui_geometry`` when it touches UI files and the project has a
+      ``ui_recipe`` (services/dev/ui_recipe.py). Without a recipe nothing is
+      added: the approval says "UI not checked" instead (dispatch_approvals).
+      A recipe that is set but malformed still adds it, so the check reports
+      the UI unverified rather than letting the change pass unchecked.
 
     Decided from the diff, after the driver ran: the chain is picked before
     anyone knows what the change will be. A diff that cannot be read leaves
@@ -118,9 +129,17 @@ def with_kind_checks(chain: list[str], workdir) -> list[str]:
         files = [f.relative_to(workdir).as_posix() for f in _changed_files(workdir)]
     except (DiffUnavailableError, OSError, ValueError):
         return list(chain)
-    if not files or classify(files) != "tests":
+    if not files:
         return list(chain)
-    return [*chain, *(c for c in TESTS_PROOF_CHECKS if c not in chain)]
+    out = list(chain)
+    if classify(files) == "tests":
+        out += [c for c in TESTS_PROOF_CHECKS if c not in out]
+    raw_recipe = (project_context or {}).get("ui_recipe")
+    if raw_recipe and UI_CHECK not in out:
+        recipe, error = ui_recipe.safe_recipe(raw_recipe)
+        if ui_recipe.ui_files(files, recipe) or (error and ui_recipe.ui_files(files)):
+            out.append(UI_CHECK)
+    return out
 
 
 def _resolve_verify_chain(caller_chain: list[str] | None, persona) -> list[str]:

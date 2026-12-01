@@ -337,6 +337,10 @@ class ContextPacketBuilder:
                         "auto_merge_max_files",
                         "diff_coverage_min",
                         "mutation_min_kill",
+                        # ui_geometry's dev server and pages (services/dev/ui_recipe.py).
+                        "ui_recipe",
+                        # Design grounding for UI tasks (services/dev/ui_target.py).
+                        "design_system",
                     )
                 },
             }

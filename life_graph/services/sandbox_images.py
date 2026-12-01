@@ -144,6 +144,10 @@ def configured() -> list[ImageSpec]:
         out.append(
             ImageSpec("verifier_node", settings.verifier_sandbox_node_image, "docker/verifier-node")
         )
+        # The ui_geometry verifier's browser image (docker/verifier-ui).
+        out.append(
+            ImageSpec("verifier_ui", settings.verifier_sandbox_ui_image, "docker/verifier-ui")
+        )
     return out
 
 

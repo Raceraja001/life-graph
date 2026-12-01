@@ -124,6 +124,8 @@ def policy_from_project(project_context: dict[str, Any] | None) -> dict[str, Any
         "protected_paths": [str(p) for p in ctx.get("protected_paths") or []],
         "max_lines": int(ctx.get("auto_merge_max_lines") or AUTO_MAX_LINES),
         "max_files": int(ctx.get("auto_merge_max_files") or AUTO_MAX_FILES),
+        # Not a gate: what the approval says about a UI change (ui_recipe.ui_review).
+        "ui_recipe": ctx.get("ui_recipe"),
     }
 
 

