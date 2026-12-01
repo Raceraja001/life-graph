@@ -856,14 +856,15 @@ async def get_dev_task_steps(task_id: str):
 
 @router.get(
     "/tasks/{task_id}/diff",
-    summary="The change a landed dev task made, as a unified diff",
+    summary="The change a dev task made, as a unified diff (landed, or kept when it failed)",
 )
 async def get_dev_task_diff(task_id: str):
     """From the task's newest driver_pr approval: branch, commits, changed
     files and the diff (capped; ``truncated`` says so), ``diff_hash`` (SHA-256
     of the full diff) and ``approval``: the pending PR / merge / deploy
-    approval it decides, with its ``decision_hash``, or null. 404 until the
-    task has landed a change."""
+    approval it decides, with its ``decision_hash``, or null. A task that did
+    not land (failed, or stopped for review) serves the final diff it kept
+    (``landed: false``, no branch). 404 when there is neither."""
     from life_graph.services.dev import tasks as dev_tasks
 
     try:
@@ -878,7 +879,7 @@ async def get_dev_task_diff(task_id: str):
             # hash it must send back (services/notifications/decision_hash.py).
             data["approval"] = await pending_decision_for_task(session, tenant_id, task_id)
     if data is None:
-        raise HTTPException(status_code=404, detail="No landed change for this dev task")
+        raise HTTPException(status_code=404, detail="No change kept for this dev task")
     return success_response(data=data)
 
 

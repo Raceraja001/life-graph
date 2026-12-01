@@ -91,7 +91,7 @@ from life_graph.drivers.workdir import (
     resolve_workdir,
     worktree_intact,
 )
-from life_graph.services.dev import task_events, team_rungs, test_target, ui_target
+from life_graph.services.dev import kept_diff, task_events, team_rungs, test_target, ui_target
 from life_graph.services.dev.autonomy_policy import NEUTRAL, EffectivePolicy
 from life_graph.services.dev.change_policy import policy_from_project
 from life_graph.services.dev.second_opinion import ReviewVerdict
@@ -199,6 +199,24 @@ async def _head_sha(workdir: Any) -> str | None:
         return out.decode().strip() or None if proc.returncode == 0 else None
     except Exception:
         return None
+
+
+def ui_needs_person(verify_chain: Any, verifier_results: Any = None) -> bool:
+    """Whether this change touched UI that ``ui_geometry`` checked, while
+    ``driver_ui_auto_merge`` is off: then it never auto-merges, whatever the
+    project's ``auto_merge`` says. The verifier is new (2026-12-01; its first
+    dogfood run failed three tasks on its own bugs), so until it has a track
+    record a person reads every UI diff. With results, a check that skipped
+    (no UI file) does not count; without them (a resumed landing) the chain
+    having the check does -- with_kind_checks adds it only for UI diffs."""
+    if settings.driver_ui_auto_merge:
+        return False
+    if verifier_results:
+        return any(
+            r.verifier == "ui_geometry" and not (r.evidence or {}).get("skipped")
+            for r in verifier_results
+        )
+    return "ui_geometry" in (verify_chain or [])
 
 
 async def _discard_worktree(worktree: Path | None, origin: str) -> None:
@@ -725,6 +743,8 @@ class TaskDispatcher(
             # Every other terminal path (a budget denial) is logged here; a
             # finished dispatch already was, by _finish_dispatch.
             await self._log_outcome(run)
+            # A change that did not land is kept for /diff before its worktree goes.
+            await self._keep_unlanded_diff(run)
             # Kept for continue_task when that is on (driver_continue_enabled)
             # and the run left a session to resume; removed otherwise.
             if run.worktree is not None and not await self._retain_for_continuation(run):
@@ -844,7 +864,8 @@ class TaskDispatcher(
                     verified=True,
                     unverifiable_checks=[],
                     auto_open_pr=bool(ctx.get("auto_open_pr")),
-                    auto_merge=bool(ctx.get("auto_merge")),
+                    auto_merge=bool(ctx.get("auto_merge"))
+                    and not ui_needs_person(run.verify_chain),
                     base_branch=ctx.get("base_branch") or None,
                     change_policy=policy_from_project(ctx),
                 )
@@ -878,6 +899,27 @@ class TaskDispatcher(
             )
         ).first()
         return row is not None
+
+    async def _keep_unlanded_diff(self, run: _DispatchRun) -> None:
+        """Keep the final diff of a task whose change did not land (it failed,
+        or stopped for review) as the task's artifact, so GET .../diff still
+        serves it after the worktree is removed (services/dev/kept_diff.py).
+        Best-effort: never raises."""
+        if run.worktree is None or run.landed_branch:
+            return
+        try:
+            if not Path(run.worktree).is_dir():
+                return
+            diff = await self._worktree_diff(run.worktree)
+            if diff.strip():
+                await kept_diff.keep(
+                    run.tenant_id,
+                    run.task_id,
+                    diff,
+                    base_commit=run.base_commit or await _head_sha(run.worktree),
+                )
+        except Exception:  # noqa: BLE001 — a review aid
+            logger.warning("Task %s: could not keep its final diff", run.task_id, exc_info=True)
 
     @staticmethod
     async def _worktree_diff(workdir: Any) -> str:
@@ -1879,7 +1921,9 @@ class TaskDispatcher(
             verified=not run.unverifiable,
             unverifiable_checks=[r.verifier for r in run.unverifiable],
             auto_open_pr=bool(ctx.get("auto_open_pr")) and not run.hold_auto,
-            auto_merge=bool(ctx.get("auto_merge")) and not run.hold_auto,
+            auto_merge=bool(ctx.get("auto_merge"))
+            and not run.hold_auto
+            and not ui_needs_person(run.verify_chain, run.verifier_results),
             base_branch=ctx.get("base_branch") or None,
             change_policy=policy_from_project(ctx),
             autonomy=self._autonomy_payload(run),

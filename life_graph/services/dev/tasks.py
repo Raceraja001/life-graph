@@ -35,7 +35,7 @@ from life_graph.config import settings
 from life_graph.drivers.dispatch_stats import MAX_WIP_PER_PROJECT, MAX_WIP_PER_TENANT
 from life_graph.drivers.execution_guard import recover_interrupted_dispatch
 from life_graph.models.db import AgentTask, Approval, VerificationRun
-from life_graph.services.dev import outcome_log, review_notices, task_events
+from life_graph.services.dev import kept_diff, outcome_log, review_notices, task_events
 from life_graph.services.notifications.decision_hash import diff_hash as _diff_hash
 
 if TYPE_CHECKING:
@@ -2173,7 +2173,9 @@ async def task_diff(session: AsyncSession, tenant_id: str, task_id: str) -> dict
     """A landed dev task's change, from its newest ``driver_pr`` approval, so a
     reviewer can read it without git (GET /kernel/drivers/tasks/{id}/diff).
 
-    Returns None if no matching approval is found. Otherwise a dict with
+    Without a landed change, the final diff the task kept when it failed or
+    stopped for review (services/dev/kept_diff.py, ``landed: False``), else
+    None. Otherwise a dict with
     task_id, branch, base_commit, head_commit, files (changed paths), the
     diff text capped at :data:`TASK_DIFF_MAX_CHARS`, and ``truncated``.
 
@@ -2196,7 +2198,8 @@ async def task_diff(session: AsyncSession, tenant_id: str, task_id: str) -> dict
 
     approval = result.scalar_one_or_none()
     if approval is None:
-        return None
+        # Not landed: the final diff a failed / needs-review task kept, if any.
+        return await kept_diff.kept(session, tenant_id, task_id, max_chars=TASK_DIFF_MAX_CHARS)
 
     # Extract the required fields from the payload
     payload = approval.payload
@@ -2238,6 +2241,7 @@ async def task_diff(session: AsyncSession, tenant_id: str, task_id: str) -> dict
         "diff": diff_text,
         "truncated": truncated,
         "diff_hash": full_hash,
+        "landed": True,
     }
 
 

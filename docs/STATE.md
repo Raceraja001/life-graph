@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-01 11:38 UTC` from `feat/wave2-push-checks-prs` @ `281ad35d`
+Generated `2026-12-01 11:43 UTC` from `feat/wave2-push-checks-prs` @ `8d8753dd`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-01 11:38 UTC` from `feat/wave2-push-checks-prs` @ `281ad35d`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
-| Config settings | **412** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7779** in 777 files |
+| Config settings | **413** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7795** in 778 files |
 | Dashboard pages | **23** |
-| Python | 640 files, 192,233 lines |
+| Python | 641 files, 192,512 lines |
 
 ---
 
@@ -70,7 +70,7 @@ Generated `2026-12-01 11:38 UTC` from `feat/wave2-push-checks-prs` @ `281ad35d`
 | POST | `/api/v1/kernel/drivers/tasks/{task_id}/cancel` | Cancel a queued or running dev task |
 | POST | `/api/v1/kernel/drivers/tasks/{task_id}/conformance` | Re-check a task's spec against the project's current code |
 | POST | `/api/v1/kernel/drivers/tasks/{task_id}/continue` | Continue a finished dev task in its own session and worktree (owner) |
-| GET | `/api/v1/kernel/drivers/tasks/{task_id}/diff` | The change a landed dev task made, as a unified diff |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/diff` | The change a dev task made, as a unified diff (landed, or kept when it failed) |
 | POST | `/api/v1/kernel/drivers/tasks/{task_id}/dismiss` | Dismiss a failed or needs-review dev task from the waiting lists (owner) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/events` | The task's live session events after a sequence number (long-poll) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/events/stream` | The task's live session as Server-Sent Events (resumes from Last-Event-ID) |
@@ -1147,16 +1147,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 607 | 6685 |
+| `tests/unit/` | 608 | 6701 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **777** | **7779** |
+| **total** | **778** | **7795** |
 
 ---
 
 ## Configuration
 
-412 settings, all overridable by environment variable.
+413 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1328,6 +1328,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_TECH_WATCH_MAX_PAGES` | `6` |
 | `LIFE_GRAPH_TECH_WATCH_DIGEST_PER_TOPIC` | `6` |
 | `LIFE_GRAPH_DRIVER_LAND_VERIFIED_WORK` | `True` |
+| `LIFE_GRAPH_DRIVER_UI_AUTO_MERGE` | `False` |
 | `LIFE_GRAPH_DRIVERS_DISPATCH_ENDPOINT` | `False` |
 | `LIFE_GRAPH_DRIVER_CLAUDE_CODE_BIN` | `'claude'` |
 | `LIFE_GRAPH_DRIVER_CLAUDE_CODE_TIMEOUT_SECONDS` | `1200` |
