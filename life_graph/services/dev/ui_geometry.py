@@ -160,18 +160,50 @@ def dropped_of(result: dict[str, Any]) -> int:
     return sum(int(r.get("dropped") or 0) for r in result.get("renders") or [])
 
 
+def _loose_key(f: dict[str, Any]) -> tuple[str, str, str, str]:
+    """:func:`_key` without the landmark context (``main > `` in ``axe|rule|main > p``).
+
+    Giving a landmark an id, or wrapping content in one, changes the context
+    of every element inside it although none of their problems changed: race-
+    app task 77cd6288 (2026-12-01) gave the sidebar's ``<aside>`` an id for
+    aria-controls, its 56 known tap targets all read as new, and the agent
+    went out of scope "fixing" them."""
+    route, viewport, check, ident = _key(f)
+    head, sep, tail = ident.rpartition("|")
+    leaf = tail.rsplit(" > ", 1)[-1]
+    return (route, viewport, check, f"{head}{sep}{leaf}")
+
+
 def new_findings(after: list[dict], before: list[dict]) -> tuple[list[dict], list[dict]]:
     """``(introduced, known)`` by stable key *and count*: with three alike
     problems on the base and two after the change, both are known; with three
     and four, one is introduced. Matching by count keeps a partial fix from
-    surfacing the untouched ones as new."""
+    surfacing the untouched ones as new.
+
+    Two passes: the full key first, then what is left on both sides by the key
+    without its landmark context (:func:`_loose_key`), so a change to a
+    landmark does not re-key everything inside it."""
     budget = Counter(_key(f) for f in before)
-    introduced: list[dict] = []
+    unmatched: list[dict] = []
     known: list[dict] = []
     for f in after:
         k = _key(f)
         if budget[k] > 0:
             budget[k] -= 1
+            known.append(f)
+        else:
+            unmatched.append(f)
+    loose: Counter = Counter()
+    for f in before:
+        k = _key(f)
+        if budget[k] > 0:
+            budget[k] -= 1
+            loose[_loose_key(f)] += 1
+    introduced: list[dict] = []
+    for f in unmatched:
+        k = _loose_key(f)
+        if loose[k] > 0:
+            loose[k] -= 1
             known.append(f)
         else:
             introduced.append(f)
