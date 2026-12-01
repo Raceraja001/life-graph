@@ -440,7 +440,7 @@ async def test_filed_event_with_an_approval_id_gets_buttons(monkeypatch):
         async def send_each(self, *a, **k):
             raise AssertionError("not reached: push_approval is faked")
 
-        async def send_to_tenant(self, *a):
+        async def send_to_tenant(self, *a, **k):
             raise AssertionError("plain notice must not be sent")
 
     class _Channel:

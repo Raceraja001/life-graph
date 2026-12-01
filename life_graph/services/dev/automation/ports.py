@@ -76,10 +76,13 @@ class ScheduleRun:
     predecessor_task_id: str | None = None
     detail: str | None = None
     created_at: datetime | None = None
+    # The job's success check on this run's task (automation/success_check.py).
+    check: dict[str, Any] | None = None
 
     def dump(self) -> dict[str, Any]:
         return {
             "id": self.id,
+            "check": self.check,
             "jobId": self.schedule_id,
             "date": self.slot_date,
             "trigger": self.trigger,
@@ -162,6 +165,7 @@ class Store(Protocol):
     async def list_runs(
         self, tenant_id: str, schedule_id: str, limit: int = 50
     ) -> list[ScheduleRun]: ...
+    async def set_run_check(self, tenant_id: str, run_id: str, check: dict[str, Any]) -> None: ...
 
 
 class Tasks(Protocol):
@@ -216,6 +220,14 @@ class Exec(Protocol):
     async def __call__(
         self, argv: list[str], *, cwd: str | None = None, timeout: float = 30.0
     ) -> ExecResult: ...
+
+
+class SuccessChecker(Protocol):
+    """Runs a job's success-check command on its project (the verifier sandbox)."""
+
+    async def run(
+        self, tenant_id: str, project: dict[str, Any], command: str, timeout: int
+    ) -> tuple[bool | None, str]: ...
 
 
 class Intentions(Protocol):

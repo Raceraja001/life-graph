@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from life_graph.services.dev.automation import success_check
 from life_graph.services.dev.automation.breaker import Breaker, schedule_key
 from life_graph.services.dev.automation.clock import (
     CATCH_UP_MINUTES,
@@ -41,7 +42,14 @@ from life_graph.services.dev.automation.settings import tenant_zone
 from life_graph.services.dev.automation.status import active, finished
 
 if TYPE_CHECKING:
-    from life_graph.services.dev.automation.ports import Gate, Notifier, Store, Tasks
+    from life_graph.services.dev.automation.ports import (
+        Gate,
+        Notifier,
+        ScheduleRun,
+        Store,
+        SuccessChecker,
+        Tasks,
+    )
     from life_graph.services.dev.automation.settings import AutomationSettings, ScheduledDevJob
 
 logger = logging.getLogger(__name__)
@@ -83,6 +91,7 @@ class Scheduler:
         notifier: Notifier,
         now: datetime,
         catch_up_minutes: int = CATCH_UP_MINUTES,
+        checker: SuccessChecker | None = None,
     ) -> None:
         self.tenant = tenant_id
         self.doc = doc
@@ -93,6 +102,7 @@ class Scheduler:
         self.catch_up = catch_up_minutes
         self.zone = tenant_zone(doc.timezone)
         self.breaker = Breaker(store, notifier, tenant_id, doc.breaker, now)
+        self.checker = checker
 
     def _job(self, job_id: str) -> ScheduledDevJob | None:
         return next((j for j in self.doc.schedules if j.id == job_id), None)
@@ -105,9 +115,38 @@ class Scheduler:
         return run, views.get(run.task_id)
 
     async def _observe(self, job: ScheduledDevJob) -> None:
-        _, view = await self._latest_view(job)
-        if view is not None:
-            await self.breaker.observe(schedule_key(job.id), job.name, view)
+        run, view = await self._latest_view(job)
+        if view is None:
+            return
+        check = await self._success_check(job, run, view)
+        if check is not None and check.get("status") == success_check.FAILED:
+            # Not done by its own definition: trip at once, count the task once.
+            await self.breaker.record_failure(
+                schedule_key(job.id),
+                job.name,
+                f"success check failed: {check.get('detail') or ''}",
+                view.get("id"),
+                trip_now=True,
+            )
+            return
+        await self.breaker.observe(schedule_key(job.id), job.name, view)
+
+    async def _success_check(
+        self, job: ScheduledDevJob, run: ScheduleRun | None, view: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """The run's success-check result: run once when its task finished, then kept."""
+        if job.success_check is None or run is None or not finished(view):
+            return None
+        if run.check is not None:
+            return run.check
+        project = await self.tasks.project(self.tenant, job.project_id)
+        check = await success_check.evaluate(
+            job.success_check, view, project, self.checker, self.tenant, self.now
+        )
+        await self.store.set_run_check(self.tenant, run.id, check)
+        log = logger.warning if check["status"] != success_check.PASSED else logger.info
+        log("Schedule %s (%s) success check: %s", job.id, job.name, check)
+        return check
 
     async def _refusal(self, job: ScheduledDevJob, automatic: bool) -> StartResult | None:
         if await self.gate.paused(self.tenant):

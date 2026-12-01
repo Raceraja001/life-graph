@@ -57,7 +57,7 @@ async def test_task_completed_event_reaches_bridge_for_advisory_agent():
     assert engine.create.await_count == 2
     # The "now" finding pushes immediately; the "brief" one does not.
     push.send_to_tenant.assert_awaited_once_with(
-        "t1", "TLS cert expires in 3 days", "renew before it lapses", "/m"
+        "t1", "TLS cert expires in 3 days", "renew before it lapses", "/m", kind="report"
     )
 
 

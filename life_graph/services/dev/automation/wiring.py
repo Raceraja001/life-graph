@@ -48,6 +48,13 @@ logger = logging.getLogger(__name__)
 NOTICE_URL = "/m"
 #: Notice kinds filed as important notifications (the rest are info).
 IMPORTANT_KINDS = frozenset({"breaker", "sandbox_images"})
+#: Notice kinds pushed as reports (Urgency normal, push_policy); the rest are info (low).
+REPORT_KINDS = frozenset({"breaker", "sandbox_images", "digest", "morning_report"})
+
+
+def push_kind(kind: str) -> str:
+    """The push kind (services/notifications/push_policy.py) of an automation notice."""
+    return "report" if kind in REPORT_KINDS else "info"
 
 
 class DevTasks:
@@ -242,7 +249,7 @@ class NoticeHandler:
         except Exception:  # noqa: BLE001
             logger.warning("Automation notification create failed", exc_info=True)
         try:
-            await push.send_to_tenant(tenant_id, title, body[:500], url)
+            await push.send_to_tenant(tenant_id, title, body[:500], url, kind=push_kind(kind))
         except Exception:  # noqa: BLE001
             logger.warning("Automation notice push failed", exc_info=True)
         try:

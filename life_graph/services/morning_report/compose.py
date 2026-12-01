@@ -7,8 +7,9 @@ Each "needs you" entry comes twice: ``needs_you`` (plain text, for Telegram and 
 
 Kinds: ``task`` (one task's page), ``night_shift`` (the night-shift list, for several failed
 tasks), ``breaker`` (automation settings, to reset it), ``keep_sample`` (this week's keep-or-not
-sample) and ``check`` (a check result; ``id`` is the external check's file name or
-``sandbox-images``). ``id`` is present only when there is one.
+sample), ``check`` (a check result; ``id`` is the external check's file name or
+``sandbox-images``) and ``pr`` (a stale agent PR; ``id`` is its URL). ``id`` is present only
+when there is one.
 """
 
 from __future__ import annotations
@@ -17,7 +18,9 @@ from typing import Any
 
 MAX_TITLES = 3
 
-NEED_KINDS = ("task", "night_shift", "breaker", "keep_sample", "check")
+NEED_KINDS = ("task", "night_shift", "breaker", "keep_sample", "check", "pr")
+#: At most this many stale PRs get a "needs you" entry of their own.
+MAX_PR_NEEDS = 5
 
 
 def _plural(n: int, word: str) -> str:
@@ -138,6 +141,33 @@ def _external(checks: list[dict], lines: list[str], needs: list[dict]) -> None:
             needs.append(_need("check", f"{c['name']} failed: {c['summary']}.", c.get("id")))
 
 
+def _agent_prs(prs: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
+    """Stale agent PRs (morning_report/stale_prs.py): a warning, never a close."""
+    days = int(prs.get("days") or 0)
+    items = prs.get("prs") or []
+    if days <= 0:
+        return
+    if not items:
+        lines.append(f"Agent PRs: none open over {days} days or with red CI.")
+        return
+    old = sum(1 for p in items if p.get("old"))
+    red = sum(1 for p in items if p.get("red_ci"))
+    parts = []
+    if old:
+        parts.append(f"{old} open over {days} days")
+    if red:
+        parts.append(f"{red} with red CI")
+    lines.append(f"Agent PRs: {', '.join(parts)}.")
+    for p in items[:MAX_PR_NEEDS]:
+        why = []
+        if p.get("old"):
+            why.append(f"open {p.get('age_days')} days")
+        if p.get("red_ci"):
+            why.append(f"CI red ({', '.join(p['red_ci'])})")
+        label = f"PR #{p.get('number')} in {p.get('repo')} {', '.join(why)}: {p.get('title')}"
+        needs.append(_need("pr", label[:300], p.get("url") or None))
+
+
 def compose(facts: dict[str, Any]) -> dict[str, Any]:
     """``{"summary", "lines", "needs_you", "needs_you_items"}`` for the facts collect() gathered."""
     lines: list[str] = []
@@ -151,6 +181,7 @@ def compose(facts: dict[str, Any]) -> dict[str, Any]:
     _images(facts["images"], lines, needs)
     _keep_sample(facts["keep_sample"], lines, needs)
     _external(facts.get("external_checks") or [], lines, needs)
+    _agent_prs(facts.get("agent_prs") or {}, lines, needs)
     if not needs:
         head = "Nothing needs you."
     elif len(needs) == 1:

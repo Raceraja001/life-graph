@@ -75,6 +75,16 @@ class _FakeSession:
         return _FakeResult(rows)
 
 
+@pytest.fixture(autouse=True)
+def _no_push_log(monkeypatch):
+    """The push log (catch-up) has its own tests (test_push_urgency_catchup.py)."""
+
+    async def record(self, *a, **k):
+        return None
+
+    monkeypatch.setattr(PushService, "record", record)
+
+
 def _sub(endpoint="https://push.example/live", p256dh="p", auth="a"):
     return PushSubscription(
         tenant_id="t1", endpoint=endpoint, p256dh=p256dh, auth=auth, user_agent=None
@@ -88,7 +98,9 @@ async def test_save_subscription_upserts_no_dup_on_same_endpoint(monkeypatch):
     def session_factory():
         return _FakeSession(store)
 
-    monkeypatch.setattr("life_graph.services.notifications.webpush.get_current_tenant_id", lambda: "t1")
+    monkeypatch.setattr(
+        "life_graph.services.notifications.webpush.get_current_tenant_id", lambda: "t1"
+    )
 
     svc = PushService(session_factory)
     sub = {"endpoint": "https://push.example/a", "keys": {"p256dh": "p1", "auth": "a1"}}
@@ -109,7 +121,9 @@ async def test_delete_subscription_removes_by_endpoint(monkeypatch):
     def session_factory():
         return _FakeSession(store)
 
-    monkeypatch.setattr("life_graph.services.notifications.webpush.get_current_tenant_id", lambda: "t1")
+    monkeypatch.setattr(
+        "life_graph.services.notifications.webpush.get_current_tenant_id", lambda: "t1"
+    )
 
     svc = PushService(session_factory)
     await svc.delete_subscription("https://push.example/a")
@@ -122,18 +136,26 @@ async def test_delete_subscription_is_tenant_scoped(monkeypatch):
     """A subscription owned by t1 must not be deletable while acting as t2 — even if the
     (unguessable, but let's not rely on that) endpoint is known — and must delete cleanly
     when acting as its actual owner, t1."""
-    store = [PushSubscription(tenant_id="t1", endpoint="https://push.example/a", p256dh="p", auth="a", user_agent=None)]
+    store = [
+        PushSubscription(
+            tenant_id="t1", endpoint="https://push.example/a", p256dh="p", auth="a", user_agent=None
+        )
+    ]
 
     def session_factory():
         return _FakeSession(store)
 
     svc = PushService(session_factory)
 
-    monkeypatch.setattr("life_graph.services.notifications.webpush.get_current_tenant_id", lambda: "t2")
+    monkeypatch.setattr(
+        "life_graph.services.notifications.webpush.get_current_tenant_id", lambda: "t2"
+    )
     await svc.delete_subscription("https://push.example/a")
     assert [s.endpoint for s in store] == ["https://push.example/a"]  # not owned by t2 — untouched
 
-    monkeypatch.setattr("life_graph.services.notifications.webpush.get_current_tenant_id", lambda: "t1")
+    monkeypatch.setattr(
+        "life_graph.services.notifications.webpush.get_current_tenant_id", lambda: "t1"
+    )
     await svc.delete_subscription("https://push.example/a")
     assert store == []  # owned by t1 — deleted
 
@@ -162,8 +184,12 @@ async def test_send_prunes_dead_subscription(monkeypatch):
     def session_factory():
         return _FakeSession(store)
 
-    monkeypatch.setattr("life_graph.services.notifications.webpush.settings.vapid_private_key", "server-key")
-    monkeypatch.setattr("life_graph.services.notifications.webpush.settings.vapid_subject", "mailto:a@b.com")
+    monkeypatch.setattr(
+        "life_graph.services.notifications.webpush.settings.vapid_private_key", "server-key"
+    )
+    monkeypatch.setattr(
+        "life_graph.services.notifications.webpush.settings.vapid_subject", "mailto:a@b.com"
+    )
 
     with patch("life_graph.services.notifications.webpush.webpush") as mock_webpush:
 
@@ -198,7 +224,9 @@ async def test_send_to_tenant_swallows_non_prune_errors(monkeypatch):
     def session_factory():
         return _FakeSession(store)
 
-    monkeypatch.setattr("life_graph.services.notifications.webpush.settings.vapid_private_key", "server-key")
+    monkeypatch.setattr(
+        "life_graph.services.notifications.webpush.settings.vapid_private_key", "server-key"
+    )
 
     with patch("life_graph.services.notifications.webpush.webpush") as mock_webpush:
         from pywebpush import WebPushException
@@ -226,7 +254,9 @@ async def test_send_to_tenant_continues_after_transport_error(monkeypatch):
     def session_factory():
         return _FakeSession(store)
 
-    monkeypatch.setattr("life_graph.services.notifications.webpush.settings.vapid_private_key", "server-key")
+    monkeypatch.setattr(
+        "life_graph.services.notifications.webpush.settings.vapid_private_key", "server-key"
+    )
 
     with patch("life_graph.services.notifications.webpush.webpush") as mock_webpush:
 

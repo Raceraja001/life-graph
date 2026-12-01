@@ -171,7 +171,7 @@ class NotificationEngine:
         try:
             sent = (
                 await PushService(self._session_factory).send_to_tenant(
-                    tenant_id, title, detail, "/m"
+                    tenant_id, title, detail, "/m", kind="report"
                 )
             ) > 0
         except Exception:

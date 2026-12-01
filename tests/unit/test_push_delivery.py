@@ -59,7 +59,9 @@ async def test_on_brief_fetches_body_and_sends_push(monkeypatch):
     def session_factory():
         return _FakeSession(row)
 
-    monkeypatch.setattr("life_graph.services.notifications.push_delivery.async_session", session_factory)
+    monkeypatch.setattr(
+        "life_graph.services.notifications.push_delivery.async_session", session_factory
+    )
 
     handler = PushDeliveryHandler()
     handler._push.send_to_tenant = AsyncMock(return_value=1)
@@ -68,7 +70,11 @@ async def test_on_brief_fetches_body_and_sends_push(monkeypatch):
     await handler._on_brief(event)
 
     handler._push.send_to_tenant.assert_awaited_once_with(
-        "t1", "Daily Brief — 2026-07-31", "You held 1 item. 2 questions await.", "/m"
+        "t1",
+        "Daily Brief — 2026-07-31",
+        "You held 1 item. 2 questions await.",
+        "/m",
+        kind="report",
     )
 
 
@@ -79,7 +85,9 @@ async def test_on_brief_swallows_send_failure(monkeypatch):
     def session_factory():
         return _FakeSession(row)
 
-    monkeypatch.setattr("life_graph.services.notifications.push_delivery.async_session", session_factory)
+    monkeypatch.setattr(
+        "life_graph.services.notifications.push_delivery.async_session", session_factory
+    )
 
     handler = PushDeliveryHandler()
     handler._push.send_to_tenant = AsyncMock(side_effect=RuntimeError("boom"))

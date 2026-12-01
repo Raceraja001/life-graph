@@ -10,6 +10,7 @@ the settings row, and breaker changes under ``SELECT … FOR UPDATE``.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -34,6 +35,7 @@ from life_graph.services.dev.automation.settings import (
     IntakeSettings,
     IntakeSource,
     ScheduledDevJob,
+    SuccessCheck,
 )
 
 if TYPE_CHECKING:
@@ -41,6 +43,8 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+logger = logging.getLogger(__name__)
 
 _ITEM_FIELDS = frozenset(
     {"status", "task_id", "reason", "started_at", "properties", "title", "body", "url"}
@@ -87,6 +91,7 @@ def run_from_row(row: DevScheduleRun) -> ScheduleRun:
         predecessor_task_id=_str(row.predecessor_task_id),
         detail=row.detail,
         created_at=row.created_at,
+        check=row.check_result,
     )
 
 
@@ -122,6 +127,17 @@ def source_from_row(row: DevIntakeSource) -> IntakeSource:
     )
 
 
+def _success_check(raw: Any) -> SuccessCheck | None:
+    """The stored check; None (logged) when absent or no longer valid."""
+    if not raw:
+        return None
+    try:
+        return SuccessCheck.model_validate(raw)
+    except ValueError:
+        logger.warning("Ignoring an invalid stored success check: %r", raw)
+        return None
+
+
 def job_from_row(row: DevSchedule, last: DevScheduleRun | None = None) -> ScheduledDevJob:
     return ScheduledDevJob(
         id=str(row.id),
@@ -134,6 +150,7 @@ def job_from_row(row: DevSchedule, last: DevScheduleRun | None = None) -> Schedu
         days=list(row.days or []),
         time=row.time,
         after=_str(row.after_id),
+        success_check=_success_check(row.success_check),
         last_run_at=last.created_at.isoformat() if last and last.created_at else None,
         last_task_id=_str(last.task_id) if last else None,
     )
@@ -287,6 +304,9 @@ class SqlStore:
                     "days": list(j.days),
                     "time": j.time,
                     "enabled": j.enabled,
+                    "success_check": (
+                        j.success_check.model_dump(by_alias=True) if j.success_check else None
+                    ),
                 }
                 ins = pg_insert(DevSchedule).values(id=_uuid(j.id), tenant_id=tenant_id, **values)
                 await session.execute(
@@ -662,6 +682,15 @@ class SqlStore:
                 )
             ).scalar_one_or_none()
             return run_from_row(row) if row is not None else None
+
+    async def set_run_check(self, tenant_id: str, run_id: str, check: dict[str, Any]) -> None:
+        async with self._sf() as session:
+            await session.execute(
+                update(DevScheduleRun)
+                .where(DevScheduleRun.tenant_id == tenant_id, DevScheduleRun.id == _uuid(run_id))
+                .values(check_result=check, updated_at=func.now())
+            )
+            await session.commit()
 
     async def list_runs(
         self, tenant_id: str, schedule_id: str, limit: int = 50

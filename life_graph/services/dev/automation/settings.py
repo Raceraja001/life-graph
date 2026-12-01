@@ -21,7 +21,14 @@ import uuid
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
 from life_graph.config import settings
@@ -84,6 +91,38 @@ class IntakeSettings(_Model):
     max_per_day: int = Field(5, ge=0, le=100)
 
 
+#: What a success check may expect of the job's task (automation/success_check.py).
+CHECK_OUTCOMES = ("no_changes", "merged", "waiting", "completed")
+
+
+class SuccessCheck(_Model):
+    """A job's own definition of done, checked after its task finished (optional).
+
+    ``command`` runs in the verifier sandbox on the project's checkout and must
+    exit 0; ``expect`` lists the task outcomes that count (e.g. a health check
+    expects ``no_changes``). Either or both. Idea from goose's recipe
+    ``retry.checks`` (block/goose, Apache-2.0); no code was ported.
+    """
+
+    command: str | None = Field(None, min_length=1, max_length=1000)
+    expect: list[str] = Field(default_factory=list, max_length=len(CHECK_OUTCOMES))
+    timeout: int = Field(300, ge=10, le=1800)
+
+    @field_validator("expect")
+    @classmethod
+    def _expect(cls, value: list[str]) -> list[str]:
+        bad = [v for v in value if v not in CHECK_OUTCOMES]
+        if bad:
+            raise ValueError(f"expect takes {', '.join(CHECK_OUTCOMES)}; not {', '.join(bad)}")
+        return sorted(set(value), key=CHECK_OUTCOMES.index)
+
+    @model_validator(mode="after")
+    def _something(self) -> SuccessCheck:
+        if not (self.command and self.command.strip()) and not self.expect:
+            raise ValueError("a success check needs a command, an expect list, or both")
+        return self
+
+
 class ScheduledDevJob(_Model):
     """A dev-task job: on days at a local time, or after another job (``after``)."""
 
@@ -100,6 +139,7 @@ class ScheduledDevJob(_Model):
     days: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4, 5, 6], max_length=7)
     time: str = "02:00"
     after: str | None = None
+    success_check: SuccessCheck | None = None
     # Read-only.
     last_run_at: str | None = None
     last_task_id: str | None = None

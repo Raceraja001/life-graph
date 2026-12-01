@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from life_graph.core.tenant import set_tenant_context
 from life_graph.services import night_shift
 from life_graph.services.dev.automation.breaker import Breaker
+from life_graph.services.dev.automation.check_runner import SandboxChecker
 from life_graph.services.dev.automation.digest import Digest
 from life_graph.services.dev.automation.intake import DEFAULT_PERSONA, Intake, IntakeError
 from life_graph.services.dev.automation.scheduler import Scheduler
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
         Intentions,
         Notifier,
         Store,
+        SuccessChecker,
         Tasks,
     )
     from life_graph.services.dev.automation.settings import AutomationSettings
@@ -63,6 +65,7 @@ class AutomationService:
         intentions: Intentions | None,
         report_fn: ReportFn,
         clock: Callable[[], datetime] | None = None,
+        checker: SuccessChecker | None = None,
     ) -> None:
         self.store = store
         self.tasks = tasks
@@ -72,6 +75,7 @@ class AutomationService:
         self.intentions = intentions
         self.report_fn = report_fn
         self.clock = clock or (lambda: datetime.now(UTC))
+        self.checker = checker
 
     # ── builders ─────────────────────────────────────────
 
@@ -97,6 +101,7 @@ class AutomationService:
             gate=self.gate,
             notifier=self.notifier,
             now=self.clock(),
+            checker=self.checker,
         )
 
     async def _digest(self, tenant_id: str, doc: AutomationSettings | None = None) -> Digest:
@@ -239,4 +244,5 @@ def get_service() -> AutomationService:
         exec_=run_command,
         intentions=NativeIntentions(async_session),
         report_fn=_night_shift_report,
+        checker=SandboxChecker(),
     )

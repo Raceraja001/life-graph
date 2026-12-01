@@ -48,7 +48,7 @@ class PushDeliveryHandler:
                     if row and row.body:
                         body = row.body
             if tenant_id:
-                await self._push.send_to_tenant(tenant_id, title, body, "/m")
+                await self._push.send_to_tenant(tenant_id, title, body, "/m", kind="report")
         except Exception:  # pragma: no cover - delivery must never break the brief flow
             logger.warning("Push delivery of brief failed", exc_info=True)
 
