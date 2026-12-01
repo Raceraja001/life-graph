@@ -163,6 +163,20 @@ def test_sha256_repositories_carry_their_object_format(tmp_path):
     assert not sandbox_git.config_violations(text)
 
 
+def test_the_object_format_is_read_from_a_broken_worktree_cwd(tmp_path, monkeypatch):
+    """The verifier runs the suite in /work: a linked worktree whose .git file points at a
+    host gitdir that is not mounted. git's repository discovery around the cwd is fatal
+    there, and the sha256 extension was silently dropped (night shift 2026-11-30)."""
+    origin = _make_origin(tmp_path / "o256", object_format="sha256")
+    cwd = tmp_path / "work"
+    cwd.mkdir()
+    (cwd / ".git").write_text(f"gitdir: {tmp_path / 'not-mounted' / 'worktrees' / 'w'}\n")
+    monkeypatch.chdir(cwd)
+    text = sandbox_git.synthesize_config(origin / ".git")
+    assert "[extensions]\n\tobjectformat = sha256\n" in text
+    assert "repositoryformatversion = 1" in text
+
+
 def test_unknown_extensions_are_dropped(tmp_path):
     origin = _make_origin(tmp_path / "o")
     _git(origin, "config", "core.repositoryformatversion", "1")

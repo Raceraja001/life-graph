@@ -241,6 +241,99 @@ async def test_a_model_timeout_is_unverified(tmp_path):
     assert result.verdict == tri.UNVERIFIED and not result.proceeds
 
 
+async def test_a_model_that_does_not_load_in_time_is_unverified(tmp_path):
+    """Loading has its own limit, apart from the per-call one (night shift 2026-11-30)."""
+
+    async def stuck(model):
+        await asyncio.sleep(10)
+
+    chat = _chat({"status": "ready", "criteria": ["Adds", "Subtracts"]})
+    result = await tri.triage(
+        instruction="Add sub()", workdir=tmp_path, bug=False, test_ctx={}, model=MODEL,
+        timeout=5, chat=chat, run_tests=_pytest, load=stuck, load_timeout=0.05,
+    )  # fmt: skip
+    assert result.verdict == tri.UNVERIFIED and not result.proceeds
+    assert "did not load within 0.05s" in result.reason
+    assert chat.calls == []  # no prompt is sent to a model that is not loaded
+
+
+async def test_a_load_error_is_unverified(tmp_path):
+    async def broken(model):
+        raise ConnectionError("ollama down")
+
+    chat = _chat({"status": "ready", "criteria": ["Adds", "Subtracts"]})
+    result = await tri.triage(
+        instruction="Add sub()", workdir=tmp_path, bug=False, test_ctx={}, model=MODEL,
+        timeout=5, chat=chat, run_tests=_pytest, load=broken, load_timeout=5,
+    )  # fmt: skip
+    assert result.verdict == tri.UNVERIFIED and "could not be loaded" in result.reason
+    assert chat.calls == []
+
+
+async def test_a_slow_load_does_not_eat_the_call_limit(tmp_path):
+    """A load longer than the per-call limit is fine when it fits the load limit."""
+    loaded: list[str] = []
+
+    async def slow_load(model):
+        await asyncio.sleep(0.3)
+        loaded.append(model)
+
+    chat = _chat({"status": "ready", "criteria": ["Adds", "Subtracts"]})
+    result = await tri.triage(
+        instruction="Add sub()", workdir=tmp_path, bug=False, test_ctx={}, model=MODEL,
+        timeout=0.2, chat=chat, run_tests=_pytest, load=slow_load, load_timeout=5,
+    )  # fmt: skip
+    assert result.verdict == tri.READY and loaded == [MODEL]
+
+
+async def test_load_local_asks_ollama_with_the_shared_context_size(monkeypatch):
+    from life_graph.services.llm import local_runtime
+
+    sent: list[tuple[str, dict]] = []
+
+    class _Resp:
+        def raise_for_status(self) -> None:
+            return None
+
+    class _Client:
+        def __init__(self, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def post(self, url, json):
+            sent.append((url, json))
+            return _Resp()
+
+    monkeypatch.setattr("httpx.AsyncClient", _Client)
+    monkeypatch.setattr(local_runtime, "keep_alive", lambda: "300s")
+    await tri.load_local("ollama_chat/qwen3:14b")
+    await tri.load_local("lm_studio/other")  # nothing to load outside Ollama
+    assert len(sent) == 1
+    url, body = sent[0]
+    assert url.endswith("/api/generate")
+    assert body == {
+        "model": "qwen3:14b",
+        "keep_alive": "300s",
+        "options": {"num_ctx": local_runtime.num_ctx()},
+    }
+
+
+def test_the_default_triage_model_fits_the_gpu():
+    """qwen3-coder:30b (18.6 GB) cannot stay loaded on the 16 GB GPU; triage must not use it."""
+    from life_graph.config.drivers import DriverSettings
+
+    field = DriverSettings.model_fields
+    assert field["driver_triage_model"].default == "ollama_chat/qwen3:14b"
+    assert field["driver_triage_load_timeout_seconds"].default > (
+        field["driver_triage_timeout_seconds"].default
+    )
+
+
 async def test_a_model_error_is_unverified(tmp_path):
     result = await _run(_repo(tmp_path, BUGGY), _chat(ConnectionError("ollama down")))
     assert result.verdict == tri.UNVERIFIED

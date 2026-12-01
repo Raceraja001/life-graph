@@ -313,8 +313,16 @@ class DriverSettings(BaseModel):
     # with one question for the owner. Triage that cannot run sends the task
     # to a person (never on as if it passed). Local models only.
     driver_triage_enabled: bool = True
-    driver_triage_model: str = "ollama_chat/qwen3-coder:30b"
-    # One model call's time limit; a timeout means triage could not run.
+    # qwen3:14b (10.4 GB) fits the 16 GB GPU whole: 27s cold, ~1s a call warm.
+    # qwen3-coder:30b (18.6 GB) never does: beside the embedder and Jarvis it is
+    # reloaded for every call (44-66s measured 2026-12-01) and three night-shift
+    # triages timed out at 240s waiting for it (2026-11-30). gpt-oss:20b spends
+    # its whole token budget reasoning and returns no JSON.
+    driver_triage_model: str = "ollama_chat/qwen3:14b"
+    # Loading the model is its own step with its own limit, before any prompt
+    # is sent; then each model call has driver_triage_timeout_seconds. Either
+    # timing out means triage could not run (unverified, a person decides).
+    driver_triage_load_timeout_seconds: float = Field(600.0, gt=0)
     driver_triage_timeout_seconds: float = Field(240.0, gt=0)
     driver_pr_description_model: str | None = None  # None = agent_llm_model
     # GitHub CLI used to push approved task branches and open PRs; it must be
