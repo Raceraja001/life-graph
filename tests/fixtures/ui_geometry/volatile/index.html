@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fixture: volatile values</title>
+<style>
+  body { margin: 0; font: 16px/1.4 sans-serif; background: #ffffff; color: #1a1a1a; }
+  main { padding: 16px; }
+  .faint { color: #c8c8c8; background: #ffffff; }
+  tr:hover td { color: #d0d0d0; }
+  td { padding: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Activity</h1>
+  <ul>
+    <li class="faint">One</li><li class="faint">Two</li><li class="faint">Three</li>
+    <li class="faint">Four</li><li class="faint">Five</li><li class="faint">Six</li>
+    <li class="faint">Seven</li><li class="faint">Eight</li>
+  </ul>
+  <p class="faint">Updated <time id="stamp"></time></p>
+  <button id="live" type="button" style="width:30px;height:30px;padding:0"></button>
+  <table><tbody>
+    <tr><td>Row one</td></tr><tr><td>Row two</td></tr><tr><td>Row three</td></tr>
+  </tbody></table>
+</main>
+<script>
+  // Values that differ on every load: a timestamp and a random label.
+  const now = new Date(Date.now() + Math.floor(Math.random() * 1e6));
+  const stamp = document.getElementById("stamp");
+  stamp.setAttribute("datetime", now.toISOString());
+  stamp.textContent = now.toISOString();
+  document.getElementById("live").setAttribute("aria-label", "Refresh " + Math.random().toString(36).slice(2, 9));
+</script>
+</body>
+</html>

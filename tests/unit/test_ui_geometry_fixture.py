@@ -127,3 +127,45 @@ async def test_a_change_that_fixes_them_passes(ui_sandbox, tmp_path):
     repo = _repo(tmp_path / "repair", committed="bad", working="fixed")
     ok, evidence = await ui_geometry.verify(repo, {"ui_recipe": RECIPE})
     assert ok is True, evidence
+
+
+# ── stable matching (2026-12-01 dogfood: race-app 8bf5d199, 28f9ddfa, 78055ed1) ──
+
+VOLATILE_RECIPE = {
+    **RECIPE,
+    # A click leaves the pointer on a row whose hover style is low-contrast.
+    "routes": [{"name": "activity", "path": "/", "steps": [{"click": "text=Row two"}]}],
+}
+
+
+def _touch(repo: Path) -> None:
+    """A UI-file change that renders the same page."""
+    with (repo / "index.html").open("a") as fh:
+        fh.write("\n")
+
+
+async def test_the_base_against_itself_has_nothing_new(ui_sandbox, tmp_path):
+    """Dates, random labels and a hovered row differ between two renders of the same
+    commit; none of that may read as a new finding."""
+    repo = _repo(tmp_path / "same", committed="volatile", working="volatile")
+    _touch(repo)
+    ok, evidence = await ui_geometry.verify(repo, {"ui_recipe": VOLATILE_RECIPE})
+    assert ok is True, evidence
+    assert evidence["compared_with_base"] is True
+    assert evidence["known_before_change"] > 0 and "findings" not in evidence
+    # Eight low-contrast items on one rule: all recorded, not the first five.
+    assert evidence["counts"]["axe"][0] >= 4 * 9
+    # The checkout of the base was removed again.
+    listed = subprocess.run(
+        ["git", "worktree", "list"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout
+    assert len(listed.strip().splitlines()) == 1
+
+
+async def test_fixing_some_of_many_alike_problems_shows_nothing_new(ui_sandbox, tmp_path):
+    repo = _repo(tmp_path / "partial", committed="volatile", working="volatile_partial")
+    ok, evidence = await ui_geometry.verify(repo, {"ui_recipe": VOLATILE_RECIPE})
+    assert ok is True, evidence
+    before, after = evidence["counts"]["axe"]
+    assert after == before - 4 * 4  # four items fixed, at each of the four viewports
+    assert evidence["fixed_since_base"] == 4 * 4
