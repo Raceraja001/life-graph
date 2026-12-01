@@ -885,6 +885,11 @@ async def _verify_build_ok(workdir: Path, ctx: dict) -> tuple[bool, dict]:
     return passed, {"errors": errors[:10]}
 
 
+def failed_checks(results: list[VerifierResult]) -> list[VerifierResult]:
+    """Checks that ran and failed. These outrank inconclusive ones: the work is known bad."""
+    return [r for r in results if not r.passed and not r.inconclusive]
+
+
 def _changed_files(workdir: Path) -> list[Path]:
     """Files changed since HEAD (tracked modifications) UNION untracked new
     files (``git ls-files --others``), resolved under ``workdir``.

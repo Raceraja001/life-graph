@@ -136,7 +136,9 @@ def _host_env() -> dict[str, str]:
     return {**_minimal_env(), "PYTHONDONTWRITEBYTECODE": "1"}
 
 
-async def _run_host(argv: list[str], workdir: Path, timeout: int) -> tuple[int, str]:
+async def _run_host(
+    argv: list[str], workdir: Path, timeout: int, extra_env: dict[str, str] | None = None
+) -> tuple[int, str]:
     """*argv* on the host, in a thread, with a minimal environment. Raises _ToolUnavailableError."""
     try:
         proc = await asyncio.to_thread(
@@ -146,7 +148,7 @@ async def _run_host(argv: list[str], workdir: Path, timeout: int) -> tuple[int, 
             text=True,
             timeout=timeout,
             cwd=str(workdir),
-            env=_host_env(),
+            env={**_host_env(), **(extra_env or {})},
         )
     except subprocess.TimeoutExpired as exc:
         raise _ToolUnavailableError(f"{Path(argv[0]).name} timed out after {timeout}s") from exc
@@ -307,7 +309,13 @@ def _names_hint(workdir: Path, name: str, module: str | None) -> str:
 
 
 def _mypy_flags(cache_dir: str) -> list[str]:
+    # --explicit-package-bases: name each file from the repository root (and ``src/``, via
+    # MYPYPATH) rather than by crawling up ``__init__.py`` files. Without it a
+    # ``tests/unit/__init__.py`` under a ``tests/`` with none is both ``unit`` (crawled) and
+    # ``tests.unit`` (imported), mypy exits 2 with "Source file found twice under different
+    # module names", and the gate reports inconclusive on every such repo (task df3c3072).
     return [
+        "--explicit-package-bases",
         "--check-untyped-defs",
         "--ignore-missing-imports",
         "--follow-imports=silent",
@@ -319,13 +327,19 @@ def _mypy_flags(cache_dir: str) -> list[str]:
     ]
 
 
+def _mypy_path(workdir: Path) -> str:
+    """The extra package bases: ``src`` for a src-layout repo (the root is always one)."""
+    return "src" if (workdir / "src").is_dir() else ""
+
+
 async def _run_mypy(workdir: Path, ctx: dict, files: list[str]) -> tuple[int, str]:
+    mypy_path = _mypy_path(workdir)
     if sandbox.enabled():
         argv = [
             "sh",
             "-c",
             'command -v mypy >/dev/null || { echo "@@NOMYPY"; exit 0; }; '
-            f"mypy --python-executable /venv/bin/python {' '.join(_mypy_flags('/tmp/mypy'))} "
+            f"MYPYPATH={mypy_path} mypy --python-executable /venv/bin/python {' '.join(_mypy_flags('/tmp/mypy'))} "
             '"$@"',
             "sh",
             *files,
@@ -342,7 +356,7 @@ async def _run_mypy(workdir: Path, ctx: dict, files: list[str]) -> tuple[int, st
     python = _project_python(workdir)
     argv = [mypy, *(["--python-executable", python] if python else [])]
     argv += [*_mypy_flags(_host_cache(workdir, "mypy")), "--", *files]
-    return await _run_host(argv, workdir, NAMES_TIMEOUT)
+    return await _run_host(argv, workdir, NAMES_TIMEOUT, {"MYPYPATH": mypy_path})
 
 
 def parse_name_errors(

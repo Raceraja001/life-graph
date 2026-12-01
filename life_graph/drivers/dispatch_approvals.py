@@ -656,7 +656,8 @@ class ApprovalFilingMixin:
             from life_graph.autonomy.models import ApprovalQueueEntry
 
             unverifiable = [r for r in v_results if r.inconclusive]
-            if unverifiable:
+            failed = [r for r in v_results if not r.passed and not r.inconclusive]
+            if unverifiable and not failed:
                 # Distinct from a failure: nothing is wrong with the work, the
                 # gate simply never ran. Saying "failed verification" here
                 # would send you looking for a bug in a change that was never
@@ -671,7 +672,10 @@ class ApprovalFilingMixin:
                     f"review the diff by hand."
                 )
             else:
-                failures = ", ".join(r.verifier for r in v_results if not r.passed)
+                # A check that failed outranks one that could not run: the change
+                # is known bad, whatever the missing tool would have said
+                # (task df3c3072, 2026-12-01).
+                failures = ", ".join(r.verifier for r in failed)
                 action_name = "driver_verification_failed"
                 after = (
                     "one bounce"
@@ -682,6 +686,9 @@ class ApprovalFilingMixin:
                     f"Driver '{driver_name}' failed verification for task {task_id} "
                     f"after {after}. Failures: {failures}"
                 )
+                if unverifiable:
+                    names = ", ".join(r.verifier for r in unverifiable)
+                    detail += f". Also not run: {names}"
             entry = ApprovalQueueEntry(
                 tenant_id=tenant_id,
                 agent_id=driver_name,

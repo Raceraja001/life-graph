@@ -156,6 +156,53 @@ async def test_names_resolve_catches_a_made_up_module_attribute_and_undefined_na
     assert "fingerprint" in evidence["definitions"]  # what snapshot really defines
 
 
+async def test_names_resolve_runs_on_a_tests_package_inside_a_plain_tests_dir(repo, host):
+    """Task df3c3072: ``tests/unit/__init__.py`` under a ``tests/`` with none made mypy exit 2
+    ("Source file found twice under different module names": ``unit`` and ``tests.unit``), so
+    the gate was inconclusive on life-graph's own layout. Explicit package bases fix that."""
+    if host is None:
+        pytest.skip("mypy is not installed (it is in the dev extra)")
+    unit = repo / "tests" / "unit"
+    (unit / "__init__.py").write_text('"""Unit tests."""\n')
+    (unit / "helpers.py").write_text("def make() -> int:\n    return 1\n")
+    _write_test(
+        repo,
+        "test_pkg.py",
+        "from tests.unit import helpers\n"
+        "from tests.unit.helpers import make\n"
+        "from life_graph.services.memory.snapshot import provenance_score\n\n"
+        "def test_make():\n    assert make() == helpers.make() and provenance_score\n",
+    )
+    passed, evidence = await rc.names_resolve(repo, {})
+    assert passed is False, evidence  # ran, and found the made-up import
+    assert "tests/unit/__init__.py" in evidence["checked"]
+    assert evidence["errors"] == [
+        "tests/unit/test_pkg.py:3: Module "
+        '"life_graph.services.memory.snapshot" has no attribute "provenance_score" [attr-defined]'
+    ]
+
+
+async def test_names_resolve_resolves_a_src_layout_package(tmp_path, host):
+    if host is None:
+        pytest.skip("mypy is not installed (it is in the dev extra)")
+    _git(tmp_path, "init", "-q", "-b", "main")
+    pkg = tmp_path / "src" / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    (pkg / "mod.py").write_text("def real() -> int:\n    return 1\n")
+    _git(tmp_path, "config", "user.email", "t@t")
+    _git(tmp_path, "config", "user.name", "t")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "base")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_mod.py").write_text("from pkg.mod import fake\n")
+    passed, evidence = await rc.names_resolve(tmp_path, {})
+    assert passed is False, evidence
+    assert evidence["errors"] == [
+        'tests/test_mod.py:1: Module "pkg.mod" has no attribute "fake" [attr-defined]'
+    ]
+
+
 def test_parse_name_errors_ignores_other_codes_third_party_modules_and_unchanged_lines(tmp_path):
     out = "\n".join(
         [
