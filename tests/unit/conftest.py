@@ -74,3 +74,21 @@ def _no_dev_task_event_writes(request, monkeypatch):
         started.cancel()
     task_events._queue = None
     task_events._consumer = None
+
+
+@pytest.fixture(autouse=True)
+def _vram_budget_open(request, monkeypatch):
+    """The local VRAM budget (services/llm/vram_budget.py) refuses any local model
+    that is not in the registry or does not fit beside the resident one. Ladder,
+    triage, panel and local-driver tests written before it existed use made-up or
+    large model ids (qwen3:8b, gpt-oss:20b) to test their own rules, so here every
+    model fits. A module that tests the budget sets ``REAL_VRAM_BUDGET = True``.
+    """
+    if getattr(request.module, "REAL_VRAM_BUDGET", False):
+        return
+    from life_graph.services.llm import vram_budget
+
+    def fits(model, *, where="", room=None):
+        return vram_budget.VramVerdict(True, str(model or ""))
+
+    monkeypatch.setattr(vram_budget, "check", fits)

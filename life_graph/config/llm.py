@@ -147,6 +147,17 @@ class LLMSettings(BaseModel):
     # window ends; outside them, released after local_llm_idle_keep_alive.
     local_llm_warm_hours: str = "7-23"
     local_llm_idle_keep_alive: str = "5m"
+    # The one resident local model (services/llm/vram_budget.py, GPU plan
+    # 2026-12-01): an OpenAI-compatible server (llama-server) that keeps it
+    # loaded for every local caller. Life Graph names it "resident/<model>"
+    # (e.g. local:resident/qwen2.5-coder:14b on the ladder). Empty = none.
+    local_resident_api_base: str = ""
+    local_resident_model: str = "qwen2.5-coder:14b"
+    # VRAM Life Graph's local LLMs may hold. The resident counts once; any
+    # other local pick (ladder, tests rung, triage, panel, persona, compute
+    # router) must fit in what is left, and a model missing from the registry
+    # counts as over it.
+    local_vram_budget_gb: float = 10.0
     # Local coding only in these hours of user_timezone, e.g. "23-7"; empty
     # means whenever the user is away.
     dev_local_hours: str = ""

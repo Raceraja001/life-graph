@@ -2101,3 +2101,39 @@ climbs or a team retries. Review of the "after data" changes is due 2026-12-27.
   `pinned_share`, `reverted`, `keep_rate` and `cost_per_kept` `{notional_usd, gpu_minutes, landed, kept_estimate,
   usd, gpu_minutes_per_kept, n, enough, note}`. Rows carry `climb`, `pin_override`, `billing`, `team_retry`,
   `reverted`, `keep_by` and `keep_weight`.
+
+## One resident local model, and a VRAM budget (2026-12-01)
+
+Owner-approved GPU plan. The RTX 5080 has 16 GB. One 14B coder, qwen2.5-coder:14b,
+stays loaded in a shared OpenAI-compatible llama-server, and Jarvis uses the same one.
+Every local pick shares it. Before this, each pick loaded its own 14B, 20B or 30B in
+Ollama next to it, which caused partial offload, 10-minute stalls and a starved embedder.
+Code: `services/llm/vram_budget.py`.
+
+- **Resident id.** `resident/<model>` (as a rung: `local:resident/qwen2.5-coder:14b`)
+  is the already-loaded model. It is called through LiteLLM's `openai/` provider on
+  `local_resident_api_base`. It counts as local everywhere locality is asked: personal
+  context, the review panel, triage and `local_only`. The server's chat template
+  makes Qwen2.5-Coder's calls native `tool_calls`. The local driver's strict text
+  tool-call recovery stays on as the fallback.
+- **Budget.** `local_vram_budget_gb` (default 10) is how much VRAM Life Graph's local
+  LLMs may hold. The resident counts once. Any other local model must fit in what is
+  left, using the registry's `vram_gb`. A model the registry does not know counts as
+  over budget. Each refusal is logged, along with where it happened.
+- **Where it applies.** A ladder rung (start floor, tests start rung, climb) is blocked
+  with `vram: ...`, which the climb audit classes as policy. At dispatch start, a
+  persona, team or selection model over the budget moves to the first rung at or above
+  it that fits. That is a model swap on the same driver when one fits, else the next
+  driver (Claude). A pinned driver only swaps models. When nothing fits, the local
+  driver refuses the run with `stop_reason: vram_budget`. Triage refuses the model
+  (unverified, needs a person). The compute router picks the resident for a
+  capability it serves and filters every other candidate.
+- **Panel.** The first member must fit the budget, or it is refused and not reviewed.
+  Each later member must also fit beside the resident and the embedder (bge-m3).
+  Otherwise it is skipped, and the record says `second_member_skipped: vram`. The
+  panel stays shadow only.
+
+### Settings
+
+`local_resident_api_base` (empty = no resident), `local_resident_model`
+(`qwen2.5-coder:14b`), `local_vram_budget_gb` (10).

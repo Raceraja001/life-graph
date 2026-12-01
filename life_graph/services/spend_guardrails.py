@@ -69,7 +69,8 @@ CHARS_PER_TOKEN = 4
 # ``resilient_llm.LOCAL_PROVIDERS`` — note the absence of "openai/", which in
 # this codebase appears *inside* hosted OpenRouter ids like
 # "openrouter/openai/gpt-oss-20b:free".
-LOCAL_MODEL_PREFIXES = ("ollama/", "ollama_chat/", "lm_studio/", "local/")
+# ``resident/`` is the shared llama-server model (services/llm/vram_budget.py).
+LOCAL_MODEL_PREFIXES = ("ollama/", "ollama_chat/", "lm_studio/", "local/", "resident/")
 
 # Model ids already warned about as unpriced, so the warning lands once per
 # process rather than once per call.

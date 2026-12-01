@@ -23,7 +23,7 @@ routes the task to a person (drivers/review_stages.py). In ``shadow`` mode
 recorded, in the background, with a timeout, and gates nothing.
 
 Where code goes (CHARTER invariant 7). Only local model ids run
-(:func:`is_local_model`: ``ollama/``, ``ollama_chat/``); any other id in the
+(:func:`is_local_model`: ``ollama/``, ``ollama_chat/``, ``resident/``); any other id in the
 setting is refused and counts as ``not_reviewed`` for that member -- the
 model is never called. Each call runs under ``only_models([model])``, so it
 cannot fail over to a cloud or paid model. The prompt carries the task
@@ -61,6 +61,7 @@ from typing import Any
 from life_graph.config import settings
 from life_graph.services.dev.change_policy import classify, protected_hits
 from life_graph.services.dev.risk_report import parse_unified_diff
+from life_graph.services.llm import vram_budget
 from life_graph.services.llm.client import get_resilient_llm
 from life_graph.services.llm.resilient import only_models
 
@@ -79,7 +80,12 @@ MODES = ("off", "shadow", "enforce")
 
 # Only runtimes on this machine. Deliberately not the configurable
 # connector_local_model_prefixes: widening that list must not widen this one.
-LOCAL_PREFIXES = ("ollama/", "ollama_chat/")
+# ``resident/`` is the shared, already-loaded model (services/llm/vram_budget.py).
+LOCAL_PREFIXES = ("ollama/", "ollama_chat/", "resident/")
+
+# Why a member did not run at all (PanelVerdict.skipped): it did not fit the
+# GPU beside the resident model and the embedder.
+SKIP_VRAM = "vram"
 
 _DIFF_MAX = 30_000
 _INSTRUCTION_MAX = 4_000
@@ -149,6 +155,9 @@ class PanelVerdict:
     verdict: str  # objection | approve | not_reviewed
     reason: str | None = None
     members: tuple[MemberVerdict, ...] = field(default_factory=tuple)
+    # Members left out before they ran: ((model, why, detail), ...). Not
+    # verdicts, so aggregate() never sees them.
+    skipped: tuple[tuple[str, str, str], ...] = field(default_factory=tuple)
 
     @property
     def needs_person(self) -> bool:
@@ -362,9 +371,18 @@ async def run_panel(
     timeout: float | None = None,
     chat: ChatFn | None = None,
 ) -> PanelVerdict:
-    """Every member reviews in parallel (blind to the others); then :func:`aggregate`."""
+    """Every member reviews in parallel (blind to the others); then :func:`aggregate`.
+
+    VRAM (services/llm/vram_budget.py). The first member must fit the local
+    budget; one that does not is refused and is not reviewed. Each later member
+    is a second model on the GPU, so it runs only if it also fits beside the
+    resident model and the embedder (:func:`vram_budget.panel_room_gb`). If it
+    does not, it is skipped (``PanelVerdict.skipped``; the record says
+    ``second_member_skipped: vram``), not counted as a verdict.
+    """
     ids = panel_models() if models is None else list(models)
     limit = float(settings.driver_review_panel_timeout_seconds if timeout is None else timeout)
+    ids, refused, skipped = _fit_members(ids)
     results = await asyncio.gather(
         *(review_one(m, instruction, diff_text, timeout=limit, chat=chat) for m in ids),
         return_exceptions=True,
@@ -375,7 +393,38 @@ async def run_panel(
         else MemberVerdict(m, NOT_REVIEWED, f"unavailable ({type(r).__name__})")
         for m, r in zip(ids, results, strict=True)
     ]
-    return aggregate(members)
+    verdict = aggregate([*refused, *members])
+    return PanelVerdict(verdict.verdict, verdict.reason, verdict.members, tuple(skipped))
+
+
+def _fit_members(
+    ids: list[str],
+) -> tuple[list[str], list[MemberVerdict], list[tuple[str, str, str]]]:
+    """``(to_run, refused, skipped)``: the VRAM rules of :func:`run_panel`."""
+    run: list[str] = []
+    refused: list[MemberVerdict] = []
+    skipped: list[tuple[str, str, str]] = []
+    for i, model in enumerate(ids):
+        if not is_local_model(model):
+            run.append(model)  # review_one refuses it: not a local model
+            continue
+        if i == 0:
+            check = vram_budget.check(model, where="review panel")
+            if not check.allowed:
+                refused.append(MemberVerdict(model, NOT_REVIEWED, f"refused: vram: {check.reason}"))
+                continue
+        else:
+            check = vram_budget.check(
+                model, where="review panel (second member)", room=vram_budget.panel_room_gb()
+            )
+            if not check.allowed and not vram_budget.is_resident(model):
+                skipped.append((model, SKIP_VRAM, check.reason))
+                continue
+            if not check.allowed:
+                refused.append(MemberVerdict(model, NOT_REVIEWED, f"refused: vram: {check.reason}"))
+                continue
+        run.append(model)
+    return run, refused, skipped
 
 
 # ── The stored record ─────────────────────────────────────────
@@ -405,7 +454,7 @@ def record(
             "gated": False,
             "at": datetime.now(UTC).isoformat(),
         }
-    return {
+    out = {
         "mode": mode,
         "verdict": verdict.verdict,
         "reason": verdict.reason,
@@ -414,6 +463,13 @@ def record(
         "gated": bool(gated),
         "at": datetime.now(UTC).isoformat(),
     }
+    if verdict.skipped:
+        out["skipped_members"] = [
+            {"model": m, "why": why, "detail": detail} for m, why, detail in verdict.skipped
+        ]
+        if any(why == SKIP_VRAM for _, why, _ in verdict.skipped):
+            out["second_member_skipped"] = SKIP_VRAM
+    return out
 
 
 def panel_for_outcome(task_properties: Mapping[str, Any] | None) -> dict[str, Any] | None:

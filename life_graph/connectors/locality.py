@@ -34,7 +34,8 @@ LOCAL = "local"
 CLOUD = "cloud"
 
 # LiteLLM provider prefixes that talk to a runtime on this machine.
-_LOCAL_PREFIXES = ("ollama/", "ollama_chat/", "lm_studio/")
+# ``resident/`` is the shared llama-server model (services/llm/vram_budget.py).
+_LOCAL_PREFIXES = ("ollama/", "ollama_chat/", "lm_studio/", "resident/")
 
 # None = nothing has decided yet (reported as CLOUD). Kept distinct from an
 # explicit CLOUD so a nested run can tell "no caller" from "a cloud caller".

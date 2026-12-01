@@ -73,7 +73,8 @@ NOT_FAILURES = ("landed", "succeeded", "no_changes")
 _TIER_ORDER = {"cheap": 0, "balanced": 1, "best": 2}
 
 _CAP_WORDS = ("cap reached", "could not be counted", "budget:", "per-task cost cap", "subscription")
-_POLICY_WORDS = ("metered", "autonomy is paused", "escalation is off")
+# "vram:": over the local VRAM budget (services/llm/vram_budget.py).
+_POLICY_WORDS = ("metered", "autonomy is paused", "escalation is off", "vram:")
 
 
 def block_of(blocked: str | None) -> str | None:

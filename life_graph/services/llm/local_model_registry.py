@@ -100,6 +100,22 @@ LOCAL_MODEL_REGISTRY: dict[str, LocalModelSpec] = {
         context_window=8192,
         notes="Ultra-lightweight code probe.",
     ),
+    "qwen2.5-coder-tools:14b": LocalModelSpec(
+        model_id="qwen2.5-coder-tools:14b",
+        capabilities=frozenset({"coding", "reasoning"}),
+        vram_gb=9.5,
+        disk_gb=8.99,
+        context_window=16384,
+        notes="qwen2.5-coder:14b's weights with a tool-call template (a second copy in Ollama).",
+    ),
+    "gpt-oss:20b": LocalModelSpec(
+        model_id="gpt-oss:20b",
+        capabilities=frozenset({"coding", "reasoning"}),
+        vram_gb=13.5,
+        disk_gb=13.8,
+        context_window=16384,
+        notes="Fits the GPU alone, never beside a resident 14B.",
+    ),
     "qwen3-coder:30b": LocalModelSpec(
         model_id="qwen3-coder:30b",
         capabilities=frozenset({"coding"}),
@@ -181,16 +197,43 @@ def select_backend_for_task(
     cloud_models_available: tuple[str, ...] = (),
 ) -> RoutingExplanation:
     """Select the execution backend and explain why the task ran, waited, or failed."""
-    strict_local = personal_data or (task_kind in PERSONAL_DATA_TASKS)
+    # Function-local: vram_budget imports this module (the registry) at load.
+    from life_graph.services.llm import vram_budget
 
+    strict_local = personal_data or (task_kind in PERSONAL_DATA_TASKS)
+    where = f"compute router ({task_kind})"
+
+    # The resident model is already loaded: when it serves the capability it
+    # costs no VRAM and comes first.
+    resident = vram_budget.resident_spec() if vram_budget.resident_configured() else None
+    if resident is not None and capability in resident.capabilities:
+        resident_id = vram_budget.RESIDENT_PREFIX + resident.model_id
+        if vram_budget.check(resident_id, where=where).allowed and not user_active_on_gpu:
+            return RoutingExplanation(
+                action="run_local",
+                backend="resident",
+                model_id=resident_id,
+                local_only=strict_local,
+                vram_required_gb=0.0,
+                vram_available_gb=vram_free_gb,
+                explanation=(
+                    f"Selected the resident model '{resident.model_id}' (already loaded, "
+                    f"no extra VRAM) for '{task_kind}'."
+                ),
+            )
+
+    # Any other local model must fit local_vram_budget_gb (fail-closed; each
+    # refusal is logged by vram_budget.check).
     candidates = [
         spec
         for spec in LOCAL_MODEL_REGISTRY.values()
-        if capability in spec.capabilities and spec.fits_rtx_5080_vram
+        if capability in spec.capabilities
+        and spec.fits_rtx_5080_vram
+        and vram_budget.check(spec.model_id, where=where).allowed
     ]
     if preferred_model and preferred_model in LOCAL_MODEL_REGISTRY:
         pref = LOCAL_MODEL_REGISTRY[preferred_model]
-        if pref.fits_rtx_5080_vram and capability in pref.capabilities:
+        if pref in candidates:
             candidates = [pref] + [c for c in candidates if c.model_id != pref.model_id]
 
     if not candidates:
@@ -204,7 +247,8 @@ def select_backend_for_task(
                 vram_available_gb=vram_free_gb,
                 explanation=(
                     f"Task '{task_kind}' carries personal data (strict local-only), "
-                    f"and no local model in the 16 GB VRAM budget supports capability '{capability}'."
+                    "and no local model within the VRAM budget (local_vram_budget_gb) "
+                    f"supports capability '{capability}'."
                 ),
             )
         if cloud_models_available:
@@ -215,7 +259,7 @@ def select_backend_for_task(
                 local_only=False,
                 vram_required_gb=0.0,
                 vram_available_gb=vram_free_gb,
-                explanation=f"No local model fits 16 GB VRAM for '{capability}'; routed non-personal task to cloud model '{cloud_models_available[0]}'.",
+                explanation=f"No local model fits the VRAM budget for '{capability}'; routed non-personal task to cloud model '{cloud_models_available[0]}'.",
             )
         return RoutingExplanation(
             action="reject",
