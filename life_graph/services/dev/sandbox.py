@@ -63,7 +63,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from life_graph.config import settings
 from life_graph.services.agent_accounts import homes
-from life_graph.services.dev import sandbox_git
+from life_graph.services.dev import sandbox_budget, sandbox_git
 
 if TYPE_CHECKING:
     from life_graph.services.dev.sandbox_deps import DepsPlan
@@ -269,6 +269,8 @@ def _cache_root() -> Path:
 
 
 def _limits(*, memory: str, cpus: str) -> list[str]:
+    """The ceilings of a check container; *cpus* is capped to its share of the
+    host budget (sandbox_budget.container_cpus), and its weight is lowered."""
     return [
         "--cap-drop",
         "ALL",
@@ -279,7 +281,8 @@ def _limits(*, memory: str, cpus: str) -> list[str]:
         "--memory",
         memory,
         "--cpus",
-        cpus,
+        sandbox_budget.container_cpus(cpus),
+        *sandbox_budget.cpu_share_args(),
         "--user",
         f"{os.getuid()}:{os.getgid()}",
     ]
@@ -310,7 +313,24 @@ async def _exec(
     Killing the ``docker run`` client does not stop the container it started,
     so a timed-out check would keep running unattended without the explicit
     ``docker kill``.
+
+    A foreground ``docker run`` (a check or a setup) first takes one of the
+    host-wide slots (sandbox_budget.verify_slot); *timeout* starts once it has
+    one. Detached starts and other docker commands do not wait.
     """
+    if argv[:2] == ["docker", "run"] and "--detach" not in argv:
+        async with sandbox_budget.verify_slot(container or "check"):
+            return await _exec_now(argv, timeout, container, env, on_stdout_line)
+    return await _exec_now(argv, timeout, container, env, on_stdout_line)
+
+
+async def _exec_now(
+    argv: list[str],
+    timeout: int,
+    container: str | None,
+    env: dict | None,
+    on_stdout_line,
+) -> SandboxResult:
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv,
@@ -1216,6 +1236,7 @@ async def run(
         "--tmpfs",
         f"/tmp:rw,exec,size={tmp_size}",
         *_limits(memory=memory, cpus=settings.verifier_sandbox_cpus),
+        *sandbox_budget.xdist_env(sandbox_budget.container_cpus()),
         "-e",
         "HOME=/tmp",
         *env,
@@ -1923,7 +1944,8 @@ def docker_run_argv(spec: SandboxSpec, *, detach: bool = True) -> list[str]:
         "--memory-swap",
         spec.memory,
         "--cpus",
-        spec.cpus,
+        sandbox_budget.container_cpus(spec.cpus),
+        *sandbox_budget.cpu_share_args(),
         "--user",
         spec.user,
     ]
@@ -1938,6 +1960,9 @@ def docker_run_argv(spec: SandboxSpec, *, detach: bool = True) -> list[str]:
         argv += ["--label", f"{key}={spec.labels[key]}"]
     for key in sorted(spec.env):
         argv += ["-e", f"{key}={spec.env[key]}"]
+    if "PYTEST_XDIST_AUTO_NUM_WORKERS" not in spec.env:
+        # An agent's own `pytest -n auto` in its container: its CPUs, not the host's.
+        argv += sandbox_budget.xdist_env(sandbox_budget.container_cpus(spec.cpus))
     for name in spec.passthrough_env:
         argv += ["-e", name]
     argv += ["-w", spec.working_dir]

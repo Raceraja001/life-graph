@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-01 11:43 UTC` from `feat/wave2-push-checks-prs` @ `8d8753dd`
+Generated `2026-12-01 11:52 UTC` from `fix/verifier-resource-cap` @ `e0b7019c`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-01 11:43 UTC` from `feat/wave2-push-checks-prs` @ `8d8753dd`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
-| Config settings | **413** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7795** in 778 files |
+| Config settings | **416** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7804** in 779 files |
 | Dashboard pages | **23** |
-| Python | 641 files, 192,512 lines |
+| Python | 642 files, 192,727 lines |
 
 ---
 
@@ -1147,16 +1147,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 608 | 6701 |
+| `tests/unit/` | 609 | 6710 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **778** | **7795** |
+| **total** | **779** | **7804** |
 
 ---
 
 ## Configuration
 
-413 settings, all overridable by environment variable.
+416 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1437,6 +1437,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_VERIFIER_SANDBOX_CACHE_DIR` | `''` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_MEMORY` | `'4g'` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_CPUS` | `'4'` |
+| `LIFE_GRAPH_VERIFIER_CPU_BUDGET` | `0.0` |
+| `LIFE_GRAPH_VERIFIER_MAX_PARALLEL` | `2` |
+| `LIFE_GRAPH_VERIFIER_SANDBOX_CPU_SHARES` | `256` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_ENV_KEEP` | `2` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_ENV_GC_GRACE_HOURS` | `24.0` |
 | `LIFE_GRAPH_VERIFIER_SETUP_EGRESS_PYTHON` | `'pypi.org,files.pythonhosted.org'` |
