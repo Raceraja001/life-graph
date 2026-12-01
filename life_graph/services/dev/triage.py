@@ -49,10 +49,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from life_graph.config import settings
 from life_graph.services.dev.acceptance import is_js_test_ref, is_safe_test_ref
 from life_graph.services.dev.review_panel import is_local_model
 from life_graph.services.dev.verifiers import _verify_acceptance_tests_pass
+from life_graph.services.llm import local_runtime
 from life_graph.services.llm.client import get_resilient_llm
 from life_graph.services.llm.resilient import only_models
 
@@ -483,10 +486,6 @@ async def load_local(model: str) -> None:
             break
     else:
         return
-    import httpx
-
-    from life_graph.services.llm import local_runtime
-
     body = {
         "model": name,
         "keep_alive": local_runtime.keep_alive(),
