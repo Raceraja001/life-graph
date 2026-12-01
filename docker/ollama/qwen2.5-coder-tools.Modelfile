@@ -1,0 +1,85 @@
+# qwen2.5-coder-tools:14b -- qwen2.5-coder:14b with a chat template that gets
+# real tool calls out of it. Create it with scripts/ollama_create_tools_model.py
+# (never overwrites the stock tag).
+#
+# Why: the stock template's tool instructions sit only in the system prompt,
+# and behind a long system prompt (persona + AGENTS.md) the model answers a
+# tool turn with the call written as plain or ```json-fenced JSON, which
+# Ollama does not turn into a tool call. Task 1c75a735 failed on that
+# (2026-12-01). Changes from the stock template, following Qwen2.5's official
+# chat template:
+#   * Qwen's default system line when tools are given and no system prompt;
+#   * the official tool wording ("... within <tool_call></tool_call> XML tags");
+#   * one <tool_call> block per call in the assistant history (the stock
+#     template put all calls in a single block);
+#   * (fill-in-the-middle is kept as it was)
+#   * a one-line reminder of the <tool_call> format at the end of the last
+#     user / tool turn, where the model reads it last.
+#
+# Measured 2026-12-01 (8 coding prompts x 3, life-graph's real code_* /
+# run_tests / git schemas, LiteLLM ollama_chat streaming, temperature 0.7):
+#   stock qwen2.5-coder:14b   native tool calls  0/24
+#   this template              native tool calls 17/24
+# The rest are mostly read back by agents/text_tool_calls.py.
+FROM qwen2.5-coder:14b
+TEMPLATE """
+{{- if .Suffix }}<|fim_prefix|>{{ .Prompt }}<|fim_suffix|>{{ .Suffix }}<|fim_middle|>
+{{- else if .Messages }}
+{{- if or .System .Tools }}<|im_start|>system
+{{- if .System }}
+{{ .System }}
+{{- else if .Tools }}
+You are Qwen, created by Alibaba Cloud. You are a helpful assistant.
+{{- end }}
+{{- if .Tools }}
+
+# Tools
+
+You may call one or more functions to assist with the user query.
+
+You are provided with function signatures within <tools></tools> XML tags:
+<tools>
+{{- range .Tools }}
+{"type": "function", "function": {{ .Function }}}
+{{- end }}
+</tools>
+
+For each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:
+<tool_call>
+{"name": <function-name>, "arguments": <args-json-object>}
+</tool_call>
+{{- end }}<|im_end|>
+{{ end }}
+{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 -}}
+{{- if eq .Role "user" }}<|im_start|>user
+{{ .Content }}{{- if and $last $.Tools }}
+
+To use a tool, reply with <tool_call>{"name": ..., "arguments": {...}}</tool_call> — the tags are required; no backticks or ```json.{{- end }}<|im_end|>
+{{ else if eq .Role "assistant" }}<|im_start|>assistant
+{{ if .Content }}{{ .Content }}
+{{- end }}
+{{- range .ToolCalls }}
+<tool_call>
+{"name": "{{ .Function.Name }}", "arguments": {{ .Function.Arguments }}}
+</tool_call>
+{{- end }}{{ if not $last }}<|im_end|>
+{{ end }}
+{{- else if eq .Role "tool" }}<|im_start|>user
+<tool_response>
+{{ .Content }}
+</tool_response>{{- if and $last $.Tools }}
+
+To use a tool, reply with <tool_call>{"name": ..., "arguments": {...}}</tool_call> — the tags are required; no backticks or ```json.{{- end }}<|im_end|>
+{{ end }}
+{{- if and (ne .Role "assistant") $last }}<|im_start|>assistant
+{{ end }}
+{{- end }}
+{{- else }}
+{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{ if .Prompt }}<|im_start|>user
+{{ .Prompt }}<|im_end|>
+{{ end }}<|im_start|>assistant
+{{ end }}{{ .Response }}{{ if .Response }}<|im_end|>{{ end }}
+"""
