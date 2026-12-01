@@ -189,6 +189,12 @@ class DriverSettings(BaseModel):
     # below -- so no new dollar spend; a blocked climb bounces as before.
     driver_escalation_enabled: bool = True
     driver_escalation_ladder: str = ""
+    # Coding on the local driver (owner decision 2026-12-01, "option 2"). Off:
+    # a code task (drivers/dispatcher.CODE_TASK_TYPES) never runs on the local
+    # driver: cheapest-first selection and the last-resort fallback skip it, a
+    # persona that pins it falls through to selection, and a local ladder rung
+    # is refused. Research, analysis and general tasks may still run locally.
+    driver_local_coding_enabled: bool = True
     driver_escalation_allow_metered: bool = False
     # Of a tenant's dispatches today (UTC), the share the ladder or the floor
     # may send to the top rung; the first driver_escalation_top_daily_min a day

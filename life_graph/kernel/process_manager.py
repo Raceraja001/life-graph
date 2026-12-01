@@ -22,6 +22,7 @@ from life_graph.core.events import EventType, event_bus
 from life_graph.core.personal_run import PERSONAL_INPUT_KEY, personal_run_scope
 from life_graph.core.tenant import get_current_tenant_id
 from life_graph.models.db import AgentTask
+from life_graph.services.llm import vram_budget
 from life_graph.services.memory import changes as context_changes
 
 if TYPE_CHECKING:
@@ -687,6 +688,18 @@ class ProcessManager:
                 "history": lead_route.history,
             }
         general_cloud = lead_route is not None and lead_route.kind == "general"
+
+        # The local VRAM budget (services/llm/vram_budget.py) applies to
+        # persona models too: over it, a tool-less persona runs on the shared
+        # resident model, any other is refused ("model over GPU budget")
+        # rather than loading a second LLM beside the resident.
+        wanted_tools = tool_override if tool_override is not None else persona.get("allowed_tools")
+        effective_model = persona.get("model") or settings.agent_llm_model
+        fitted = vram_budget.persona_run_model(
+            agent_name, effective_model, None if wanted_tools is None else list(wanted_tools)
+        )
+        if fitted != effective_model:
+            persona = {**persona, "model": fitted}
 
         orchestrator = AgentOrchestrator(
             model=persona.get("model"),

@@ -185,14 +185,9 @@ class LadderMixin:
         driver = driver_registry.get(rung.driver)
         if driver is None or getattr(driver, "pin_required", False):
             return None, "not registered"
-        # The model this rung would run (its own, or the persona's) must fit
-        # the local VRAM budget (services/llm/vram_budget.py; fail-closed).
-        # (The team-rung probe passes a bare run with no persona or task.)
-        model = escalation.run_model(rung.driver, rung.model or getattr(run, "persona_model", None))
-        task = getattr(run, "task_id", None) or "team probe"
-        vram = vram_budget.check(model, where=f"ladder rung {rung.label} ({task})")
-        if not vram.allowed:
-            return None, f"vram: {vram.reason}"
+        refused = self._local_refusal(run, rung)
+        if refused:
+            return None, refused
         try:
             if not await driver.available():
                 return None, "not available"
@@ -230,6 +225,22 @@ class LadderMixin:
             if not escalation.top_cap_allows(*usage):
                 return None, f"top-rung cap reached ({usage[0]} of {usage[1]} today)"
         return driver, None
+
+    @staticmethod
+    def _local_refusal(run: _DispatchRun, rung: escalation.Rung) -> str | None:
+        """Why *rung* may not run *run* on this machine, or None.
+
+        Local coding may be off (``driver_local_coding_enabled``), and the
+        model the rung would run (its own, or the persona's) must fit the
+        local VRAM budget (services/llm/vram_budget.py; fail-closed). The
+        team-rung probe passes a bare run with no persona or task.
+        """
+        if escalation.local_coding_refused(rung.driver, getattr(run, "task_type", None)):
+            return "local coding is off (driver_local_coding_enabled)"
+        model = escalation.run_model(rung.driver, rung.model or getattr(run, "persona_model", None))
+        task = getattr(run, "task_id", None) or "team probe"
+        vram = vram_budget.check(model, where=f"ladder rung {rung.label} ({task})")
+        return None if vram.allowed else f"vram: {vram.reason}"
 
     def _switch_to(self, run: _DispatchRun, driver: Any, rung: escalation.Rung) -> None:
         """Put *run* on *rung*: its driver, and its model (or the persona's own)."""
