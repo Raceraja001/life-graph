@@ -55,7 +55,7 @@ from life_graph.config import settings
 from life_graph.services.dev.acceptance import is_js_test_ref, is_safe_test_ref
 from life_graph.services.dev.review_panel import is_local_model
 from life_graph.services.dev.verifiers import _verify_acceptance_tests_pass
-from life_graph.services.llm import local_runtime
+from life_graph.services.llm import local_runtime, vram_budget
 from life_graph.services.llm.client import get_resilient_llm
 from life_graph.services.llm.resilient import only_models
 
@@ -665,8 +665,12 @@ async def triage(
     """
     started = time.monotonic()
     result = TriageResult(verdict=UNVERIFIED, kind="bug" if bug else "change", model=model)
+    vram = vram_budget.check(model, where="triage")
     if not is_local_model(model):
         outcome = _Verdict(UNVERIFIED, f"refused: {model!r} is not a local model")
+    elif not vram.allowed:
+        # Over the local VRAM budget (services/llm/vram_budget.py): never loaded.
+        outcome = _Verdict(UNVERIFIED, f"refused by the VRAM budget: {model}: {vram.reason}")
     else:
         outcome = await _decide(
             instruction=instruction,

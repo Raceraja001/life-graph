@@ -39,6 +39,7 @@ from life_graph.drivers.base import ContextPacket, DriverResult
 from life_graph.drivers.steps import StepCollector
 from life_graph.drivers.workdir import diff_against_head
 from life_graph.services.lead import resolve_run_tools
+from life_graph.services.llm import vram_budget
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -115,6 +116,19 @@ class LocalDriver:
             DriverResult with the collected output.
         """
         start = time.monotonic()
+        # The last gate before a model loads: a local model over the VRAM
+        # budget (services/llm/vram_budget.py) is refused, whichever path picked
+        # it (persona, team rung, pin). The dispatcher has already tried to move
+        # the run to a rung that fits (ladder_steps._vram_floor).
+        wanted = packet.persona_model or settings.agent_llm_model
+        vram = vram_budget.check(wanted, where="local driver")
+        if not vram.allowed:
+            return DriverResult(
+                success=False,
+                error=f"refused by the local VRAM budget: {wanted}: {vram.reason}"[:2000],
+                duration_ms=int((time.monotonic() - start) * 1000),
+                metadata={"model": wanted, "stop_reason": "vram_budget", "tool_calls": 0},
+            )
         try:
             from life_graph.agents.orchestrator import AgentOrchestrator
             from life_graph.tools._guards import confine_to

@@ -31,6 +31,7 @@ from life_graph.drivers.registry import billing_of, driver_registry
 from life_graph.drivers.triage_step import log_record
 from life_graph.services.dev import outcome_log, task_events, test_target
 from life_graph.services.governor import governor
+from life_graph.services.llm import vram_budget
 
 if TYPE_CHECKING:
     from life_graph.drivers.dispatcher import _DispatchRun
@@ -184,6 +185,14 @@ class LadderMixin:
         driver = driver_registry.get(rung.driver)
         if driver is None or getattr(driver, "pin_required", False):
             return None, "not registered"
+        # The model this rung would run (its own, or the persona's) must fit
+        # the local VRAM budget (services/llm/vram_budget.py; fail-closed).
+        # (The team-rung probe passes a bare run with no persona or task.)
+        model = escalation.run_model(rung.driver, rung.model or getattr(run, "persona_model", None))
+        task = getattr(run, "task_id", None) or "team probe"
+        vram = vram_budget.check(model, where=f"ladder rung {rung.label} ({task})")
+        if not vram.allowed:
+            return None, f"vram: {vram.reason}"
         try:
             if not await driver.available():
                 return None, "not available"
@@ -249,6 +258,10 @@ class LadderMixin:
             await self._tests_floor(run)
         except Exception:
             logger.warning("Tests starting rung failed for task %s", run.task_id, exc_info=True)
+        try:
+            await self._vram_floor(run)
+        except Exception:
+            logger.warning("VRAM budget step failed for task %s", run.task_id, exc_info=True)
         run.start_driver = getattr(run.driver, "name", None)
         run.start_model = self._current_model(run)
 
@@ -349,6 +362,64 @@ class LadderMixin:
             run.tenant_id, run.task_id, "escalation", f"tests start rung: {target.label} ({why})",
             data={"kind": "tests_floor", "applied": True, "why": why, "from": frm,
                   "to": target.label},
+            source="dispatcher",
+        )  # fmt: skip
+
+    async def _vram_floor(self, run: _DispatchRun) -> None:
+        """A starting model over the local VRAM budget moves up the ladder.
+
+        Runs last at start, so it checks whatever selection, a persona, a team
+        rung or the floors picked. The run moves to the first rung at or above
+        where it stands whose model fits (services/llm/vram_budget.py). That is
+        a model swap on the same driver when one fits, else the next driver,
+        Claude. A pinned driver only swaps models. When nothing fits, the run
+        stays put and the local driver refuses it with the reason.
+        """
+        model = self._current_model(run)
+        verdict = vram_budget.check(model, where=f"dispatch start (task {run.task_id})")
+        if verdict.allowed:
+            return
+        here_driver = getattr(run.driver, "name", "")
+        frm = escalation.Rung(here_driver, model).label
+        ladder = self._ladder()
+        here = self._position(run, ladder) or 0
+        climbs = not run.pinned or run.pin_allows_escalation
+        why = f"vram: {verdict.reason}"
+        for i in range(here, len(ladder)):
+            rung = ladder[i]
+            if rung.driver != here_driver and not climbs:
+                continue
+            target = escalation.run_model(rung.driver, rung.model or run.persona_model)
+            if (
+                rung.driver == here_driver
+                and escalation._norm_model(target) == escalation._norm_model(model)
+                and vram_budget.is_resident(target) == vram_budget.is_resident(model)
+            ):
+                continue
+            driver, blocked = await self._rung_blocker(run, rung, is_top=i == len(ladder) - 1)
+            if driver is None:
+                logger.info("Task %s: VRAM step skips %s (%s)", run.task_id, rung.label, blocked)
+                continue
+            self._switch_to(run, driver, rung)
+            if i == len(ladder) - 1:
+                run.reached_top = True
+            run.start_reason = f"{run.start_reason}; {frm} refused ({why})"
+            logger.info(
+                "Task %s: %s refused (%s); starting on %s", run.task_id, frm, why, rung.label
+            )
+            task_events.emit(
+                run.tenant_id, run.task_id, "escalation",
+                f"VRAM budget: {frm} refused, starting on {rung.label}",
+                data={"kind": "vram_floor", "applied": True, "from": frm, "to": rung.label,
+                      "why": verdict.reason},
+                source="dispatcher",
+            )  # fmt: skip
+            return
+        run.start_reason = f"{run.start_reason}; {frm} refused ({why}), no rung fits"
+        task_events.emit(
+            run.tenant_id, run.task_id, "escalation",
+            f"VRAM budget: {frm} refused and no rung fits",
+            data={"kind": "vram_floor", "applied": False, "from": frm, "why": verdict.reason},
             source="dispatcher",
         )  # fmt: skip
 

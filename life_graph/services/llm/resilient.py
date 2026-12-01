@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterator
 
 from life_graph.config import settings
-from life_graph.services.llm import local_runtime
+from life_graph.services.llm import local_runtime, vram_budget
 from life_graph.services.llm.fallback_pin import _allowed_fallbacks
 from life_graph.services.llm.health import LLMHealth
 
@@ -159,7 +159,7 @@ def local_only(model: str | None) -> Iterator[str | None]:
     """For a call that carries the owner's personal data (owner decision D25).
 
     Yields *model* when it runs on this machine (a ``LOCAL_PROVIDERS``
-    prefix), with the chain limited to that one model (``only_models``), so
+    prefix, or the shared ``resident/`` model), with the chain limited to that one model (``only_models``), so
     a failure cannot fail over to a cloud model. Yields None when *model* is
     not local: the caller then skips the call (fail closed), never sends it.
 
@@ -172,7 +172,7 @@ def local_only(model: str | None) -> Iterator[str | None]:
     wrapper and import this module lazily (it loads litellm).
     """
     name = (model or "").strip()
-    if not name.startswith(LOCAL_PROVIDERS):
+    if not name.startswith((*LOCAL_PROVIDERS, vram_budget.RESIDENT_PREFIX)):
         yield None
         return
     with only_models([name]):
@@ -440,7 +440,12 @@ class ResilientLLM:
                 "api_base": settings.omniroute_url,
                 "api_key": settings.omniroute_api_key,
             }
-        resp = await litellm.acompletion(model=model, messages=messages, **kwargs)
+        # A resident/<name> model is the shared, already-loaded one: LiteLLM's
+        # openai/ provider on local_resident_api_base (services/llm/vram_budget.py).
+        call_model, target = vram_budget.litellm_target(model)
+        if target:
+            kwargs = {**kwargs, **target}
+        resp = await litellm.acompletion(model=call_model, messages=messages, **kwargs)
         if kwargs.get("stream"):
             first_chunk = await resp.__anext__()
             await self._health.record_success(model, (time.monotonic() - t0) * 1000)

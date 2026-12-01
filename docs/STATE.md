@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-01 13:02 UTC` from `feat/review-lessons-agents-md` @ `01250273`
+Generated `2026-12-01 14:20 UTC` from `feat/shared-resident-vram-budget` @ `fb685ef1`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-01 13:02 UTC` from `feat/review-lessons-agents-md` @ `0125027
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **41** |
-| Config settings | **417** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7815** in 780 files |
+| Config settings | **420** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7836** in 781 files |
 | Dashboard pages | **23** |
-| Python | 644 files, 193,222 lines |
+| Python | 645 files, 193,631 lines |
 
 ---
 
@@ -1148,16 +1148,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 610 | 6721 |
+| `tests/unit/` | 611 | 6742 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **780** | **7815** |
+| **total** | **781** | **7836** |
 
 ---
 
 ## Configuration
 
-417 settings, all overridable by environment variable.
+420 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1298,6 +1298,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_LOCAL_LLM_NUM_CTX` | `16384` |
 | `LIFE_GRAPH_LOCAL_LLM_WARM_HOURS` | `'7-23'` |
 | `LIFE_GRAPH_LOCAL_LLM_IDLE_KEEP_ALIVE` | `'5m'` |
+| `LIFE_GRAPH_LOCAL_RESIDENT_API_BASE` | `''` |
+| `LIFE_GRAPH_LOCAL_RESIDENT_MODEL` | `'qwen2.5-coder:14b'` |
+| `LIFE_GRAPH_LOCAL_VRAM_BUDGET_GB` | `10.0` |
 | `LIFE_GRAPH_DEV_LOCAL_HOURS` | `''` |
 | `LIFE_GRAPH_OPENCODE_MIN_FREE_GB` | `12.0` |
 | `LIFE_GRAPH_CLOUD_RATE_LIMIT_COOLDOWN_SECONDS` | `3600` |
