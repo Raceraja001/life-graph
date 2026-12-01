@@ -21,7 +21,7 @@ from life_graph.config import settings
 from life_graph.drivers import claude_code, opencode
 from life_graph.drivers.base import ContextPacket
 from life_graph.drivers.claude_code import ClaudeCodeDriver
-from life_graph.services.dev import sandbox, sandbox_deps, task_runtime
+from life_graph.services.dev import sandbox, sandbox_budget, sandbox_deps, task_runtime
 from life_graph.services.dev.sandbox_deps import DepsMount, DepsPlan, DepsUnavailableError
 
 RID = "0123456789abcdef"
@@ -55,6 +55,11 @@ def task_mode(monkeypatch):
     monkeypatch.setattr(settings, "driver_claude_sandbox_image", "life-graph-claude-driver:latest")
     monkeypatch.setattr(settings, "driver_claude_sandbox_memory", "4g")
     monkeypatch.setattr(settings, "driver_claude_sandbox_cpus", "4")
+    # The host CPU budget (sandbox_budget) on any runner: 8 CPUs over 2 slots = 4 each.
+    monkeypatch.setattr(settings, "verifier_cpu_budget", 8.0)
+    monkeypatch.setattr(sandbox_budget, "host_cpus", lambda: 16)
+    monkeypatch.setattr(settings, "verifier_max_parallel", 2)
+    monkeypatch.setattr(settings, "verifier_sandbox_cpu_shares", 256)
     monkeypatch.setattr(settings, "driver_runtime_pids_limit", 512)
     monkeypatch.setattr(settings, "driver_runtime_kill_grace_seconds", 15)
 
@@ -300,12 +305,13 @@ def test_the_runtime_refuses_a_read_only_bind_outside_work(work, env_dirs):
 
 # Captured from the pre-Bun driver (commit ab4d48a9) with the settings in task_mode.
 # Plus NO_PROXY/no_proxy = loopback (2026-11-28: local test servers must not go via the proxy).
+# Plus --cpu-shares and the xdist worker count (2026-12-01, sandbox_budget).
 _PYTHON_ARGV = [
     "docker", "run", "--name", "lg-rt-0123456789abcdef", "--init",
     "--label", "life-graph.sandbox=1", "--label", "life-graph.sandbox.role=driver", "--rm",
     "--network", "lg-rt-net-0123456789abcdef", "--read-only", "--cap-drop", "ALL",
     "--security-opt", "no-new-privileges:true", "--pids-limit", "512", "--memory", "4g",
-    "--memory-swap", "4g", "--cpus", "4", "--user", "<UID>",
+    "--memory-swap", "4g", "--cpus", "4", "--cpu-shares", "256", "--user", "<UID>",
     "--tmpfs", "/tmp:rw,nosuid,nodev,exec,size=512m,mode=1777",
     "--mount", "type=bind,source=<WORK>,target=/work",
     "--mount", "type=bind,source=<CACHE>,target=/venv,readonly",
@@ -324,6 +330,7 @@ _PYTHON_ARGV = [
     "-e", "http_proxy=http://lg-rt-egress-0123456789abcdef:8080",
     "-e", "https_proxy=http://lg-rt-egress-0123456789abcdef:8080",
     "-e", "no_proxy=localhost,127.0.0.1,::1",
+    "-e", "PYTEST_XDIST_AUTO_NUM_WORKERS=4",
     "-e", "CLAUDE_CODE_OAUTH_TOKEN", "-w", "/work", "--entrypoint", "/usr/bin/timeout",
     "life-graph-claude-driver:latest", "-k", "7", "300", "/usr/local/bin/claude",
     "-p", 'fix it\n\n## Project context\n{"sandbox_setup": "uv sync --frozen"}',
