@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-01 11:43 UTC` from `feat/wave2-push-checks-prs` @ `8d8753dd`
+Generated `2026-12-01 11:54 UTC` from `feat/review-lessons-agents-md` @ `c21c0b56`
 
 ---
 
@@ -22,11 +22,11 @@ Generated `2026-12-01 11:43 UTC` from `feat/wave2-push-checks-prs` @ `8d8753dd`
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
-| Scheduled jobs | **40** |
-| Config settings | **413** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7795** in 778 files |
+| Scheduled jobs | **41** |
+| Config settings | **414** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7804** in 779 files |
 | Dashboard pages | **23** |
-| Python | 641 files, 192,512 lines |
+| Python | 643 files, 192,973 lines |
 
 ---
 
@@ -1003,7 +1003,7 @@ Generated `2026-12-01 11:43 UTC` from `feat/wave2-push-checks-prs` @ `8d8753dd`
 
 ## Scheduled jobs
 
-40 ARQ cron jobs (times are UTC).
+41 ARQ cron jobs (times are UTC).
 
 | Job | Schedule | Function |
 |---|---|---|
@@ -1014,6 +1014,7 @@ Generated `2026-12-01 11:43 UTC` from `feat/wave2-push-checks-prs` @ `8d8753dd`
 | `decay_trust_scores` | 05:00 | `life_graph.workers.tasks.decay_trust_scores` |
 | `deliver_queued_watcher_notifications` | daily at (settings.brief_hour_utc - 1) % 24:40 | `life_graph.workers.watcher_queue.deliver_queued_watcher_notifications` |
 | `distill_idle_conversations` | every 15 min | `life_graph.workers.distill.distill_idle_conversations` |
+| `draft_review_lessons` | 05:10 | `life_graph.workers.review_lessons.draft_review_lessons` |
 | `failure_pattern_mining` | 02:30 | `life_graph.workers.tasks.failure_pattern_mining` |
 | `poll_pr_feedback` | hourly at :02,:07,:12,:17,:22,:27,:32,:37,:42,:47,:52,:57 | `life_graph.workers.tasks.poll_pr_feedback` |
 | `purge_connector_items` | 04:40 | `life_graph.workers.tasks.purge_connector_items` |
@@ -1147,16 +1148,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 608 | 6701 |
+| `tests/unit/` | 609 | 6710 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **778** | **7795** |
+| **total** | **779** | **7804** |
 
 ---
 
 ## Configuration
 
-413 settings, all overridable by environment variable.
+414 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1427,6 +1428,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_GH_BIN` | `'gh'` |
 | `LIFE_GRAPH_POST_MERGE_CI_IGNORED_CHECKS` | `'state-doc'` |
 | `LIFE_GRAPH_DRIVER_FLAKY_CI_RERUN_ENABLED` | `True` |
+| `LIFE_GRAPH_REVIEW_LESSONS_ENABLED` | `True` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX` | `'none'` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_IMAGE` | `'life-graph-verifier:py3.12'` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_NODE_IMAGE` | `'life-graph-verifier:node22'` |

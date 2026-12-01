@@ -40,6 +40,7 @@ from life_graph.services.approvals import (
     ApprovalService,
     ApprovalStaleError,
 )
+from life_graph.services.dev.review_lessons import OwnerOnlyApprovalError
 from life_graph.services.notifications.decision_hash import STALE_DIFF
 from life_graph.storage.database import get_session
 
@@ -169,6 +170,9 @@ async def _resolve(
         )  # fmt: skip
     except LookupError:
         raise HTTPException(status_code=404, detail="Approval not found") from None
+    except OwnerOnlyApprovalError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=403, detail=str(exc)) from None
     except ApprovalStaleError:
         await session.rollback()
         raise HTTPException(status_code=409, detail=STALE_DIFF) from None

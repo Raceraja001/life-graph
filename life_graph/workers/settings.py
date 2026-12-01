@@ -218,6 +218,7 @@ class WorkerSettings:
         "life_graph.workers.runtime_health.check_runtime_health",
         "life_graph.workers.sandbox_images.check_sandbox_images",
         "life_graph.workers.morning_report.send_morning_reports",
+        "life_graph.workers.review_lessons.draft_review_lessons",
         "life_graph.workers.episodes.write_daily_episodes",
         "life_graph.workers.claude_code_sessions.close_claude_code_sessions",
         "life_graph.workers.due_notifications.write_due_notifications",
@@ -308,6 +309,16 @@ class WorkerSettings:
             minute=set(range(1, 60, 5)),
             run_at_startup=False,
             timeout=300,
+        ),
+        # Review lessons (services/dev/review_lessons.py): repeated review
+        # objections / owner rejections on a project become one draft task that
+        # updates its AGENTS.md; it lands only by the owner's own approval.
+        cron(
+            "life_graph.workers.review_lessons.draft_review_lessons",
+            hour=5,
+            minute=10,
+            run_at_startup=False,
+            timeout=600,
         ),
         # Ended or idle Claude Code sessions are summarised and consolidated
         # (services/claude_code_sessions.py).

@@ -300,6 +300,13 @@ class ApprovalService:
         approve = decision == "approve"
         _check_execution(appr, approve, retry)
         who = decided_by if decided_by in DECIDERS else decided_by_for(resolved_by)
+        if approve and who != "owner":
+            # A change to the rules agents follow (review lessons into AGENTS.md)
+            # lands only on the owner's own approval (services/dev/review_lessons.py).
+            from life_graph.services.dev import review_lessons
+
+            if await review_lessons.owner_only_task(self.session, tenant_id, appr):
+                raise review_lessons.OwnerOnlyApprovalError(review_lessons.OWNER_ONLY)
         appr.payload = {**(appr.payload or {}), "decided_by": who}
         if appr.kind == "autonomous_action":
             await self._check_queue_agrees(tenant_id, appr, approve)
