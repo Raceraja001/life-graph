@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-01 08:21 UTC` from `master` @ `630b684`
+Generated `2026-12-01 11:24 UTC` from `fix/verifier-resource-cap` @ `281ad35d`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-01 08:21 UTC` from `master` @ `630b684`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **40** |
-| Config settings | **411** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7758** in 774 files |
+| Config settings | **414** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7767** in 775 files |
 | Dashboard pages | **23** |
-| Python | 636 files, 191,501 lines |
+| Python | 637 files, 191,716 lines |
 
 ---
 
@@ -1145,16 +1145,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 604 | 6664 |
+| `tests/unit/` | 605 | 6673 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **774** | **7758** |
+| **total** | **775** | **7767** |
 
 ---
 
 ## Configuration
 
-411 settings, all overridable by environment variable.
+414 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1433,6 +1433,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_VERIFIER_SANDBOX_CACHE_DIR` | `''` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_MEMORY` | `'4g'` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_CPUS` | `'4'` |
+| `LIFE_GRAPH_VERIFIER_CPU_BUDGET` | `0.0` |
+| `LIFE_GRAPH_VERIFIER_MAX_PARALLEL` | `2` |
+| `LIFE_GRAPH_VERIFIER_SANDBOX_CPU_SHARES` | `256` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_ENV_KEEP` | `2` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_ENV_GC_GRACE_HOURS` | `24.0` |
 | `LIFE_GRAPH_VERIFIER_SETUP_EGRESS_PYTHON` | `'pypi.org,files.pythonhosted.org'` |

@@ -59,6 +59,23 @@ class VerifierResult:
     inconclusive: bool = False
 
 
+#: Checks that run a project's tests: within one chain they run one after
+#: another, never together (2026-12-01: load 33 while a chain's suite run,
+#: five reruns and the mutants all ran at once; services/dev/sandbox_budget.py).
+HEAVY_CHECKS = frozenset(
+    {
+        "tests_pass",
+        "tests_reliable",
+        "tests_catch_mutants",
+        "diff_coverage",
+        "tests_exercise_code",
+        "acceptance_tests_pass",
+        "app_e2e_pass",
+        "ui_geometry",
+    }
+)
+
+
 class VerifierChain:
     """Registry of verifiers that validate agent output.
 
@@ -83,7 +100,8 @@ class VerifierChain:
     async def run_chain(
         self, chain: list[str], workdir: Path, task_context: dict
     ) -> list[VerifierResult]:
-        """Run specified verifiers concurrently. Returns results in chain order.
+        """Run specified verifiers concurrently (the :data:`HEAVY_CHECKS` one at
+        a time). Returns results in chain order.
 
         Verifiers are independent, read-only checks against the same
         workdir — none reads another's output or depends on another having
@@ -136,7 +154,17 @@ class VerifierChain:
                 return VerifierResult(name, False, evidence, inconclusive=True)
             return VerifierResult(name, bool(passed), evidence)
 
-        return list(await asyncio.gather(*(_run_one(name) for name in chain)))
+        # The checks that run a test suite (the whole suite, five reruns, one
+        # run per mutant) go one at a time; only the cheap ones overlap them.
+        heavy_lock = asyncio.Lock()
+
+        async def _run_scheduled(name: str) -> VerifierResult:
+            if name not in HEAVY_CHECKS:
+                return await _run_one(name)
+            async with heavy_lock:
+                return await _run_one(name)
+
+        return list(await asyncio.gather(*(_run_scheduled(name) for name in chain)))
 
     def all_passed(self, results: list[VerifierResult]) -> bool:
         """Whether every verifier actually ran AND passed.

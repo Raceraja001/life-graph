@@ -377,6 +377,18 @@ class DriverSettings(BaseModel):
     verifier_sandbox_cache_dir: str = ""  # cached project venvs; "" = ~/.cache/life-graph/...
     verifier_sandbox_memory: str = "4g"
     verifier_sandbox_cpus: str = "4"
+    # The host CPU verifier and sandbox containers may take together (2026-12-01:
+    # parallel checks of two tasks pushed load to 33 and prod /health stopped
+    # answering). 0 = half the host's cores. Each check container gets at most
+    # budget / verifier_max_parallel CPUs (and pytest-xdist's "-n auto" that many
+    # workers), and at most verifier_max_parallel check containers run at once,
+    # host-wide (sandbox.verify_slot: lock files, so every process shares them).
+    verifier_cpu_budget: float = Field(0.0, ge=0)
+    verifier_max_parallel: int = Field(2, ge=1, le=16)
+    # docker --cpu-shares for verifier and sandbox containers (docker's default
+    # is 1024; docker-compose gives Postgres and Redis 2048): under contention
+    # the data stores, and through them the API, win.
+    verifier_sandbox_cpu_shares: int = Field(256, ge=2, le=262144)
     # Cache GC for the bun-*/node-* dependency envs (sandbox.gc_envs): per
     # project and toolchain the newest `keep` stay; older ones are removed once
     # unused for the grace period, never while a setup holds their lock.
