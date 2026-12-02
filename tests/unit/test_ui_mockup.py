@@ -275,7 +275,7 @@ async def test_a_reject_needs_a_reason(monkeypatch):
         await service.resolve("t", str(appr.id), "reject", note=" ", decided_by="owner")
     with pytest.raises(svc_mod.ApprovalReasonRequiredError):
         await service.resolve(
-            "t", str(appr.id), "reject", note="(client said: raja)", decided_by="owner"
+            "t", str(appr.id), "reject", note="(client said: someone)", decided_by="owner"
         )
     assert appr.status == "pending"
 
