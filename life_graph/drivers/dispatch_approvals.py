@@ -14,8 +14,10 @@ from life_graph.config import settings
 from life_graph.core.events import EventType
 from life_graph.drivers.plan_spec import _PLAN_SPEC_MAX_CHARS, _parse_tasks
 from life_graph.models.db import Approval
+from life_graph.services.dev import objection_override
 from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.change_policy import describe_change, second_opinion
+from life_graph.services.dev.github_pr import _git
 from life_graph.services.dev.ui_recipe import ui_review
 
 if TYPE_CHECKING:
@@ -106,9 +108,6 @@ class ApprovalFilingMixin:
         already exist). Best-effort: a failure leaves the task in
         ``needs_review``, dismissible as before.
         """
-        from life_graph.services.dev import objection_override
-        from life_graph.services.dev.github_pr import _git
-
         if (
             run.handoff == "branch"
             or run.continuation_round

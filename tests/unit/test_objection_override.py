@@ -251,11 +251,9 @@ def landing_env(monkeypatch, repo):
     async def waits(*_a):
         return None
 
-    from life_graph.tools import _guards
-
     monkeypatch.setattr(oo.kept_diff, "kept", kept)
     monkeypatch.setattr(oo, "_check_task_waits", waits)
-    monkeypatch.setattr(_guards, "resolve_in_roots", lambda p, tool_name: Path(p))
+    monkeypatch.setattr(oo, "resolve_in_roots", lambda p, tool_name: Path(p))
     return state
 
 

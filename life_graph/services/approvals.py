@@ -24,10 +24,13 @@ from life_graph.core.events import EventType, event_bus
 from life_graph.core.tenant import get_scoped
 from life_graph.models.db import Approval, Memory, Project
 from life_graph.self_improving.models import OptimizationRun, PromptVersion
-from life_graph.services.dev import flaky_ci, objection_override, review_lessons, teams
+from life_graph.services.dev import flaky_ci, objection_override, review_lessons, task_events, teams
+from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.github_pr import FailingChecksError
+from life_graph.services.dev.local_merge import pr_mode
 from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
+from life_graph.services.dev.outcomes import DevOutcomeRecorder
 from life_graph.services.memory import links, supersession
 from life_graph.services.notifications.decision_hash import decision_hash, matches
 
@@ -488,8 +491,6 @@ class ApprovalService:
 
         Reject: the task is dismissed (``properties.dismissed``, stage ``dismissed``).
         """
-        from life_graph.services.dev import tasks as dev_tasks
-        from life_graph.services.dev.outcomes import DevOutcomeRecorder
 
         payload = appr.payload or {}
         task_id = str(payload.get("task_id") or appr.source_ref or "")
@@ -501,8 +502,6 @@ class ApprovalService:
                 note=note or "reviewer objection upheld", decided_by=who,
             )  # fmt: skip
             if state is not None and state.get("dismissed"):
-                from life_graph.services.dev import task_events
-
                 task_events.emit(
                     tenant_id, task_id, "dismissed", "reviewer objection upheld; task dismissed",
                     data={**state["dismissal"], "from_stage": state["from_stage"]},
@@ -553,8 +552,6 @@ class ApprovalService:
         await DevOutcomeRecorder.handle(self.session, str(pr_appr.id))
 
     async def _is_local(self, project_id: Any, tenant_id: str) -> bool:
-        from life_graph.services.dev.local_merge import pr_mode
-
         return await pr_mode(self.session, project_id, tenant_id) == "local"
 
     async def _apply_driver_pr(self, appr: Approval, approve: bool) -> None:

@@ -28,11 +28,19 @@ from __future__ import annotations
 import logging
 import shutil
 import tempfile
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from life_graph.services.dev import kept_diff
+from sqlalchemy import select
+
+from life_graph.drivers.workdir import preserve_verified_work
+from life_graph.models.db import AgentTask, Approval
+from life_graph.services.dev import kept_diff, outcome_log, task_events
+from life_graph.services.dev.github_pr import _SHA_RE, _git, describe_landing, landed_diff
+from life_graph.services.dev.local_merge import pr_mode
+from life_graph.tools._guards import ToolDeniedError, resolve_in_roots
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -102,8 +110,6 @@ def build_payload(
 
 async def file_approval(session: AsyncSession, tenant_id: str, payload: dict[str, Any]) -> Any:
     """Add the pending ``driver_objection`` approval for ``payload['task_id']`` (in *session*)."""
-    from life_graph.models.db import Approval
-    from life_graph.services.dev.local_merge import pr_mode
 
     local = await pr_mode(session, payload.get("project_id"), tenant_id) == "local"
     appr = Approval(
@@ -132,7 +138,6 @@ def _branch_for(task_id: str) -> str:
 
 async def _branch_matches(repo: Path, branch: str, base_commit: str, diff_text: str) -> bool:
     """Whether *branch* already holds exactly the kept change on *base_commit* (a retry)."""
-    from life_graph.services.dev.github_pr import _git, landed_diff
 
     code, parent, _ = await _git(repo, "rev-parse", f"refs/heads/{branch}^")
     if code != 0 or parent != base_commit:
@@ -147,8 +152,6 @@ async def _commit_kept_diff(
     repo: Path, task_id: str, base_commit: str, diff_text: str, summary: str
 ) -> str:
     """Apply *diff_text* on *base_commit* in a throwaway worktree; commit it to the task branch."""
-    from life_graph.drivers.workdir import preserve_verified_work
-    from life_graph.services.dev.github_pr import _git
 
     tmp = Path(tempfile.mkdtemp(prefix="lg-objection-"))
     worktree = tmp / "wt"
@@ -179,11 +182,6 @@ async def _check_task_waits(session: AsyncSession, tenant_id: str, task_id: str)
     approval since then has moved on: its kept diff may no longer be the
     change this objection was about.
     """
-    import uuid
-
-    from sqlalchemy import select
-
-    from life_graph.models.db import AgentTask, Approval
 
     try:
         pk = uuid.UUID(task_id)
@@ -239,8 +237,6 @@ async def prepare_landing(
         ObjectionLandingError: no kept diff, a cut one, no repository, or the
             diff does not apply. Nothing was landed.
     """
-    from life_graph.services.dev.github_pr import _SHA_RE, describe_landing
-    from life_graph.tools._guards import ToolDeniedError, resolve_in_roots
 
     payload = appr.payload or {}
     task_id = str(payload.get("task_id") or "")
@@ -302,12 +298,6 @@ async def record_on_task(
     session: AsyncSession, tenant_id: str, task_id: str, record: dict[str, Any]
 ) -> None:
     """Keep the overruling on the task (``properties.objection_overruled``) and its timeline."""
-    import uuid
-
-    from sqlalchemy import select
-
-    from life_graph.models.db import AgentTask
-    from life_graph.services.dev import outcome_log, task_events
 
     task = (
         await session.execute(
