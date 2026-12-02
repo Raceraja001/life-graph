@@ -924,6 +924,9 @@ class ClaudeCodeDriver:
             notes.append(ui_inrun.NOTE)
         if notes:
             command = (*command, "--append-system-prompt", "\n\n".join(notes))
+        if ui_stage is not None:
+            # Finishing with an unchecked UI change sends the agent back once.
+            command = (*command, "--settings", ui_inrun.STOP_GATE_SETTINGS)
         if audit is not None:
             audit["tool_env"] = tool_note
             audit["ui_check"] = ui_stage is not None

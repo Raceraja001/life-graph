@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-02 10:02 UTC` from `HEAD` @ `a6883fbb`
+Generated `2026-12-02 10:04 UTC` from `fix/ui-check-stop-gate` @ `a6883fbb`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-12-02 10:02 UTC` from `HEAD` @ `a6883fbb`
 
 | | |
 |---|---|
-| HTTP operations | **472** across 409 paths, 50 tags |
-| Database tables | **106** |
-| Migrations | **75** (head: `075_skill_catalog`) |
+| HTTP operations | **463** across 400 paths, 50 tags |
+| Database tables | **104** |
+| Migrations | **74** (head: `074_push_log_success_checks`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
-| Scheduled jobs | **42** |
-| Config settings | **437** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7963** in 788 files |
+| Scheduled jobs | **41** |
+| Config settings | **428** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7930** in 786 files |
 | Dashboard pages | **23** |
-| Python | 664 files, 198,757 lines |
+| Python | 653 files, 196,289 lines |
 
 ---
 
 ## HTTP API
 
-472 operations, grouped by OpenAPI tag.
+463 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -400,24 +400,6 @@ Generated `2026-12-02 10:02 UTC` from `HEAD` @ `a6883fbb`
 | POST | `/api/v1/memories/{memory_id}/reject` | Reject a memory |
 | POST | `/api/v1/memories/{memory_id}/unarchive` | Unarchive a memory |
 
-### `skills` — 13
-
-| Method | Path | Summary |
-|---|---|---|
-| GET | `/api/v1/skill-catalog` | The skills catalog, this week's benchmark and the suite |
-| POST | `/api/v1/skill-catalog/intake` | Take a skill in at a pinned sha (to quarantine) |
-| GET | `/api/v1/skill-catalog/{name}` | One skill, with its files |
-| POST | `/api/v1/skill-catalog/{name}/acknowledge` | Acknowledge a quarantined skill's digest (owner) |
-| POST | `/api/v1/skill-catalog/{name}/edit` | Edit a skill's files locally (back to quarantine) |
-| POST | `/api/v1/skill-catalog/{name}/mount` | Switch mounting a skill on (owner) or off (anyone) |
-| POST | `/api/v1/skill-catalog/{name}/override` | Override a skill's status, or clear it (owner) |
-| GET | `/api/v1/skill-catalog/{name}/runs` | A skill's (or the baseline's) benchmark runs |
-| POST | `/api/v1/skill-catalog/{name}/update` | Move an unedited skill to a new upstream sha |
-| GET | `/api/v1/skills/` | List procedural skills |
-| DELETE | `/api/v1/skills/{skill_id}` | Archive a skill |
-| GET | `/api/v1/skills/{skill_id}` | Get one procedural skill |
-| POST | `/api/v1/skills/{skill_id}/approve` | Approve a skill into active recall |
-
 ### `dev-automation` — 11
 
 | Method | Path | Summary |
@@ -645,6 +627,15 @@ Generated `2026-12-02 10:02 UTC` from `HEAD` @ `a6883fbb`
 | POST | `/api/v1/search/recall` | Proactive recall at session start |
 | POST | `/api/v1/search/recall/event` | Mid-session event-driven recall |
 
+### `skills` — 4
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/skills/` | List procedural skills |
+| DELETE | `/api/v1/skills/{skill_id}` | Archive a skill |
+| GET | `/api/v1/skills/{skill_id}` | Get one procedural skill |
+| POST | `/api/v1/skills/{skill_id}/approve` | Approve a skill into active recall |
+
 ### `telegram` — 4
 
 | Method | Path | Summary |
@@ -760,7 +751,7 @@ Generated `2026-12-02 10:02 UTC` from `HEAD` @ `a6883fbb`
 
 ## Database tables
 
-106 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
+104 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
 
 | Table | Columns | Tenant | Created by |
 |---|---:|:---:|---|
@@ -849,8 +840,6 @@ Generated `2026-12-02 10:02 UTC` from `HEAD` @ `a6883fbb`
 | `shadow_enrollments` | 9 | ✓ | `024_shadow_mode` |
 | `shadow_runs` | 14 | ✓ | `024_shadow_mode` |
 | `shared_context` | 17 | ✓ | `017_agent_networks` |
-| `skill_bench_runs` | 18 | ✓ | `075_skill_catalog` |
-| `skill_catalog` | 28 | ✓ | `075_skill_catalog` |
 | `standing_rules` | 6 | ✓ | `059_durable_capabilities_and_standing_rules` |
 | `study_reviews` | 10 | ✓ | `056_study_upgrade` |
 | `tech_radar` | 13 | ✓ | `016_ambient_ai` |
@@ -1016,7 +1005,7 @@ Generated `2026-12-02 10:02 UTC` from `HEAD` @ `a6883fbb`
 
 ## Scheduled jobs
 
-42 ARQ cron jobs (times are UTC).
+41 ARQ cron jobs (times are UTC).
 
 | Job | Schedule | Function |
 |---|---|---|
@@ -1047,7 +1036,6 @@ Generated `2026-12-02 10:02 UTC` from `HEAD` @ `a6883fbb`
 | `run_nightly_calibration` | 04:15 | `life_graph.workers.tasks.run_nightly_calibration` |
 | `run_nightly_dev_suggestions` | 21:00 | `life_graph.workers.tasks.run_nightly_dev_suggestions` |
 | `run_nightly_self_heal` | 03:30 | `life_graph.workers.tasks.run_nightly_self_heal` |
-| `run_skills_bench` | hourly at :07,:22,:37,:52 | `life_graph.workers.tasks.run_skills_bench` |
 | `run_tech_watch` | 22:00 | `life_graph.workers.web_research.run_tech_watch` |
 | `run_watchers` | hourly at :00 | `life_graph.workers.tasks.run_watchers` |
 | `send_approval_escalations` | every 30 min | `life_graph.workers.tasks.send_approval_escalations` |
@@ -1150,9 +1138,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-75 revisions, head `075_skill_catalog`.
+74 revisions, head `074_push_log_success_checks`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks` · `075_skill_catalog`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks`
 
 ---
 
@@ -1162,16 +1150,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 618 | 6869 |
+| `tests/unit/` | 616 | 6836 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **788** | **7963** |
+| **total** | **786** | **7930** |
 
 ---
 
 ## Configuration
 
-437 settings, all overridable by environment variable.
+428 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1345,15 +1333,6 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_TECH_WATCH_TOPICS` | `'{"Open models that fit 16 GB": {"kind": "model", "max_me…` |
 | `LIFE_GRAPH_TECH_WATCH_MAX_PAGES` | `6` |
 | `LIFE_GRAPH_TECH_WATCH_DIGEST_PER_TOPIC` | `6` |
-| `LIFE_GRAPH_SKILLS_MOUNT_ENABLED` | `True` |
-| `LIFE_GRAPH_SKILLS_MAX_BYTES` | `20000` |
-| `LIFE_GRAPH_SKILLS_BENCH_ENABLED` | `True` |
-| `LIFE_GRAPH_SKILLS_BENCH_RUNS_PER_SKILL_WEEK` | `8` |
-| `LIFE_GRAPH_SKILLS_BENCH_RUNS_WEEK_CAP` | `40` |
-| `LIFE_GRAPH_SKILLS_BENCH_NIGHT_START_HOUR` | `21` |
-| `LIFE_GRAPH_SKILLS_BENCH_NIGHT_END_HOUR` | `3` |
-| `LIFE_GRAPH_SKILLS_BENCH_PROJECT` | `'race-app'` |
-| `LIFE_GRAPH_SKILLS_BENCH_TIMEOUT_SECONDS` | `1800` |
 | `LIFE_GRAPH_DRIVER_LAND_VERIFIED_WORK` | `True` |
 | `LIFE_GRAPH_DRIVER_UI_AUTO_MERGE` | `False` |
 | `LIFE_GRAPH_DRIVERS_DISPATCH_ENDPOINT` | `False` |
