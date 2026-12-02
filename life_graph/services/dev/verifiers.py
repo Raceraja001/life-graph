@@ -213,6 +213,9 @@ class VerifierChain:
         self.register("app_e2e_pass", _verify_app_e2e_pass)
         # Rendered-UI geometry and a11y (services/dev/ui_geometry.py, 2026-12-01).
         self.register("ui_geometry", _proof("verify", "ui_geometry"))
+        # Project-script checks the skills benchmark grades with (services/skills/graders.py).
+        self.register("check_contrast", _skill_grader("check_contrast"))
+        self.register("check_label_in_name", _skill_grader("check_label_in_name"))
 
 
 # ── 9 Built-in Verifiers ─────────────────────────────────────
@@ -1551,6 +1554,19 @@ def _proof(name: str, module: str = "proof_checks"):
             module, proof_checks
         )
         return await getattr(mod, name)(workdir, ctx)
+
+    run.__name__ = f"_verify_{name}"
+    return run
+
+
+def _skill_grader(name: str):
+    """A verifier that runs ``skills.graders.verifier(name)``, imported lazily
+    (that module imports this one)."""
+
+    async def run(workdir: Path, ctx: dict):
+        from life_graph.services.skills import graders
+
+        return await graders.verifier(name)(workdir, ctx)
 
     run.__name__ = f"_verify_{name}"
     return run

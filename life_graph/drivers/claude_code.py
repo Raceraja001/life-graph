@@ -39,6 +39,7 @@ from life_graph.drivers.steps import claude_event_steps, parse_claude_stream
 from life_graph.drivers.workdir import remove_worktree, resolve_workdir
 from life_graph.services.agent_accounts.limits import claude_windows
 from life_graph.services.dev import sandbox, sandbox_deps, sandbox_git, ui_inrun
+from life_graph.services.skills import mount as skill_mount
 
 logger = logging.getLogger(__name__)
 
@@ -929,6 +930,12 @@ class ClaudeCodeDriver:
         if audit is not None:
             audit["tool_env"] = tool_note
             audit["ui_check"] = ui_stage is not None
+        skills, skills_target = await _stage_skills(
+            packet if ui_stage is not None else None,
+            env["CLAUDE_CONFIG_DIR"],
+            creds_dir if not secret_env else None,
+            audit,
+        )
         req = task_runtime.RuntimeRequest(
             task_id=str(packet.task_id) if packet else "unknown",
             tenant_id=str(packet.tenant_id) if packet else "unknown",
@@ -948,6 +955,8 @@ class ClaudeCodeDriver:
             timeout=timeout,
             on_stdout_line=_LiveStream(packet),
             ui_check=ui_stage,
+            skills=skills.path,
+            skills_target=skills_target,
             **({"tmp_size": settings.driver_ui_check_tmp_size} if ui_stage else {}),
         )
         try:
@@ -957,6 +966,7 @@ class ClaudeCodeDriver:
                 audit["runtime"] = exc.runtime_metadata
             raise
         finally:
+            skill_mount.unstage(skills.path)
             ui_inrun.unstage(ui_stage)
             if ui_stage is not None:
                 # Its screenshots are for the agent only: never in the reviewed diff.
@@ -988,3 +998,24 @@ class ClaudeCodeDriver:
             if safe_project:
                 parts.append(f"\n## Project context\n{json.dumps(safe_project, default=str)}")
         return "\n".join(parts)
+
+
+async def _stage_skills(
+    packet: ContextPacket | None,
+    config_dir: str,
+    creds_dir: Path | None,
+    audit: dict | None,
+) -> tuple[skill_mount.Staged, str]:
+    """Agent skills (services/skills/mount.py) for a run that gets ui-check (*packet*
+    is None otherwise), and where they mount: read-only at $CLAUDE_CONFIG_DIR/skills."""
+    skills = (
+        await skill_mount.plan(str(packet.tenant_id), str(packet.task_id))
+        if packet is not None
+        else skill_mount.Staged(None)
+    )
+    if skills.path is not None and creds_dir is not None:
+        # The staged login dir is the config dir: give the bind its mount point.
+        (Path(creds_dir) / "skills").mkdir(exist_ok=True)
+    if audit is not None:
+        audit["skills"] = {"mounted": skills.names, "arm": skills.arm}
+    return skills, skill_mount.target_for(config_dir)

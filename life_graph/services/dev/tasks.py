@@ -455,7 +455,12 @@ async def _run(
         # point to resume from before the trail is set aside below. Popped, so
         # a second interruption never loops on it.
         resume = props.pop("resume_action", None)
-        resume_point = _resume_point(props.get("checkpoints")) if resume == "land_only" else None
+        resume_point = (
+            _resume_point(props.get("checkpoints"))
+            # A skills-benchmark run never lands, so it never resumes a landing.
+            if resume == "land_only" and not props.get("skill_bench")
+            else None
+        )
         # continue_task (services/dev/continuation.py) queued this run: resume
         # the task's own session in its kept worktree instead of dispatching.
         continue_request = props.pop("continue_request", None)
@@ -651,6 +656,8 @@ async def _phase4b_options(session: AsyncSession, task: AgentTask) -> dict[str, 
         out["account_pin"] = str(props["account_pin"])
     if props.get("arena_id"):
         out["hold_auto"] = True
+    if isinstance(props.get("skill_bench"), dict):
+        out["skill_bench"] = dict(props["skill_bench"])
     return out
 
 

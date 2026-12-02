@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 
 _BRANCH_NAME_RE = re.compile(r"^[A-Za-z0-9._/-]{1,200}$")
+_COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 async def _pinned_start(project: Path, base_branch: str | None) -> str | None:
@@ -94,7 +95,13 @@ async def resolve_workdir(packet: ContextPacket, fallback: Path) -> tuple[Path, 
         return project, None
 
     worktree = fallback / f"wt_{uuid.uuid4().hex[:8]}"
-    start = await _pinned_start(project, packet.project_context.get("base_branch"))
+    # A skills-benchmark run starts from one exact commit (services/skills/bench.py).
+    start_commit = str(packet.project_context.get("start_commit") or "")
+    start = (
+        start_commit
+        if _COMMIT_RE.match(start_commit)
+        else await _pinned_start(project, packet.project_context.get("base_branch"))
+    )
     try:
         proc = await asyncio.create_subprocess_exec(
             "git",

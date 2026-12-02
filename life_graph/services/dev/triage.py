@@ -68,7 +68,15 @@ TRIAGE_ORIGINS = frozenset({"intake", "nightly"})
 #: "run the checks; if anything fails, fix it; else say no changes are needed"): there is
 #: no report to reproduce, so it is treated as owner-started.
 EXEMPT_ORIGINS = frozenset(
-    {"plan_approval", "team_worker", "team_integration", "arena", "outcome_resolution", "schedule"}
+    {
+        "plan_approval",
+        "team_worker",
+        "team_integration",
+        "arena",
+        "outcome_resolution",
+        "schedule",
+        "skill_bench",
+    }
 )
 #: Only a task's title (its first sentence, at most this long) says whether it is a fix.
 _TITLE_MAX = 120

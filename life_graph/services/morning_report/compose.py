@@ -7,7 +7,8 @@ Each "needs you" entry comes twice: ``needs_you`` (plain text, for Telegram and 
 
 Kinds: ``task`` (one task's page), ``night_shift`` (the night-shift list, for several failed
 tasks), ``breaker`` (automation settings, to reset it), ``keep_sample`` (this week's keep-or-not
-sample), ``check`` (a check result; ``id`` is the external check's file name or
+sample), ``skills`` (the Skills card: a skill waits for the owner's acknowledgement),
+``check`` (a check result; ``id`` is the external check's file name or
 ``sandbox-images``) and ``pr`` (a stale agent PR; ``id`` is its URL). ``id`` is present only
 when there is one.
 """
@@ -18,7 +19,7 @@ from typing import Any
 
 MAX_TITLES = 3
 
-NEED_KINDS = ("task", "night_shift", "breaker", "keep_sample", "check", "pr")
+NEED_KINDS = ("task", "night_shift", "breaker", "keep_sample", "check", "pr", "skills")
 #: At most this many stale PRs get a "needs you" entry of their own.
 MAX_PR_NEEDS = 5
 
@@ -141,6 +142,24 @@ def _external(checks: list[dict], lines: list[str], needs: list[dict]) -> None:
             needs.append(_need("check", f"{c['name']} failed: {c['summary']}.", c.get("id")))
 
 
+def _skills(sk: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
+    """Skill status changes in the window, and skills waiting for an acknowledgement."""
+    changes = sk.get("changes") or []
+    if changes:
+        shown = "; ".join(f"{c['skill']} -> {c['to']} ({c['reason']})" for c in changes[:3])
+        more = len(changes) - 3
+        lines.append(f"Skills: {shown}" + (f" and {more} more." if more > 0 else "."))
+    acks = sk.get("acks") or []
+    if acks:
+        needs.append(
+            _need(
+                "skills",
+                f"{_plural(len(acks), 'skill')} in quarantine to acknowledge: "
+                f"{_titles(acks)} (race-app Settings, Skills).",
+            )
+        )
+
+
 def _agent_prs(prs: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
     """Stale agent PRs (morning_report/stale_prs.py): a warning, never a close."""
     days = int(prs.get("days") or 0)
@@ -182,6 +201,7 @@ def compose(facts: dict[str, Any]) -> dict[str, Any]:
     _keep_sample(facts["keep_sample"], lines, needs)
     _external(facts.get("external_checks") or [], lines, needs)
     _agent_prs(facts.get("agent_prs") or {}, lines, needs)
+    _skills(facts.get("skills") or {}, lines, needs)
     if not needs:
         head = "Nothing needs you."
     elif len(needs) == 1:

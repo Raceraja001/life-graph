@@ -466,6 +466,10 @@ class _DispatchRun:
     driver_pin: str | None = None
     account_pin: str | None = None
     hold_auto: bool = False
+    # A skills-benchmark run (services/skills/bench.py): {"run_id", "arm", "digest",
+    # "task_key", "base_commit"}. Starts from base_commit, is graded, never lands,
+    # files no review notice and gets no second opinion.
+    skill_bench: dict | None = None
     # Escalation ladder, starting floor, outcome log (2026-11-28,
     # drivers/escalation.py, services/dev/outcome_log.py): when the dispatch
     # began; where it started and why; whether a pin forbids climbing; each
@@ -575,6 +579,7 @@ class TaskDispatcher(
         driver_pin: str | None = None,
         account_pin: str | None = None,
         hold_auto: bool = False,
+        skill_bench: dict | None = None,
     ) -> DriverResult:
         """Dispatch a task through the full driver pipeline.
 
@@ -618,6 +623,8 @@ class TaskDispatcher(
                 account (an arena racer); an unavailable pinned driver fails
                 the dispatch instead of falling back.
             hold_auto: never auto-open or auto-merge the result (arena).
+            skill_bench: a skills-benchmark run (services/skills/bench.py): start
+                from its base commit, grade, never land.
 
         Returns:
             DriverResult with the outcome.
@@ -646,6 +653,7 @@ class TaskDispatcher(
             driver_pin=driver_pin,
             account_pin=account_pin,
             hold_auto=hold_auto,
+            skill_bench=skill_bench,
         )
 
         try:
@@ -1098,6 +1106,12 @@ class TaskDispatcher(
         # personaless/projectless dispatch (today's exact behavior).
         if isolate_workdir and packet.project_context.get("path"):
             packet.project_context["isolation"] = True
+        if run.skill_bench:
+            # A benchmark run starts from the suite's commit and never lands
+            # (services/skills/bench.py; _land_verified_work returns early too).
+            packet.project_context["start_commit"] = str(run.skill_bench.get("base_commit") or "")
+            packet.project_context["auto_open_pr"] = False
+            packet.project_context["auto_merge"] = False
 
         # Step 2d: the durable checkpoint trail. Each later step records the
         # stage it completed, so a worker that dies mid-dispatch can be told
@@ -1594,13 +1608,14 @@ class TaskDispatcher(
             run.task_id,
             names,
         )
-        await self._create_approval_entry(
-            tenant_id=run.tenant_id,
-            task_id=run.task_id,
-            driver_name=run.driver.name,
-            v_results=v_results,
-            session=run.session,
-        )
+        if not run.skill_bench:  # a benchmark run files no review notice
+            await self._create_approval_entry(
+                tenant_id=run.tenant_id,
+                task_id=run.task_id,
+                driver_name=run.driver.name,
+                v_results=v_results,
+                session=run.session,
+            )
         run.result = DriverResult(
             success=False,
             output=result.output,
@@ -1714,10 +1729,11 @@ class TaskDispatcher(
             duration_ms=result.duration_ms,
             metadata=metadata,
         )
-        await self._create_approval_entry(
-            run.tenant_id, run.task_id, run.driver.name, report, run.session,
-            attempts=1 + rounds_run,
-        )  # fmt: skip
+        if not run.skill_bench:  # a benchmark run files no review notice
+            await self._create_approval_entry(
+                run.tenant_id, run.task_id, run.driver.name, report, run.session,
+                attempts=1 + rounds_run,
+            )  # fmt: skip
 
     async def _file_plan_spec(self, run: _DispatchRun) -> None:
         """Step 6, a plan passed: file its spec for human review.
@@ -1768,6 +1784,11 @@ class TaskDispatcher(
             {"task_id": run.task_id, "driver": driver.name},
         )
         await self._end_transaction(run.session)  # an LLM review follows
+        if run.skill_bench:
+            run.second_opinion = _review_entry(
+                "second_opinion", ReviewVerdict.skipped("skills benchmark run: never lands")
+            )
+            return
         if run.handoff == "branch":
             # A team worker: its branch only feeds the plan's integration task,
             # which gets the full review (second opinion / stages / panel) on the
@@ -1900,6 +1921,13 @@ class TaskDispatcher(
         merge it by hand, but never auto-open or auto-merge it -- that
         trust bar is reserved for work that was actually checked.
         """
+        if run.skill_bench:
+            # Graded from the verification runs and the kept diff; nothing lands.
+            task_events.emit(
+                run.tenant_id, run.task_id, "bench", "skills benchmark run: not landed",
+                data={"arm": run.skill_bench.get("arm")}, source="dispatcher",
+            )  # fmt: skip
+            return
         if not (
             (run.result.success or run.unverifiable)
             and run.worktree is not None

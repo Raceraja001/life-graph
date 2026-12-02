@@ -76,6 +76,9 @@ async def build(
             {"due": False, "unanswered": 0},
         )
         paths = await _safe("projects", collect.project_paths(session, tenant_id), [])
+        skills = await _safe(
+            "skills", collect.skills_facts(session, tenant_id, since), {"changes": [], "acks": []}
+        )
     breakers = collect.breaker_facts(
         await _safe("breakers", auto.list_breakers(tenant_id), []), since
     )
@@ -113,6 +116,7 @@ async def build(
         "keep_sample": keep,
         "external_checks": outside,
         "agent_prs": agent_prs,
+        "skills": skills,
     }
     words = compose(facts)
     return {
@@ -129,6 +133,7 @@ async def build(
         "keep_sample": keep,
         "external_checks": outside,
         "agent_prs": agent_prs,
+        "skills": skills,
         "delivered": False,
     }
 
