@@ -77,10 +77,10 @@ def clean_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
-def _git(*args: str, cwd: Path = WORK) -> str:
+def _git(*args: str, cwd: Path | None = None) -> str:
     proc = subprocess.run(
         ["git", "-c", "core.fsmonitor=false", *args],
-        cwd=str(cwd),
+        cwd=str(cwd or WORK),
         capture_output=True,
         text=True,
         timeout=120,
@@ -444,7 +444,49 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     p.add_argument("--shot", action="store_true", help="phone screenshots into .ui-check/")
     p.add_argument("--list", action="store_true", help="list the routes and exit")
+    # The claude CLI's Stop hook (drivers/claude_code.py), not for the agent.
+    p.add_argument("--stop-gate", action="store_true", help=argparse.SUPPRESS)
     return p.parse_args(argv)
+
+
+GATE_MESSAGE = (
+    "Not finished yet: your change touches UI files ({files}) and `ui-check` has not "
+    "checked it in its current state. Run `ui-check` now (Bash, 10-minute timeout), fix "
+    "every finding it marks new, then finish and say in your summary what it reported."
+)
+
+
+def _checked_fingerprints() -> set[str]:
+    out: set[str] = set()
+    with contextlib.suppress(OSError):
+        for line in (STATE / "calls.jsonl").read_text().splitlines():
+            with contextlib.suppress(ValueError, AttributeError):
+                fp = json.loads(line).get("fingerprint")
+                if fp:
+                    out.add(str(fp))
+    return out
+
+
+def stop_gate(recipe: dict[str, Any], hook_input: str) -> int:
+    """The claude CLI's Stop hook: exit 2 (with the reason on stderr, which the CLI
+    hands back to the agent) while the worktree's UI change has not been through
+    ui-check in its current state; 0 otherwise. Asks once: a stop that a hook already
+    sent back (``stop_hook_active``) is let through, so it can never loop."""
+    try:
+        data = json.loads(hook_input or "{}")
+    except ValueError:
+        data = {}
+    if isinstance(data, dict) and data.get("stop_hook_active"):
+        return 0
+    try:
+        files = changed_files()
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        return 0
+    changed_ui = ui_recipe.ui_files(files, recipe)
+    if not changed_ui or fingerprint(files) in _checked_fingerprints():
+        return 0
+    print(GATE_MESSAGE.format(files=", ".join(changed_ui[:3])), file=sys.stderr)
+    return 2
 
 
 def load_recipe() -> dict[str, Any]:
@@ -463,6 +505,8 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"ui-check is not available here: {exc}")
         return 2
+    if args.stop_gate:
+        return stop_gate(recipe, sys.stdin.read())
     names = [r["name"] for r in recipe["routes"]]
     if args.list:
         print("Routes: " + ", ".join(names))
@@ -546,6 +590,7 @@ def _run(args: argparse.Namespace, recipe: dict[str, Any], names: list[str], sta
             "new": len(introduced),
             "known": len(known),
             "blocked": len(blocked),
+            "fingerprint": fingerprint(files),
             "memory_peak": peak,
         }
     )

@@ -65,6 +65,21 @@ NOTE = (
 )
 
 
+#: Claude Code settings for a UI task's run: a Stop hook that sends the agent back
+#: once when it tries to finish with a UI change ui-check never saw (ui_check/cli.py
+#: stop_gate). Two live runs on 2026-12-02 read the note and skipped the CLI.
+STOP_GATE_SETTINGS = json.dumps(
+    {
+        "hooks": {
+            "Stop": [
+                {"hooks": [{"type": "command", "command": "/usr/local/bin/ui-check --stop-gate"}]}
+            ]
+        }
+    },
+    separators=(",", ":"),
+)
+
+
 def recipe_for(driver: str, instruction: str | None, project_context: Any) -> dict | None:
     """The registry's raw ``ui_recipe`` when this run gets ``ui-check``, else None."""
     if not settings.driver_ui_check_enabled or driver != DRIVER:
