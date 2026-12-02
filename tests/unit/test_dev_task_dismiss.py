@@ -280,3 +280,65 @@ async def test_a_rate_limit_park_is_not_dismissable(events):
     session = _Session(_task("parked", props={"park": park}), [])
     out = await dismiss_task(lambda: session, "raja", TASK, by="owner")
     assert out["dismissed"] is False and not session.committed
+
+
+# ── A landed task (verified branch, no PR approval filed) ─────
+
+LANDED = {"metadata": {"landed_branch": "lg/task-x"}}
+
+
+def test_a_dismissed_landed_task_has_the_dismissed_stage():
+    assert _stage(_task("completed", result=LANDED), []) == "landed"
+    dismissed = {"dismissed": {"by": "delegate", "at": "2026-12-02T00:00:00+00:00"}}
+    assert _stage(_task("completed", result=LANDED, props=dismissed), []) == DISMISSED
+
+
+async def test_a_landed_task_can_be_dismissed_and_keeps_its_branch(events, monkeypatch):
+    decisions: list = []
+
+    async def record_decision(_s, tenant_id, task_id, decision, *, decided_by, note=None):
+        decisions.append((tenant_id, task_id, decision, decided_by, note))
+        return True
+
+    async def close_for_task(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(dev_tasks.outcome_log, "record_decision", record_decision)
+    monkeypatch.setattr(dev_tasks.review_notices, "close_for_task", close_for_task)
+    task = _task("completed", result=LANDED)
+    session = _Session(task, [])
+    note = "auto-triage: tests already on race-app main"
+    out = await dismiss_task(
+        lambda: session, "raja", TASK, by="owner", note=note, decided_by="delegate"
+    )
+    assert out["dismissed"] is True and out["stage"] == DISMISSED
+    assert task.status == "completed" and task.result == LANDED  # nothing reverted
+    assert task.properties["dismissed"]["decided_by"] == "delegate" and session.committed
+    # The outcome row is kept; only a "dismissed" decision is appended to it.
+    assert decisions == [("raja", TASK, "dismissed", "delegate", note)]
+    ((_args, kw),) = events
+    assert kw["data"]["from_stage"] == "landed"
+
+
+async def test_a_landed_task_with_a_pending_approval_is_refused(events):
+    session = _Session(_task("completed", result=LANDED), [_approval()])
+    out = await dismiss_task(lambda: session, "raja", TASK, by="owner")
+    assert out["dismissed"] is False and not session.committed
+
+
+async def test_the_night_shift_drops_a_dismissed_landed_task(monkeypatch):
+    rows = [
+        {"id": "a", "title": "A", "status": "completed", "stage": "landed", "approvals": []},
+        {"id": "b", "title": "B", "status": "completed", "stage": DISMISSED, "approvals": []},
+    ]
+
+    async def _list(_session, _tenant, limit=300):
+        return rows
+
+    async def _reason(*_a, **_k):
+        return "landed without a PR approval"
+
+    monkeypatch.setattr(dev_tasks, "list_dev_tasks", _list)
+    monkeypatch.setattr(night_shift, "_waiting_reason", _reason)
+    rep = await night_shift.report(object(), "raja")
+    assert [w["id"] for w in rep["waiting"]] == ["a"]

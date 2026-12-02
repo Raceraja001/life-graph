@@ -69,7 +69,9 @@ DISMISSABLE_STATUSES = frozenset({"completed", "failed"})
 # pr_rejected: a failed task whose PR approval was already rejected by a
 # decision -- nothing is left to decide, so the owner (or a delegate) may
 # acknowledge it and it leaves the night shift's failed list.
-DISMISSABLE_STAGES = frozenset({"needs_review", "failed", "pr_rejected"})
+# landed: a verified branch with no PR approval filed (e.g. its change reached
+# main another way); dismissing only acknowledges it -- nothing is reverted.
+DISMISSABLE_STAGES = frozenset({"needs_review", "failed", "pr_rejected", "landed"})
 # A task parks at most this many times; the next rate limit fails it as before.
 MAX_PARKS_PER_TASK = 5
 
@@ -990,10 +992,10 @@ def _stage(task: AgentTask, approvals: list[Approval]) -> str:
         and (task.result or {}).get("metadata", {}).get("outcome") == NO_CHANGES
     ):
         return NO_CHANGES  # finished normally; the run said nothing needed changing
-    if (task.result or {}).get("metadata", {}).get("landed_branch"):
-        return "landed"  # verified branch, but no PR approval was filed
     if (getattr(task, "properties", None) or {}).get("dismissed"):
         return DISMISSED  # the owner acknowledged it (dismiss_task)
+    if (task.result or {}).get("metadata", {}).get("landed_branch"):
+        return "landed"  # verified branch, but no PR approval was filed
     if (task.result or {}).get("metadata", {}).get("needs_human") or any(
         a.status == "pending" for a in approvals
     ):
@@ -2008,7 +2010,9 @@ async def dismiss_task(
     decided_by: str | None = None,
 ) -> dict[str, Any] | None:
     """The owner's "dismiss": a finished task stuck in ``needs_review``,
-    ``failed`` or ``pr_rejected`` is acknowledged and leaves the waiting lists.
+    ``failed``, ``pr_rejected`` or ``landed`` is acknowledged and leaves the
+    waiting lists. A ``landed`` task's branch and outcome row are kept as they
+    are (only a ``dismissed`` decision is logged); nothing is reverted.
     A task the triage gate parked with a question (``park.awaits_answer``) is
     dropped: it leaves the park and ends ``cancelled``, never having run.
     A ``pr_rejected`` task's outcome row keeps its rejection (no ``dismissed``
