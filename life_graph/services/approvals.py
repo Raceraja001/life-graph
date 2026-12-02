@@ -30,11 +30,8 @@ from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.github_pr import FailingChecksError
 from life_graph.services.dev.local_merge import pr_mode
 from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
-<<<<<<< HEAD
 from life_graph.services.dev.outcomes import DevOutcomeRecorder
-=======
 from life_graph.services.dev.ui_mockup_decision import reason_of
->>>>>>> cd0b02d5 (Mockup-first for larger UI tasks: themed mockup, owner-only ui_mockup approval)
 from life_graph.services.memory import links, supersession
 from life_graph.services.notifications.decision_hash import decision_hash, matches
 
@@ -458,15 +455,12 @@ class ApprovalService:
             await self._apply_driver_deploy(appr, approve)
         elif appr.kind == "driver_plan":
             await self._apply_driver_plan(tenant_id, appr, approve)
-<<<<<<< HEAD
         elif appr.kind == objection_override.KIND:
             await self._apply_driver_objection(tenant_id, appr, approve, resolved_by)
-=======
         elif appr.kind == "ui_mockup":
             from life_graph.services.dev.ui_mockup_decision import apply_decision
 
             await apply_decision(self.session, tenant_id, appr, approve)
->>>>>>> cd0b02d5 (Mockup-first for larger UI tasks: themed mockup, owner-only ui_mockup approval)
         elif appr.kind == "model_adoption":
             # A free model that passed evaluation (services/llm/offers.py):
             # approving adds it to the cloud model list at once.

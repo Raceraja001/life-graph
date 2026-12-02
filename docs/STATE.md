@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-02 05:17 UTC` from `master` @ `0fac13a`
+Generated `2026-12-02 06:11 UTC` from `feat/ui-mockup-first` @ `a7935d64`
 
 ---
 
@@ -16,25 +16,25 @@ Generated `2026-12-02 05:17 UTC` from `master` @ `0fac13a`
 
 | | |
 |---|---|
-| HTTP operations | **461** across 398 paths, 50 tags |
+| HTTP operations | **463** across 400 paths, 50 tags |
 | Database tables | **104** |
 | Migrations | **74** (head: `074_push_log_success_checks`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **41** |
-| Config settings | **421** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7868** in 783 files |
+| Config settings | **426** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7910** in 785 files |
 | Dashboard pages | **23** |
-| Python | 645 files, 193,789 lines |
+| Python | 649 files, 195,473 lines |
 
 ---
 
 ## HTTP API
 
-461 operations, grouped by OpenAPI tag.
+463 operations, grouped by OpenAPI tag.
 
-### `drivers` — 45
+### `drivers` — 47
 
 | Method | Path | Summary |
 |---|---|---|
@@ -76,6 +76,8 @@ Generated `2026-12-02 05:17 UTC` from `master` @ `0fac13a`
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/events/stream` | The task's live session as Server-Sent Events (resumes from Last-Event-ID) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/messages` | A dev task's steering messages |
 | POST | `/api/v1/kernel/drivers/tasks/{task_id}/messages` | Send a steering message to a queued or running dev task (owner) |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/mockup` | The themed mockup a dev task made before implementing (mockup-first) |
+| GET | `/api/v1/kernel/drivers/tasks/{task_id}/mockup/{artifact_id}` | One mockup artifact: a screenshot (PNG) or the offline HTML file |
 | POST | `/api/v1/kernel/drivers/tasks/{task_id}/resume` | Resume a parked dev task now, without waiting for its reset (owner) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/review-stages` | Every review-stage result of a dev task, and the latest per stage |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/risk` | The risk report of a dev task's change |
@@ -1148,16 +1150,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 613 | 6774 |
+| `tests/unit/` | 615 | 6816 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **783** | **7868** |
+| **total** | **785** | **7910** |
 
 ---
 
 ## Configuration
 
-421 settings, all overridable by environment variable.
+426 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1423,6 +1425,11 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_CODE_CONTEXT_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_TEST_CONTEXT_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_UI_CONTEXT_ENABLED` | `True` |
+| `LIFE_GRAPH_DRIVER_UI_MOCKUP_ENABLED` | `True` |
+| `LIFE_GRAPH_DRIVER_UI_MOCKUP_MIN_FILES` | `3` |
+| `LIFE_GRAPH_DRIVER_UI_MOCKUP_ASTRYX_VERSION` | `'0.7.17'` |
+| `LIFE_GRAPH_DRIVER_UI_MOCKUP_API_VERSION` | `1` |
+| `LIFE_GRAPH_DRIVER_UI_MOCKUP_TIMEOUT` | `300` |
 | `LIFE_GRAPH_DRIVER_TESTS_START_RUNG` | `'local:ollama_chat/gpt-oss:20b'` |
 | `LIFE_GRAPH_DRIVER_TRIAGE_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_TRIAGE_MODEL` | `'ollama_chat/qwen3:14b'` |
