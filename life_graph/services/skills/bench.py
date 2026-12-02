@@ -505,21 +505,23 @@ async def _night_shift_open(session: AsyncSession, tenant_id: str) -> bool:
     return bool(n)
 
 
+def _waiting_filter(tenant_id: str) -> tuple:
+    """The WHERE clause of :func:`_others_waiting` (kept apart so it can be tested)."""
+    return (
+        AgentTask.tenant_id == tenant_id,
+        AgentTask.properties["kind"].astext == "dev_task",
+        (AgentTask.status == "queued")
+        | (AgentTask.status.in_(_OPEN) & (AgentTask.properties["origin"].astext == ORIGIN)),
+    )
+
+
 async def _others_waiting(session: AsyncSession, tenant_id: str) -> bool:
-    """Any dev task of the tenant waiting or a benchmark run still open."""
-    n = (
-        await session.execute(
-            select(func.count()).where(
-                AgentTask.tenant_id == tenant_id,
-                AgentTask.properties["kind"].astext == "dev_task",
-                AgentTask.status.in_(("queued", "parked"))
-                | (
-                    (AgentTask.status == "running")
-                    & (AgentTask.properties["origin"].astext == ORIGIN)
-                ),
-            )
-        )
-    ).scalar()
+    """Any dev task of the tenant queued, or a benchmark run still open.
+
+    A parked task (waiting for the owner or a plan limit) does not count: it may
+    wait for days and is not ahead of anything in the runner's queue.
+    """
+    n = (await session.execute(select(func.count()).where(*_waiting_filter(tenant_id)))).scalar()
     return bool(n)
 
 

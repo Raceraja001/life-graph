@@ -80,7 +80,9 @@ def test_an_inconclusive_check_is_not_a_failure():
 
 def test_skill_used_from_the_run_log():
     assert bench.skill_used([("Skill", '{"skill": "race-ui"}')], "race-ui")
-    assert bench.skill_used([("Read", '{"file_path": "/tmp/.claude/skills/race-ui/SKILL.md"}')], "race-ui")
+    assert bench.skill_used(
+        [("Read", '{"file_path": "/tmp/.claude/skills/race-ui/SKILL.md"}')], "race-ui"
+    )
     assert not bench.skill_used([("Skill", '{"skill": "race-ui-extra"}')], "race-ui")
     assert not bench.skill_used([("Read", '{"file_path": "/work/a.tsx"}')], "race-ui")
 
@@ -185,3 +187,19 @@ def test_morning_report_line_and_need():
     )  # fmt: skip
     assert lines == ["Skills: race-ui -> trial (admitted)."]
     assert needs[0]["kind"] == "skills" and "accessibility, race-ui" in needs[0]["label"]
+
+
+def test_a_parked_task_does_not_hold_the_benchmark():
+    from sqlalchemy import select
+    from sqlalchemy.dialects import postgresql
+
+    from life_graph.models.db import AgentTask
+
+    sql = str(
+        select(AgentTask.id)
+        .where(*bench._waiting_filter("t"))
+        .compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})
+    )
+    assert "agent_tasks.status = 'queued'" in sql
+    # parked only counts for a benchmark run of its own
+    assert "'parked'" in sql and "skill_bench" in sql
