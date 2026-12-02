@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-02 06:11 UTC` from `feat/ui-mockup-first` @ `a7935d64`
+Generated `2026-12-02 06:28 UTC` from `feat/ui-mockup-first` @ `b2f052f1`
 
 ---
 
