@@ -159,6 +159,26 @@ function measure(opts) {
   return out;
 }
 
+/** Runs in the page: headings and controls with their text and position, for the mockup
+ * comparison (the same list ui_check/mockup.cjs takes from the approved mockup). */
+function landmarks(max) {
+  const sel = "h1,h2,h3,h4,[role=heading],button,[role=button],a[href],input:not([type=hidden]),select,textarea,[role=tab],[role=switch]";
+  const out = [];
+  for (const el of document.querySelectorAll(sel)) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    const s = getComputedStyle(el);
+    if (s.visibility === "hidden" || s.display === "none") continue;
+    const text = (el.getAttribute("aria-label") || el.innerText || el.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    if (!text) continue;
+    const tag = el.tagName.toLowerCase();
+    const role = el.getAttribute("role") || (/^h\d$/.test(tag) ? "heading" : tag === "a" ? "link" : tag);
+    out.push({ role, text, y: Math.round(r.top + window.scrollY) });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 async function runSteps(page, steps) {
   for (const step of steps || []) {
     if (step.click) await page.locator(step.click).first().click({ timeout: STEP_TIMEOUT });
@@ -220,6 +240,7 @@ async function render(browser, plan, route, width, scheme) {
   const findings = [];
   let axeDropped = 0;
   let shot = null;
+  let marks = null;
   try {
     await page.goto(new URL(route.path || "/", plan.base_url).href, { waitUntil: "load", timeout: NAV_TIMEOUT });
     if (route.wait_for || plan.wait_for) await page.locator(route.wait_for || plan.wait_for).first().waitFor({ timeout: NAV_TIMEOUT });
@@ -270,6 +291,7 @@ async function render(browser, plan, route, width, scheme) {
       }
       for (const e of new Set(errors)) findings.push({ check: "console", key: `console|${consoleKey(e)}`, element: "console", size: "", detail: e.replace(/\s+/g, " ").slice(0, 300) });
     }
+    if (plan.landmarks && phone) marks = await page.evaluate(landmarks, 200);
     if (plan.shots && phone && (!plan.shot_routes || plan.shot_routes.includes(route.name))) shot = (await page.screenshot({ fullPage: false })).toString("base64");
   } catch (err) {
     findings.push({ check: "render", key: "render", element: route.path || "/", size: "", detail: `could not render: ${String(err && err.message ? err.message : err).split("\n")[0].slice(0, 300)}` });
@@ -277,7 +299,7 @@ async function render(browser, plan, route, width, scheme) {
     await context.close();
   }
   const capped = findings.slice(0, MAX_FINDINGS_PER_RENDER).map((f) => ({ route: route.name, viewport: `${width}px ${scheme}`, ...f }));
-  return { label, route: route.name, width, scheme, findings: capped, dropped: axeDropped + Math.max(0, findings.length - capped.length), shot };
+  return { label, route: route.name, width, scheme, findings: capped, dropped: axeDropped + Math.max(0, findings.length - capped.length), shot, ...(marks ? { landmarks: marks } : {}) };
 }
 
 async function main() {

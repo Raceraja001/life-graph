@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from life_graph.config import settings
-from life_graph.services.dev import sandbox, ui_artifacts, ui_recipe
+from life_graph.services.dev import sandbox, ui_artifacts, ui_mockup, ui_recipe
 from life_graph.services.dev.verifiers import (
     _HARDENED_GIT,
     _bun_plan,
@@ -88,7 +88,9 @@ def _changed(workdir: Path) -> list[str]:
     return [f.relative_to(workdir).as_posix() for f in _changed_files(workdir)]
 
 
-def build_plan(recipe: dict[str, Any], routes: list[dict[str, Any]], *, mode: str) -> dict:
+def build_plan(
+    recipe: dict[str, Any], routes: list[dict[str, Any]], *, mode: str, landmarks: bool = False
+) -> dict:
     """The JSON plan check.cjs runs. *mode* "check" renders every width and
     scheme; the screenshots are taken at phone width either way."""
     return {
@@ -107,6 +109,9 @@ def build_plan(recipe: dict[str, Any], routes: list[dict[str, Any]], *, mode: st
         "shots": True,
         "shot_routes": [r["name"] for r in routes[: ui_recipe.MAX_SHOT_ROUTES]],
         "mode": mode,
+        # An approved mockup (services/dev/ui_mockup.py): also list each phone render's
+        # headings and controls, to compare with the mockup's.
+        "landmarks": landmarks,
     }
 
 
@@ -265,6 +270,20 @@ async def _deps(workdir: Path, ctx: dict) -> dict[str, Any]:
     return {}
 
 
+def mockup_match(
+    mockup_marks: list[dict[str, Any]] | None, renders: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """The approved mockup's headings and controls against the phone renders, where it
+    can (ui_mockup.compare_landmarks). Sample data differs from live data: a hint for the
+    owner and the bounce, never a failure."""
+    if not mockup_marks:
+        return None
+    rendered = [
+        m for r in renders if r.get("width") == PHONE_WIDTH for m in r.get("landmarks") or []
+    ]
+    return ui_mockup.compare_landmarks(mockup_marks, rendered)
+
+
 async def run_check(
     workdir: Path, ctx: dict, recipe: dict[str, Any], plan: dict[str, Any]
 ) -> tuple[dict[str, Any] | None, str]:
@@ -397,10 +416,13 @@ async def verify(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
         return None, {"note": "UI not checked: the UI check runs only in the docker sandbox"}
     routes = ui_recipe.affected_routes(recipe, changed_ui)
     shot_routes = [r["name"] for r in routes[: ui_recipe.MAX_SHOT_ROUTES]]
+    # An approved mockup's phone landmarks (drivers/mockup_step.py): compared below.
+    mockup_marks = ctx.get("ui_mockup_landmarks") or None
     try:
         after, tail = await run_check(
-            workdir, ctx, recipe, build_plan(recipe, routes, mode="check")
-        )
+            workdir, ctx, recipe,
+            build_plan(recipe, routes, mode="check", landmarks=bool(mockup_marks)),
+        )  # fmt: skip
     except sandbox.SandboxUnavailableError as exc:
         return None, {"note": f"UI not checked: {exc}", "sandbox": "docker"}
     if after is None or not after.get("ok"):
@@ -464,6 +486,9 @@ async def verify(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
     }
     if known:
         evidence["known_before_change"] = len(known)
+    match = mockup_match(mockup_marks, renders)
+    if match:
+        evidence["mockup_match"] = match
     if introduced:
         evidence["findings"] = format_findings(introduced)
         evidence["hint"] = (

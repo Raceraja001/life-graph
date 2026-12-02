@@ -37,6 +37,7 @@ from life_graph.models.db import AgentTask, Approval
 from life_graph.services.approvals import (
     ApprovalActionError,
     ApprovalAlreadyResolvedError,
+    ApprovalReasonRequiredError,
     ApprovalService,
     ApprovalStaleError,
 )
@@ -173,6 +174,9 @@ async def _resolve(
     except OwnerOnlyApprovalError as exc:
         await session.rollback()
         raise HTTPException(status_code=403, detail=str(exc)) from None
+    except ApprovalReasonRequiredError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from None
     except ApprovalStaleError:
         await session.rollback()
         raise HTTPException(status_code=409, detail=STALE_DIFF) from None

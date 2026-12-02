@@ -73,6 +73,28 @@ watch. On 2026-10-13 a human had to rescue it from:
    - `design_system` (registry) grounds UI tasks: the dispatcher appends the project's token
      names, the components the target uses and one sibling page (`services/dev/ui_target.py`),
      within the test-target budget, from the worktree and registry only.
+6c. **Mockup-first for larger UI tasks (2026-12-02, same research, wave 2).**
+   - Step 4m (`drivers/mockup_step.py`, after triage): a UI task that names
+     `driver_ui_mockup_min_files`+ UI files, is a new page or redesign, asks for a mockup, or
+     was created with `mockup_first: true` (`POST /kernel/drivers/tasks`) first runs the driver
+     on one mockup page under `<ui_root>/mockups/`, built from the real components it changes
+     with sample data and wrapped in the project's `design_system.frame_path` (its theme).
+   - `services/dev/ui_mockup.py` exports it with the project's own Astryx CLI
+     (`astryx experimental export`, pinned to `driver_ui_mockup_astryx_version` and JSON
+     `apiVersion` `driver_ui_mockup_api_version`; anything else is refused) and screenshots it
+     at 390px and 1440px in the `verifier-ui` sandbox (`ui_check/mockup.cjs`, no network,
+     worktree read-only). The HTML and PNGs are `dev_task_artifacts` (kinds `mockup_html`,
+     `mockup`; `GET /kernel/drivers/tasks/{id}/mockup[/{artifact}]`, the HTML served under a
+     sandbox CSP). The task parks (`park.reason = "ui_mockup"`) on a `ui_mockup` approval.
+   - Only the owner decides it (`services/approvals.OWNER_ONLY_KINDS`, 403 for a delegate). A
+     reject needs a reason (422 without): the first sends the task back for one revision with
+     that reason, the second dismisses it (`services/dev/ui_mockup_decision.py`).
+   - Approved: the next run gets the mockup's source back from the exported file
+     (`astryx experimental import`, `ui_check/mockup_import.cjs`, which also flags hand edits)
+     and its landmarks in the packet; `ui_geometry` compares the phone renders with the
+     mockup's headings and controls (`mockup_match`, a hint on the PR approval, never a gate).
+   - A project without an exporting design system records "mockup unavailable: <why>" and the
+     task proceeds as before; so does a mockup run or export that fails.
 
 ### Phase 2 — Engines and hands-off approvals — BUILT
 7. **OpenCode driver.** `opencode run` headless **on the host** (bash denied, allowlisted

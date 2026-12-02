@@ -36,6 +36,7 @@ from life_graph.drivers.dispatch_stats import MAX_WIP_PER_PROJECT, MAX_WIP_PER_T
 from life_graph.drivers.execution_guard import recover_interrupted_dispatch
 from life_graph.models.db import AgentTask, Approval, VerificationRun
 from life_graph.services.dev import kept_diff, outcome_log, review_notices, task_events
+from life_graph.services.dev.ui_mockup import view as ui_mockup_view
 from life_graph.services.notifications.decision_hash import diff_hash as _diff_hash
 
 if TYPE_CHECKING:
@@ -1105,6 +1106,9 @@ def serialize(task: AgentTask, approvals: list[Approval]) -> dict[str, Any]:
         # The one question a parked task asks the owner ({text, options?,
         # asked_by: "triage", verdict, asked_at}; drivers/triage_step.py).
         "question": props.get("question") if task.status == PARKED else None,
+        # Mockup-first (services/dev/ui_mockup.py): state, why, revision, its
+        # approval and artifacts; no landmarks or source.
+        "ui_mockup": ui_mockup_view(props.get("ui_mockup")),
         # The readiness / bug triage verdict, without the test's source.
         "triage": _triage_view(props.get("triage")),
         # Whether continue_task can resume this task's session (no paths here).
@@ -1888,7 +1892,7 @@ def _unpark(task: AgentTask, note: str, *, now: datetime, start_now: bool = Fals
     props = dict(task.properties or {})
     park = props.pop("park", None) or {}
     props["unparked"] = {"at": now.isoformat(), "resume_at": park.get("resume_at"), "note": note}
-    if park.get("awaits_answer") and start_now:
+    if park.get("awaits_answer") and start_now and park.get("reason") != "ui_mockup":
         # The owner resumed a task triage parked: their call, so the next run
         # skips triage (drivers/triage_step.py) and carries any answer given.
         props["triage"] = {**(props.get("triage") or {}), "resumed_by_owner": now.isoformat()}

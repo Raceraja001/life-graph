@@ -210,7 +210,8 @@ async def push_image(
     *,
     now: datetime | None = None,
 ) -> tuple[str, str] | None:
-    """``(artifact_id, token)`` for the task's "after" phone shot, or None.
+    """``(artifact_id, token)`` for the task's "after" phone shot (else its phone
+    mockup), or None.
 
     Prefers the dark render of the first route. The token is minted here and
     only its hash stored; it expires with the push's buttons. The caller commits.
@@ -218,9 +219,23 @@ async def push_image(
     if not task_id:
         return None
     rows = [r for r in await list_for_task(session, tenant_id, task_id) if r.phase == "after"]
+    rows.sort(key=lambda r: (r.scheme != "dark", r.route))
+    if not rows:
+        # A task waiting on its mockup (services/dev/ui_mockup.py): the phone mockup.
+        rows = list(
+            (
+                await session.execute(
+                    select(DevTaskArtifact).where(
+                        DevTaskArtifact.tenant_id == tenant_id,
+                        DevTaskArtifact.task_id == str(task_id),
+                        DevTaskArtifact.kind == "mockup",
+                    )
+                )
+            ).scalars()
+        )
+        rows.sort(key=lambda r: r.width)
     if not rows:
         return None
-    rows.sort(key=lambda r: (r.scheme != "dark", r.route))
     row = rows[0]
     token = secrets.token_urlsafe(24)
     row.share_token_hash = _hash(token)
