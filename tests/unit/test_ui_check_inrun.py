@@ -199,10 +199,14 @@ async def test_the_driver_mounts_ui_check_for_ui_tasks_only(
         assert req.tmp_size == settings.driver_ui_check_tmp_size
         prompt = req.command[req.command.index("--append-system-prompt") + 1]
         assert "REQUIRED" in prompt and "`ui-check`" in prompt
+        settings_json = json.loads(req.command[req.command.index("--settings") + 1])
+        hook = settings_json["hooks"]["Stop"][0]["hooks"][0]
+        assert hook["command"] == "/usr/local/bin/ui-check --stop-gate"
         assert not req.ui_check.exists()  # unstaged after the run
         assert not (tmp_path / ".ui-check").exists()  # shots never reach the review
     else:
         assert req.ui_check is None and req.tmp_size == "512m"
+        assert "--settings" not in req.command
     assert result.metadata.get("ui_check") is mounted
 
 
@@ -263,6 +267,48 @@ def test_findings_are_shared_with_the_verifier():
 
     assert ui_geometry.format_findings is findings.format_findings
     assert ui_geometry.new_findings is findings.new_findings
+
+
+# ── the Stop hook gate ─────────────────────────────────────
+
+
+@pytest.fixture
+def gate_repo(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    (work / "src").mkdir(parents=True)
+    (work / "src" / "Card.tsx").write_text("export const A = 1;\n")
+    _git(work, "init", "-q")
+    _git(work, "add", ".")
+    _git(work, "commit", "-qm", "base")
+    state = tmp_path / "state"
+    state.mkdir()
+    monkeypatch.setattr(cli, "WORK", work)
+    monkeypatch.setattr(cli, "STATE", state)
+    from life_graph.services.dev import ui_recipe
+
+    return work, state, ui_recipe.validate(RECIPE)
+
+
+def test_the_gate_lets_a_run_without_ui_changes_finish(gate_repo):
+    _work, _state, recipe = gate_repo
+    assert cli.stop_gate(recipe, "{}") == 0
+
+
+def test_the_gate_sends_an_unchecked_ui_change_back_once(gate_repo, capsys):
+    work, state, recipe = gate_repo
+    (work / "src" / "Card.tsx").write_text("export const A = 2;\n")
+    assert cli.stop_gate(recipe, '{"stop_hook_active": false}') == 2
+    assert "Run `ui-check` now" in capsys.readouterr().err
+    # The CLI already sent it back once: never a loop.
+    assert cli.stop_gate(recipe, '{"stop_hook_active": true}') == 0
+    # Checked in this exact state: it may finish.
+    fp = cli.fingerprint(cli.changed_files())
+    (state / "calls.jsonl").write_text(json.dumps({"fingerprint": fp}) + "\n")
+    assert cli.stop_gate(recipe, "{}") == 0
+    # Edited again after the check: back to unchecked.
+    (work / "src" / "Card.tsx").write_text("export const A = 3;\n")
+    os.utime(work / "src" / "Card.tsx", (1, 1))
+    assert cli.stop_gate(recipe, "{}") == 2
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
