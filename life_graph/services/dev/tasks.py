@@ -2028,59 +2028,85 @@ async def dismiss_task(
     when it cannot be dismissed (still running, another stage, already
     dismissed, or a pending approval the owner should decide instead).
     """
-    pk = uuid.UUID(task_id)
-    task_id = str(pk)
     async with session_factory() as session:
-        task = (
-            await session.execute(
-                select(AgentTask)
-                .where(AgentTask.id == pk, AgentTask.tenant_id == tenant_id, _kind_filter())
-                .with_for_update()
-            )
-        ).scalar_one_or_none()
-        if task is None:
-            return None
-        approvals = (await _approvals_by_task(session, tenant_id, [task_id])).get(task_id, [])
-        stage = _stage(task, approvals)
-        refusal = {"id": task_id, "status": task.status, "stage": stage, "dismissed": False}
-        # Parked by the triage gate, waiting for the owner's answer: never ran,
-        # so dropping it is a dismissal too (the questions API's drop option).
-        awaiting = task.status == PARKED and bool(
-            ((task.properties or {}).get("park") or {}).get("awaits_answer")
+        state = await dismiss_in_session(
+            session, tenant_id, task_id, by=by, note=note, decided_by=decided_by
         )
-        if not awaiting and (
-            task.status not in DISMISSABLE_STATUSES or stage not in DISMISSABLE_STAGES
-        ):
-            return {**refusal, "reason": f"Dev task is {task.status} at stage {stage}"}
-        if any(a.status == "pending" for a in approvals):
-            return {**refusal, "reason": "Dev task has a pending approval; decide that instead"}
-        who = decided_by if decided_by in outcome_log.DECIDERS else outcome_log.decided_by_for(by)
-        now = datetime.now(UTC)
-        record = {"by": by, "decided_by": who, "at": now.isoformat(), "note": note}
-        props = {**(task.properties or {}), "dismissed": record}
-        if awaiting:
-            # Off the park (release_parked never sees it again), finished as cancelled.
-            props.pop("park", None)
-            task.status = "cancelled"
-            task.completed_at = now
-            task.status_history = _history(task, "cancelled", note or "dismissed while parked")
-        task.properties = props
-        if stage != "pr_rejected":
-            # A rejected PR already settled the outcome row (owner_decision
-            # pr_rejected, and who rejected it): acknowledging it later must
-            # not overwrite that decision or its decider.
-            await outcome_log.record_decision(
-                session, tenant_id, task_id, "dismissed", decided_by=who, note=note
-            )
+        if state is None or not state.get("dismissed"):
+            return state
         await session.commit()
-        data = serialize(task, approvals)
+    task_id = state["id"]
+    record = state["dismissal"]
     task_events.emit(
         tenant_id, task_id, "dismissed", note or "dismissed by the owner",
-        data={**record, "from_stage": stage}, source="api",
+        data={**record, "from_stage": state["from_stage"]}, source="api",
     )  # fmt: skip
     # Its "review task X" notices are obsolete now (services/dev/review_notices.py).
     await review_notices.close_for_task(session_factory, tenant_id, task_id)
-    return {**data, "dismissed": True, "dismissal": record}
+    return state
+
+
+async def dismiss_in_session(
+    session: AsyncSession,
+    tenant_id: str,
+    task_id: str,
+    *,
+    by: str,
+    note: str | None = None,
+    decided_by: str | None = None,
+) -> dict[str, Any] | None:
+    """:func:`dismiss_task`'s checks and writes in the caller's *session*, uncommitted.
+
+    Also used when the owner rejects a ``driver_objection`` approval
+    (services/approvals.py), in the same transaction as that decision. Returns
+    what :func:`dismiss_task` returns plus ``from_stage``; emits nothing (the
+    caller emits after its commit).
+    """
+    pk = uuid.UUID(task_id)
+    task_id = str(pk)
+    task = (
+        await session.execute(
+            select(AgentTask)
+            .where(AgentTask.id == pk, AgentTask.tenant_id == tenant_id, _kind_filter())
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if task is None:
+        return None
+    approvals = (await _approvals_by_task(session, tenant_id, [task_id])).get(task_id, [])
+    stage = _stage(task, approvals)
+    refusal = {"id": task_id, "status": task.status, "stage": stage, "dismissed": False}
+    # Parked by the triage gate, waiting for the owner's answer: never ran,
+    # so dropping it is a dismissal too (the questions API's drop option).
+    awaiting = task.status == PARKED and bool(
+        ((task.properties or {}).get("park") or {}).get("awaits_answer")
+    )
+    if not awaiting and (
+        task.status not in DISMISSABLE_STATUSES or stage not in DISMISSABLE_STAGES
+    ):
+        return {**refusal, "reason": f"Dev task is {task.status} at stage {stage}"}
+    if any(a.status == "pending" for a in approvals):
+        return {**refusal, "reason": "Dev task has a pending approval; decide that instead"}
+    who = decided_by if decided_by in outcome_log.DECIDERS else outcome_log.decided_by_for(by)
+    now = datetime.now(UTC)
+    record = {"by": by, "decided_by": who, "at": now.isoformat(), "note": note}
+    props = {**(task.properties or {}), "dismissed": record}
+    if awaiting:
+        # Off the park (release_parked never sees it again), finished as cancelled.
+        props.pop("park", None)
+        task.status = "cancelled"
+        task.completed_at = now
+        task.status_history = _history(task, "cancelled", note or "dismissed while parked")
+    task.properties = props
+    if stage != "pr_rejected":
+        # A rejected PR already settled the outcome row (owner_decision
+        # pr_rejected, and who rejected it): acknowledging it later must
+        # not overwrite that decision or its decider.
+        await outcome_log.record_decision(
+            session, tenant_id, task_id, "dismissed", decided_by=who, note=note
+        )
+    data = serialize(task, approvals)
+    return {**data, "dismissed": True, "dismissal": record, "from_stage": stage}
 
 
 async def list_parked(session: AsyncSession, tenant_id: str) -> list[dict[str, Any]]:

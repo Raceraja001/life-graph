@@ -285,6 +285,9 @@ class AutonomyRoundsMixin:
                 "review_stage": stage_name,
             },
         )
+        await self._file_objection_approval(
+            run, f"review stage '{stage_name}'", "objected", concern
+        )
         await self._persist_review_results(run)
 
     async def _review_fix_failed(self, run: _DispatchRun, stage_name: str) -> None:

@@ -14,8 +14,10 @@ from life_graph.config import settings
 from life_graph.core.events import EventType
 from life_graph.drivers.plan_spec import _PLAN_SPEC_MAX_CHARS, _parse_tasks
 from life_graph.models.db import Approval
+from life_graph.services.dev import objection_override
 from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.change_policy import describe_change, second_opinion
+from life_graph.services.dev.github_pr import _git
 from life_graph.services.dev.ui_recipe import ui_review
 
 if TYPE_CHECKING:
@@ -93,6 +95,61 @@ class ApprovalFilingMixin:
             )
         except Exception:
             logger.warning("Failed to create dissent approval entry", exc_info=True)
+
+    async def _file_objection_approval(
+        self, run: Any, reviewer: str, verdict: str, objection: str | None
+    ) -> None:
+        """File a ``driver_objection`` approval: the owner may overrule *reviewer*.
+
+        For a task whose checks passed and whose review objected or asked for
+        a person (services/dev/objection_override.py). Approving it lands the
+        kept diff; rejecting dismisses the task. Not for a team worker (its
+        integration task is reviewed) or a continuation (its branch and PR
+        already exist). Best-effort: a failure leaves the task in
+        ``needs_review``, dismissible as before.
+        """
+        if (
+            run.handoff == "branch"
+            or run.continuation_round
+            or not run.worktree_origin
+            or run.result is None
+        ):
+            return
+        try:
+            ctx = run.packet.project_context if run.packet is not None else {}
+            base_branch = ctx.get("base_branch") or None
+            if not base_branch:
+                code, out, _ = await _git(
+                    run.worktree_origin, "symbolic-ref", "--short", "-q", "HEAD"
+                )
+                base_branch = out if code == 0 and out else None
+            payload = objection_override.build_payload(
+                task_id=str(run.task_id),
+                driver=run.driver.name,
+                instruction=run.instruction,
+                summary=run.result.output,
+                repo_path=str(run.worktree_origin),
+                project_id=str(run.project_uuid) if run.project_uuid else None,
+                base_branch=base_branch,
+                checks=run.verify_chain,
+                reviewer=reviewer,
+                verdict=verdict,
+                objection=objection or "unspecified concern",
+            )
+            appr = await objection_override.file_approval(run.session, run.tenant_id, payload)
+        except Exception:
+            logger.warning("Failed to file objection approval for %s", run.task_id, exc_info=True)
+            return
+        await self._emit(
+            EventType.APPROVAL_FILED,
+            {
+                "tenant_id": run.tenant_id,
+                "kind": objection_override.KIND,
+                "approval_id": str(appr.id) if appr.id else None,
+                "title": appr.title,
+                "detail": appr.detail,
+            },
+        )
 
     async def _create_plan_approval(
         self,

@@ -24,10 +24,13 @@ from life_graph.core.events import EventType, event_bus
 from life_graph.core.tenant import get_scoped
 from life_graph.models.db import Approval, Memory, Project
 from life_graph.self_improving.models import OptimizationRun, PromptVersion
-from life_graph.services.dev import flaky_ci, review_lessons, teams
+from life_graph.services.dev import flaky_ci, objection_override, review_lessons, task_events, teams
+from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.github_pr import FailingChecksError
+from life_graph.services.dev.local_merge import pr_mode
 from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
+from life_graph.services.dev.outcomes import DevOutcomeRecorder
 from life_graph.services.memory import links, supersession
 from life_graph.services.notifications.decision_hash import decision_hash, matches
 
@@ -109,11 +112,20 @@ class ApprovalStaleError(Exception):
 # item in a new status would vanish from all of them exactly when it needs the
 # owner's attention; ``ck_approvals_status`` would also need a migration.
 DURABLE_CLAIM_KINDS = frozenset(
-    {"driver_pr", "driver_merge", "driver_deploy", "driver_plan", "autonomous_action"}
+    {
+        "driver_pr",
+        "driver_merge",
+        "driver_deploy",
+        "driver_plan",
+        "driver_objection",
+        "autonomous_action",
+    }
 )
 # Re-running is harmless and detects "already done": pushing the same commit,
 # finding the open PR, merging an already-merged PR (github_pr.py, local_merge.py).
-IDEMPOTENT_KINDS = frozenset({"driver_pr", "driver_merge"})
+# driver_objection reuses its task branch when it already holds the kept change
+# (services/dev/objection_override.prepare_landing), then runs driver_pr's path.
+IDEMPOTENT_KINDS = frozenset({"driver_pr", "driver_merge", "driver_objection"})
 # ApprovalActionError is only raised before anything was done (payload or
 # project checks), so a "failed" attempt is safe to run again.
 FAILS_BEFORE_EFFECT_KINDS = frozenset({"driver_plan"})
@@ -302,12 +314,13 @@ class ApprovalService:
         who = decided_by if decided_by in DECIDERS else decided_by_for(resolved_by)
         # A change to the rules agents follow (review lessons into AGENTS.md)
         # lands only on the owner's own approval (services/dev/review_lessons.py).
-        if (
-            approve
-            and who != "owner"
-            and await review_lessons.owner_only_task(self.session, tenant_id, appr)
-        ):
-            raise review_lessons.OwnerOnlyApprovalError(review_lessons.OWNER_ONLY)
+        if approve and who != "owner":
+            # Overruling a reviewer's objection is the person's call alone
+            # (services/dev/objection_override.py).
+            if appr.kind == objection_override.KIND:
+                raise review_lessons.OwnerOnlyApprovalError(objection_override.OWNER_ONLY)
+            if await review_lessons.owner_only_task(self.session, tenant_id, appr):
+                raise review_lessons.OwnerOnlyApprovalError(review_lessons.OWNER_ONLY)
         appr.payload = {**(appr.payload or {}), "decided_by": who}
         if appr.kind == "autonomous_action":
             await self._check_queue_agrees(tenant_id, appr, approve)
@@ -425,6 +438,8 @@ class ApprovalService:
             await self._apply_driver_deploy(appr, approve)
         elif appr.kind == "driver_plan":
             await self._apply_driver_plan(tenant_id, appr, approve)
+        elif appr.kind == objection_override.KIND:
+            await self._apply_driver_objection(tenant_id, appr, approve, resolved_by)
         elif appr.kind == "model_adoption":
             # A free model that passed evaluation (services/llm/offers.py):
             # approving adds it to the cloud model list at once.
@@ -459,6 +474,85 @@ class ApprovalService:
         except InvalidRequestError:
             # Deleted between the read and the lock.
             raise LookupError(str(appr.id)) from None
+
+    async def _apply_driver_objection(
+        self, tenant_id: str, appr: Approval, approve: bool, resolved_by: str | None
+    ) -> None:
+        """Overrule a reviewer's objection and land the task (approve), or dismiss it.
+
+        Approve (owner only, checked in :meth:`resolve`): the task's kept diff
+        goes onto its branch and a ``driver_pr`` approval for it is filed and
+        approved at once by the same decision, so the PR / local merge and
+        everything that follows it (merge approval, outcome log, task stage)
+        run exactly as for a task the reviewer let through. The objection and
+        the owner's reason (the note, or :data:`objection_override.DEFAULT_REASON`)
+        are recorded. Failures raise :class:`ApprovalActionError` with nothing
+        landed; the item stays pending.
+
+        Reject: the task is dismissed (``properties.dismissed``, stage ``dismissed``).
+        """
+
+        payload = appr.payload or {}
+        task_id = str(payload.get("task_id") or appr.source_ref or "")
+        who = payload.get("decided_by") or decided_by_for(resolved_by)
+        note = (appr.resolution_note or "").strip() or None
+        if not approve:
+            state = await dev_tasks.dismiss_in_session(
+                self.session, tenant_id, task_id, by=resolved_by or "owner",
+                note=note or "reviewer objection upheld", decided_by=who,
+            )  # fmt: skip
+            if state is not None and state.get("dismissed"):
+                task_events.emit(
+                    tenant_id, task_id, "dismissed", "reviewer objection upheld; task dismissed",
+                    data={**state["dismissal"], "from_stage": state["from_stage"]},
+                    source="approvals",
+                )  # fmt: skip
+            elif state is not None:
+                logger.info("Objection rejected; task %s not dismissed: %s", task_id, state)
+            return
+
+        reason = note or objection_override.DEFAULT_REASON
+        try:
+            pr_payload = await objection_override.prepare_landing(
+                self.session, appr, reason=reason, decided_by=who
+            )
+        except objection_override.ObjectionLandingError as exc:
+            raise ApprovalActionError(str(exc)) from exc
+        local = await self._is_local(pr_payload.get("project_id"), tenant_id)
+        pr_appr = Approval(
+            tenant_id=tenant_id,
+            kind="driver_pr",
+            title=f"{'Merge' if local else 'Open PR'} (objection overruled): "
+            f"{(pr_payload.get('instruction') or task_id).strip().splitlines()[0][:80]}",
+            detail=f"Filed and approved by the owner's overruling of approval {appr.id}.",
+            source="driver",
+            source_ref=task_id,
+            payload=pr_payload,
+        )
+        self.session.add(pr_appr)
+        await self.session.flush()
+        pr_appr.resolution_note = f"Reviewer objection overruled: {reason}"
+        await self._apply_driver_pr(pr_appr, True)
+        now = datetime.now(UTC)
+        pr_appr.status = "approved"
+        pr_appr.resolved_at = now
+        pr_appr.resolved_by = resolved_by
+        pr_appr.payload = {**(pr_appr.payload or {}), "decided_by": who}
+        record = pr_payload["overruled_objection"]
+        appr.payload = {
+            **payload,
+            "overruled": record,
+            "pr_approval_id": str(pr_appr.id),
+            **{k: pr_appr.payload[k] for k in ("pr_url", "merge_commit") if k in pr_appr.payload},
+        }
+        outcome = pr_appr.resolution_note.splitlines()[-1]
+        appr.resolution_note = f"{note}\n{outcome}" if note else outcome
+        await objection_override.record_on_task(self.session, tenant_id, task_id, record)
+        await self.session.flush()
+        await DevOutcomeRecorder.handle(self.session, str(pr_appr.id))
+
+    async def _is_local(self, project_id: Any, tenant_id: str) -> bool:
+        return await pr_mode(self.session, project_id, tenant_id) == "local"
 
     async def _apply_driver_pr(self, appr: Approval, approve: bool) -> None:
         """Push a verified task branch and open its PR (approve). Reject: no-op.

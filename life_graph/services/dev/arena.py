@@ -339,7 +339,10 @@ async def pick_winner(
             if row is not None and row.status in _OPEN:
                 to_cancel.append(rid)
             for appr in approvals.get(rid, []):
-                if appr.kind in ("driver_pr", "driver_merge") and appr.status == "pending":
+                if (
+                    appr.kind in ("driver_pr", "driver_merge", "driver_objection")
+                    and appr.status == "pending"
+                ):
                     appr.status = "rejected"
                     appr.resolved_at = now
                     appr.resolved_by = "system: arena"

@@ -1798,6 +1798,7 @@ class TaskDispatcher(
                     "second_opinion_reason": verdict.concern,
                 },
             )
+            await self._file_objection_approval(run, "second opinion", "needs_person", reason)
             return
         if status == "not_reviewed":
             # Fail-closed (decision step 1): a review that was due and produced
@@ -1851,6 +1852,7 @@ class TaskDispatcher(
                 "second_opinion_concern": verdict.concern,
             },
         )
+        await self._file_objection_approval(run, "second opinion", "objected", verdict.concern)
 
     async def _land_verified_work(self, run: _DispatchRun) -> None:
         """Step 6b: commit the verified work to a branch before cleanup.
