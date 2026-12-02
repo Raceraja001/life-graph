@@ -72,6 +72,7 @@ from life_graph.models.memory import (
     Procedure,
     Session,
 )
+from life_graph.models.skills import SkillBenchRun, SkillCatalogEntry
 from life_graph.models.tenancy import (
     BudgetSpend,
     JobRun,
@@ -134,6 +135,8 @@ __all__ = [
     "DriverStat",
     "VerificationRun",
     "DevTaskArtifact",
+    "SkillCatalogEntry",
+    "SkillBenchRun",
     "DevTaskEvent",
     "AutonomyPolicy",
     "AgentRunStep",

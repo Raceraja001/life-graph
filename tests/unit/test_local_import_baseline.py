@@ -81,7 +81,9 @@ BASELINE = {
     # 629 -> 628: services/contradiction.py imports settings at module level.
     # 627 -> 626: services/dev/suggestions.py imports services.dev.tasks at
     # module level (it now also needs the breaker and the automation service).
-    "services": 627,
+    # 627 -> 628: services/dev/verifiers.py's _skill_grader imports
+    # services.skills.graders lazily (graders imports verifiers), like _proof.
+    "services": 628,
     "storage": 7,
     "tools": 101,
     "watchers": 28,

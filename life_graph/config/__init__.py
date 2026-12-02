@@ -22,6 +22,7 @@ from life_graph.config.drivers import DriverSettings
 from life_graph.config.llm import LLMSettings
 from life_graph.config.memory import MemorySettings
 from life_graph.config.research import ResearchSettings
+from life_graph.config.skills import SkillSettings
 from life_graph.config.storage import StorageSettings
 
 
@@ -30,6 +31,7 @@ class Settings(
     AssistantSettings,
     AgentSettings,
     DriverSettings,
+    SkillSettings,
     ResearchSettings,
     LLMSettings,
     MemorySettings,

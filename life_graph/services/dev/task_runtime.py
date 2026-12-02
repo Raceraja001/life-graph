@@ -92,7 +92,10 @@ logger = logging.getLogger(__name__)
 # 2026-12-02.1: a UI task may mount the `ui-check` CLI and its project's UI
 #   recipe read-only at /lg-ui-check (services/dev/ui_inrun.py), and gets a
 #   larger /tmp; its browser reaches loopback only.
-POLICY_VERSION = "2026-12-02.1"
+# 2026-12-02.2: a UI run may mount its skills folder (services/skills/mount.py)
+#   read-only at $CLAUDE_CONFIG_DIR/skills; under /tmp the config dir then gets
+#   its own small tmpfs owned by the agent's user.
+POLICY_VERSION = "2026-12-02.2"
 
 OUTBOUND_NETWORK = "lg-rt-outbound"
 EGRESS_PORT = 8080
@@ -165,6 +168,10 @@ class RuntimeRequest:
     # The staged `ui-check` directory (services/dev/ui_inrun.stage), mounted
     # read-only at ui_inrun.TARGET for a UI task; None for every other task.
     ui_check: Path | None = None
+    # The staged skills folder (services/skills/mount.stage), mounted read-only at
+    # skills_target (``$CLAUDE_CONFIG_DIR/skills``) for a UI run; None otherwise.
+    skills: Path | None = None
+    skills_target: str = "/tmp/.claude/skills"
     # Mount the worktree's git metadata read-only (sandbox_git) when the
     # workspace is a linked worktree; otherwise nothing is added.
     git_metadata: bool = True
@@ -757,6 +764,19 @@ class DockerTaskRuntime:
             binds.append(Bind(str(Path(source).resolve()), target, read_only=True))
         if req.ui_check is not None:
             binds.append(Bind(str(Path(req.ui_check).resolve()), ui_inrun.TARGET, read_only=True))
+        tmpfs = [f"/tmp:rw,nosuid,nodev,exec,size={req.tmp_size},mode=1777"]
+        if req.skills is not None:
+            target = _skills_target(req.skills_target)
+            binds.append(Bind(str(Path(req.skills).resolve()), target, read_only=True))
+            parent = str(Path(target).parent)
+            if parent.startswith("/tmp/"):
+                # The config dir itself must stay the agent's own: without this the
+                # runtime creates it root-owned (as the bind's mount point) and the
+                # CLI cannot write its settings there.
+                tmpfs.append(
+                    f"{parent}:rw,nosuid,nodev,noexec,size=64m,"
+                    f"uid={os.getuid()},gid={os.getgid()},mode=0700"
+                )
         binds.extend(git_binds)
         env = {"HOME": "/tmp", "LANG": "C.UTF-8", "TZ": "UTC", **req.env}
         if req.egress_allowlist:
@@ -776,7 +796,7 @@ class DockerTaskRuntime:
             memory=req.memory,
             cpus=req.cpus,
             pids_limit=req.pids_limit,
-            tmpfs=(f"/tmp:rw,nosuid,nodev,exec,size={req.tmp_size},mode=1777",),
+            tmpfs=tuple(tmpfs),
             env=env,
             working_dir=sandbox.WORK,
             binds=tuple(binds),
@@ -785,6 +805,18 @@ class DockerTaskRuntime:
             timeout=req.timeout,
         )
         return sandbox.validate_spec(spec)
+
+
+#: Where the skills folder may be mounted: a Claude config dir's ``skills``.
+_SKILLS_TARGETS = ("/tmp/.claude/skills", "/claude-config/skills")
+
+
+def _skills_target(target: str) -> str:
+    if target not in _SKILLS_TARGETS:
+        raise SandboxPolicyError(
+            "skills mount", [f"skills target {target!r} is not a Claude config dir's skills"]
+        )
+    return target
 
 
 def _git_binds(req: RuntimeRequest, rid: str) -> tuple[list[Bind], Path | None, dict]:

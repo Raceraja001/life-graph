@@ -197,6 +197,7 @@ class WorkerSettings:
         "life_graph.workers.tasks.decay_trust_scores",
         "life_graph.workers.tasks.check_approval_timeouts",
         "life_graph.workers.tasks.sync_dev_task_prs",
+        "life_graph.workers.tasks.run_skills_bench",
         "life_graph.workers.tasks.poll_pr_feedback",
         "life_graph.workers.tasks.run_nightly_dev_suggestions",
         "life_graph.workers.tasks.learn_project_task",
@@ -410,6 +411,12 @@ class WorkerSettings:
         cron(
             "life_graph.workers.tasks.sync_dev_task_prs",
             minute={0, 15, 30, 45},
+            run_at_startup=False,
+        ),
+        # The skills benchmark (services/skills/bench.py): grade, decide, queue one run.
+        cron(
+            "life_graph.workers.tasks.run_skills_bench",
+            minute={7, 22, 37, 52},
             run_at_startup=False,
         ),
         # ── Phase 4b: PR feedback loop (off unless driver_pr_feedback_enabled) ──

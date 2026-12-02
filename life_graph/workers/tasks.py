@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select, update
 
 from life_graph.autonomy.kill_switch import autonomy_stopped
+from life_graph.config import settings
 from life_graph.connectors.locality import CLOUD, audience
 from life_graph.core.tenant import set_tenant_context
 from life_graph.kernel.ambient import (
@@ -21,10 +22,11 @@ from life_graph.kernel.ambient import (
     AMBIENT_ACTION_READONLY_TOOLS,
     AMBIENT_ADVISORY,
 )
-from life_graph.models.db import JobRun, Memory
+from life_graph.models.db import JobRun, Memory, Project
 from life_graph.runtime import get_scheduler_service
 from life_graph.services.ambient_context import build_ambient_input
 from life_graph.services.dev import review_notices
+from life_graph.services.skills import bench as skills_bench
 from life_graph.storage.database import async_session
 
 logger = logging.getLogger(__name__)
@@ -1002,6 +1004,38 @@ async def sync_dev_task_prs(ctx: dict) -> dict:
     result["stale_claims_flagged"] = stale
     logger.info("Dev PR sync: %s", {k: v for k, v in result.items() if k != "reports"})
     return result
+
+
+async def run_skills_bench(ctx: dict) -> dict:
+    """Every 15 min: the skills benchmark (services/skills/bench.py).
+
+    Grades finished benchmark runs, applies the admission test and the decision
+    rule, and queues at most one new run within the weekly caps -- never in the
+    night-shift hours, never ahead of other dev work. For each tenant that
+    registered the benchmark project.
+    """
+    async with async_session() as session:
+        tenants = sorted(
+            {
+                t
+                for (t,) in (
+                    await session.execute(
+                        select(Project.tenant_id).where(
+                            Project.name == settings.skills_bench_project,
+                            Project.is_active.is_(True),
+                        )
+                    )
+                ).all()
+            }
+        )
+    out: dict = {}
+    for tenant_id in tenants:
+        try:
+            out[tenant_id] = await skills_bench.tick(async_session, tenant_id)
+        except Exception:
+            logger.warning("Skills bench failed for %s", tenant_id, exc_info=True)
+            out[tenant_id] = {"error": True}
+    return out
 
 
 async def poll_pr_feedback(ctx: dict) -> dict:

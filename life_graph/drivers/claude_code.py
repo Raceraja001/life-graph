@@ -39,6 +39,7 @@ from life_graph.drivers.steps import claude_event_steps, parse_claude_stream
 from life_graph.drivers.workdir import remove_worktree, resolve_workdir
 from life_graph.services.agent_accounts.limits import claude_windows
 from life_graph.services.dev import sandbox, sandbox_deps, sandbox_git, ui_inrun
+from life_graph.services.skills import mount as skill_mount
 
 logger = logging.getLogger(__name__)
 
@@ -926,6 +927,19 @@ class ClaudeCodeDriver:
         if audit is not None:
             audit["tool_env"] = tool_note
             audit["ui_check"] = ui_stage is not None
+        # Agent skills (services/skills/mount.py): the same UI runs as ui-check, mounted
+        # read-only at $CLAUDE_CONFIG_DIR/skills.
+        skills = (
+            await skill_mount.plan(str(packet.tenant_id), str(packet.task_id))
+            if ui_stage is not None and packet is not None
+            else skill_mount.Staged(None)
+        )
+        skills_target = skill_mount.target_for(env["CLAUDE_CONFIG_DIR"])
+        if skills.path is not None and creds_dir is not None and not secret_env:
+            # The staged login dir is the config dir: give the bind its mount point.
+            (Path(creds_dir) / "skills").mkdir(exist_ok=True)
+        if audit is not None:
+            audit["skills"] = {"mounted": skills.names, "arm": skills.arm}
         req = task_runtime.RuntimeRequest(
             task_id=str(packet.task_id) if packet else "unknown",
             tenant_id=str(packet.tenant_id) if packet else "unknown",
@@ -945,6 +959,8 @@ class ClaudeCodeDriver:
             timeout=timeout,
             on_stdout_line=_LiveStream(packet),
             ui_check=ui_stage,
+            skills=skills.path,
+            skills_target=skills_target,
             **({"tmp_size": settings.driver_ui_check_tmp_size} if ui_stage else {}),
         )
         try:
@@ -954,6 +970,7 @@ class ClaudeCodeDriver:
                 audit["runtime"] = exc.runtime_metadata
             raise
         finally:
+            skill_mount.unstage(skills.path)
             ui_inrun.unstage(ui_stage)
             if ui_stage is not None:
                 # Its screenshots are for the agent only: never in the reviewed diff.
