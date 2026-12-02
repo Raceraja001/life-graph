@@ -68,6 +68,10 @@ RUNS_PER_TASK = 3
 NEVER_USED_AFTER = 6
 GOLDEN_COST_RATIO = 1.25
 DECIDED_BY = "system: skills decision rule"
+#: grades["v"]: 2 = the checks judged against the base commit (graders.py). Runs graded
+#: earlier (the first live run, 2026-12-02) counted base-commit problems as failures and
+#: are left out of every comparison and of the 3-runs-per-task count.
+GRADES_VERSION = 2
 _OPEN = ("queued", "running", "parked")
 
 #: grader -> (kind, direction). kind "rate": share of runs where it passed;
@@ -166,11 +170,15 @@ def grade(
         "ui_fixed": int(((geo or {}).get("evidence") or {}).get("fixed_since_base") or 0),
         "contrast": _passed(_verifier(results, "check_contrast")),
         "label_in_name": _passed(_verifier(results, "check_label_in_name")),
-        "tests": _passed(_verifier(results, "tests_pass")),
+        "tests": _passed(
+            _verifier(results, "tests_no_new_failures") or _verifier(results, "tests_pass")
+        ),
         "check": check_passes(task, diff),
         "diff_lines": lines,
         "rounds": rounds,
         "cost_usd": round(float(cost or 0.0), 4),
+        # A run queued before the base-relative checks existed carries the old chain.
+        "v": GRADES_VERSION if _verifier(results, "tests_no_new_failures") else 1,
     }
     if task.expect == "noop":
         solved = lines == 0 and grades["ui_new"] == 0
@@ -379,7 +387,7 @@ async def _graded(session: AsyncSession, tenant_id: str, arm: str) -> list[dict]
     return [
         {"task_key": r.task_key, "grades": dict(r.grades or {}), "skill_used": r.skill_used}
         for r in rows
-        if r.task_key in BY_KEY
+        if r.task_key in BY_KEY and (r.grades or {}).get("v") == GRADES_VERSION
     ]
 
 
@@ -581,12 +589,13 @@ async def schedule(
         ]
         rows = (
             await session.execute(
-                select(SkillBenchRun.arm, SkillBenchRun.task_key, SkillBenchRun.week).where(
+                select(SkillBenchRun.arm, SkillBenchRun.task_key, SkillBenchRun.grades).where(
                     SkillBenchRun.tenant_id == tenant_id,
                     SkillBenchRun.status.in_(("queued", "done")),
                 )
             )
         ).all()
+        rows = [r for r in rows if not r.grades or (r.grades or {}).get("v") == GRADES_VERSION]
         week_rows = (
             await session.execute(
                 select(SkillBenchRun.arm, func.count())
@@ -595,7 +604,7 @@ async def schedule(
             )
         ).all()
     done: dict[tuple, int] = {}
-    for arm, key, _w in rows:
+    for arm, key, _g in rows:
         done[(arm, key)] = done.get((arm, key), 0) + 1
     counts_week = {a: int(n) for a, n in week_rows}
     pick = next_run(arms, counts_week, sum(counts_week.values()), done)
