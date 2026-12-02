@@ -15,8 +15,9 @@ skill can make a difference. Sources:
 - the no-op: Settings > Agents on ccfa46b had no layout or contrast finding.
 
 Graders are deterministic only (services/skills/bench.py): ui_geometry new and
-fixed findings, ``check:contrast``, ``check:label-in-name``, the tests, a
-task check over the diff (``check``), diff size and rounds; cost is recorded.
+fixed findings, ``check:contrast``, ``check:label-in-name`` and the tests (each
+against the run's base commit, graders.py), a task check over the diff
+(``check``), diff size and rounds; cost is recorded.
 """
 
 from __future__ import annotations
@@ -40,7 +41,9 @@ _A4B1 = "a4b1482a0b68df64d435f8d2723bf7e5761632c7"
 _E492 = "e492606b67bca6c16a5023162b40361f4df9f12d"
 
 #: The verifier chain each run gets (graders.py registers the two checks).
-VERIFY_CHAIN = ["tests_pass", "ui_geometry", "check_contrast", "check_label_in_name"]
+#: Each check is judged against the run's base commit (graders.py): a run fails one
+#: only by making it worse, never for what the base commit already had.
+VERIFY_CHAIN = ["tests_no_new_failures", "ui_geometry", "check_contrast", "check_label_in_name"]
 
 
 @dataclass(frozen=True)

@@ -72,6 +72,7 @@ HEAVY_CHECKS = frozenset(
         "acceptance_tests_pass",
         "app_e2e_pass",
         "ui_geometry",
+        "tests_no_new_failures",
     }
 )
 
@@ -216,6 +217,7 @@ class VerifierChain:
         # Project-script checks the skills benchmark grades with (services/skills/graders.py).
         self.register("check_contrast", _skill_grader("check_contrast"))
         self.register("check_label_in_name", _skill_grader("check_label_in_name"))
+        self.register("tests_no_new_failures", _skill_grader("tests_no_new_failures"))
 
 
 # ── 9 Built-in Verifiers ─────────────────────────────────────

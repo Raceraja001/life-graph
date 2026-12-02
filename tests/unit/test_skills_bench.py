@@ -203,3 +203,57 @@ def test_a_parked_task_does_not_hold_the_benchmark():
     assert "agent_tasks.status = 'queued'" in sql
     # parked only counts for a benchmark run of its own
     assert "'parked'" in sql and "skill_bench" in sql
+
+
+# ── Base-relative graders (graders.py) ───────────────────────
+
+
+def test_counted_verdict_is_relative_to_the_base():
+    from life_graph.services.skills import graders
+
+    assert graders.counted_verdict("x", 398, 398) == (True, {"head": 398, "base": 398, "fixed": 0})
+    assert graders.counted_verdict("x", 380, 398)[1]["fixed"] == 18
+    assert graders.counted_verdict("x", 399, 398)[0] is False
+    assert graders.counted_verdict("x", None, 3)[0] is None
+
+
+def test_parsers():
+    from life_graph.services.skills import graders
+
+    assert graders.parse_contrast('{\n  "pairs": 2360,\n  "failures": []\n}') == 0
+    two = '{"pairs": 3, "failures": [{"pass": false}, {"pass": false}]}'
+    assert graders.parse_contrast(two) == 2
+    assert graders.parse_contrast("boom") is None
+    assert graders.parse_label("x\nLG_LABEL_OFFENDERS=11\n") == 11
+    out = "(fail) A > b [142.77ms]\n(pass) ok\n(fail) C > d [1.2s]\n(fail) A > b [3ms]\n"
+    assert graders.failing_tests(out) == ["A > b", "C > d"]
+
+
+def test_tests_verdict_ignores_failures_the_base_had():
+    from life_graph.services.skills import graders
+
+    assert graders.tests_verdict([], None) == (True, {"failing": 0})
+    ok, ev = graders.tests_verdict(["Codex fallback"], ["Codex fallback"])
+    assert ok and ev["new_failures"] == []
+    bad, ev = graders.tests_verdict(["Codex fallback", "new one"], ["Codex fallback"])
+    assert bad is False and ev["new_failures"] == ["new one"]
+    assert graders.tests_verdict(["x"], None)[0] is None
+
+
+def test_the_kit_stages_the_pinned_checker(tmp_path):
+    import subprocess
+
+    from life_graph.services.skills import graders
+
+    repo = tmp_path / "r"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    with pytest.raises(graders.KitUnavailableError):
+        graders.stage_kit(repo)  # this repository has no race-app checker commit
+
+
+def test_only_runs_with_the_base_relative_chain_get_the_current_version():
+    task = BY_KEY["noop-agents-phone"]
+    old = bench.grade(task, [_ok("tests_pass")], "", rounds=0, cost=0)[0]
+    new = bench.grade(task, [_ok("tests_no_new_failures")], "", rounds=0, cost=0)[0]
+    assert old["v"] == 1 and new["v"] == bench.GRADES_VERSION
