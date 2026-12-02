@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-01 18:45 UTC` from `master` @ `64d7105`
+Generated `2026-12-02 05:17 UTC` from `master` @ `0fac13a`
 
 ---
 
@@ -24,9 +24,9 @@ Generated `2026-12-01 18:45 UTC` from `master` @ `64d7105`
 | Agent tools | **15** |
 | Scheduled jobs | **41** |
 | Config settings | **421** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7864** in 783 files |
+| Test functions | **7868** in 783 files |
 | Dashboard pages | **23** |
-| Python | 645 files, 193,784 lines |
+| Python | 645 files, 193,789 lines |
 
 ---
 
@@ -71,7 +71,7 @@ Generated `2026-12-01 18:45 UTC` from `master` @ `64d7105`
 | POST | `/api/v1/kernel/drivers/tasks/{task_id}/conformance` | Re-check a task's spec against the project's current code |
 | POST | `/api/v1/kernel/drivers/tasks/{task_id}/continue` | Continue a finished dev task in its own session and worktree (owner) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/diff` | The change a dev task made, as a unified diff (landed, or kept when it failed) |
-| POST | `/api/v1/kernel/drivers/tasks/{task_id}/dismiss` | Dismiss a failed or needs-review dev task from the waiting lists (owner) |
+| POST | `/api/v1/kernel/drivers/tasks/{task_id}/dismiss` | Dismiss a failed, needs-review or landed dev task from the waiting lists (owner) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/events` | The task's live session events after a sequence number (long-poll) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/events/stream` | The task's live session as Server-Sent Events (resumes from Last-Event-ID) |
 | GET | `/api/v1/kernel/drivers/tasks/{task_id}/messages` | A dev task's steering messages |
@@ -1148,10 +1148,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 613 | 6770 |
+| `tests/unit/` | 613 | 6774 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **783** | **7864** |
+| **total** | **783** | **7868** |
 
 ---
 
