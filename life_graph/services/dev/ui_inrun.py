@@ -50,7 +50,10 @@ SHOT_DIR = ".ui-check"
 SHOT_MARK = ".lg-ui-check"
 
 NOTE = (
-    "UI check: run `ui-check` to see measured UI findings while you work -- the same "
+    "UI check (REQUIRED for this task): after your last UI edit and before you finish, run "
+    "`ui-check` in Bash and fix every finding it marks new; say in your summary what it "
+    "reported; the change is rejected without it. You can also "
+    "run `ui-check` to see measured UI findings while you work -- the same "
     "layout and accessibility checks (overflow, off-screen, tap targets under 44px, clipped "
     "text, axe, console errors) the ui_geometry review runs on your change, at 390px and "
     "1440px in dark and light. `ui-check` checks the routes your changes touch; "
@@ -58,8 +61,7 @@ NOTE = (
     "ARIA snapshot with boxes (accessible names next to visible text); `--shot` writes phone "
     "screenshots to .ui-check/ for the Read tool (removed before review). Findings marked "
     "known were there before this task: leave them unless the task asks. A call builds and "
-    "starts the app, so it can take a few minutes: give the Bash call a 10-minute timeout. "
-    "Run it before you finish."
+    "starts the app, so it can take a few minutes: give the Bash call a 10-minute timeout."
 )
 
 

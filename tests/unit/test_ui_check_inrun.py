@@ -197,6 +197,8 @@ async def test_the_driver_mounts_ui_check_for_ui_tasks_only(
     if mounted:
         assert seen["staged"] and "recipe.json" in seen["staged"]
         assert req.tmp_size == settings.driver_ui_check_tmp_size
+        prompt = req.command[req.command.index("--append-system-prompt") + 1]
+        assert "REQUIRED" in prompt and "`ui-check`" in prompt
         assert not req.ui_check.exists()  # unstaged after the run
         assert not (tmp_path / ".ui-check").exists()  # shots never reach the review
     else:

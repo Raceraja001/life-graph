@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-02 08:33 UTC` from `feat/ui-mockup-first` @ `9899a4aa`
+Generated `2026-12-02 09:36 UTC` from `fix/ui-check-required` @ `613151cf`
 
 ---
 
@@ -26,7 +26,7 @@ Generated `2026-12-02 08:33 UTC` from `feat/ui-mockup-first` @ `9899a4aa`
 | Config settings | **428** (prefix `LIFE_GRAPH_`) |
 | Test functions | **7928** in 786 files |
 | Dashboard pages | **23** |
-| Python | 653 files, 196,220 lines |
+| Python | 653 files, 196,226 lines |
 
 ---
 
