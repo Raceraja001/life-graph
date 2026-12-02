@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-02 06:28 UTC` from `feat/ui-mockup-first` @ `b2f052f1`
+Generated `2026-12-02 07:25 UTC` from `feat/ui-mockup-first` @ `5513c70a`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-02 06:28 UTC` from `feat/ui-mockup-first` @ `b2f052f1`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **41** |
-| Config settings | **426** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7910** in 785 files |
+| Config settings | **428** (prefix `LIFE_GRAPH_`) |
+| Test functions | **7928** in 786 files |
 | Dashboard pages | **23** |
-| Python | 649 files, 195,473 lines |
+| Python | 653 files, 196,217 lines |
 
 ---
 
@@ -1150,16 +1150,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 615 | 6816 |
+| `tests/unit/` | 616 | 6834 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **785** | **7910** |
+| **total** | **786** | **7928** |
 
 ---
 
 ## Configuration
 
-426 settings, all overridable by environment variable.
+428 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1430,6 +1430,8 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_UI_MOCKUP_ASTRYX_VERSION` | `'0.7.17'` |
 | `LIFE_GRAPH_DRIVER_UI_MOCKUP_API_VERSION` | `1` |
 | `LIFE_GRAPH_DRIVER_UI_MOCKUP_TIMEOUT` | `300` |
+| `LIFE_GRAPH_DRIVER_UI_CHECK_ENABLED` | `True` |
+| `LIFE_GRAPH_DRIVER_UI_CHECK_TMP_SIZE` | `'2g'` |
 | `LIFE_GRAPH_DRIVER_TESTS_START_RUNG` | `'local:ollama_chat/gpt-oss:20b'` |
 | `LIFE_GRAPH_DRIVER_TRIAGE_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_TRIAGE_MODEL` | `'ollama_chat/qwen3:14b'` |

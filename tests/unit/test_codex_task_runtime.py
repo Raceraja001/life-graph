@@ -321,7 +321,8 @@ def test_the_image_pins_match_the_claude_image():
     claude = (repo / "docker/claude-driver/Dockerfile").read_text()
     codex_df = (repo / "docker/codex-driver/Dockerfile").read_text()
     for line in claude.splitlines():
-        if line.startswith(("FROM ", "RUN pip install")):
+        # The Playwright stage is ui-check's (claude_code UI tasks only), not codex's.
+        if line.startswith(("FROM ", "RUN pip install")) and " AS playwright" not in line:
             assert line in codex_df.splitlines(), line
     build = (repo / "docker/codex-driver/build.sh").read_text()
     assert "--label life-graph.keep=true" in build

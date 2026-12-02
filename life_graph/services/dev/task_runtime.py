@@ -63,7 +63,7 @@ from pathlib import Path
 from typing import Protocol
 
 from life_graph.config import settings
-from life_graph.services.dev import egress_audit, sandbox, sandbox_git
+from life_graph.services.dev import egress_audit, sandbox, sandbox_git, ui_inrun
 from life_graph.services.dev.sandbox import (
     RUNTIME_LABEL,
     RUNTIME_NETWORK_PREFIX,
@@ -89,7 +89,10 @@ logger = logging.getLogger(__name__)
 # 2026-11-30.1: the codex driver runs here too; a run may mount its codex
 #   agent account's CODEX_HOME read-write at /codex-home (sandbox.Bind
 #   account_home), and a read-only run may mount the worktree read-only.
-POLICY_VERSION = "2026-11-30.1"
+# 2026-12-02.1: a UI task may mount the `ui-check` CLI and its project's UI
+#   recipe read-only at /lg-ui-check (services/dev/ui_inrun.py), and gets a
+#   larger /tmp; its browser reaches loopback only.
+POLICY_VERSION = "2026-12-02.1"
 
 OUTBOUND_NETWORK = "lg-rt-outbound"
 EGRESS_PORT = 8080
@@ -159,6 +162,9 @@ class RuntimeRequest:
     # prepared dependency trees (sandbox_deps.DepsPlan), each at its
     # workspace's node_modules strictly below /work.
     read_only_binds: tuple[tuple[Path, str], ...] = ()
+    # The staged `ui-check` directory (services/dev/ui_inrun.stage), mounted
+    # read-only at ui_inrun.TARGET for a UI task; None for every other task.
+    ui_check: Path | None = None
     # Mount the worktree's git metadata read-only (sandbox_git) when the
     # workspace is a linked worktree; otherwise nothing is added.
     git_metadata: bool = True
@@ -749,6 +755,8 @@ class DockerTaskRuntime:
                     [f"read-only bind target {target!r} is not under {sandbox.WORK}"],
                 )
             binds.append(Bind(str(Path(source).resolve()), target, read_only=True))
+        if req.ui_check is not None:
+            binds.append(Bind(str(Path(req.ui_check).resolve()), ui_inrun.TARGET, read_only=True))
         binds.extend(git_binds)
         env = {"HOME": "/tmp", "LANG": "C.UTF-8", "TZ": "UTC", **req.env}
         if req.egress_allowlist:

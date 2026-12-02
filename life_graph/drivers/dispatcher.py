@@ -93,7 +93,14 @@ from life_graph.drivers.workdir import (
     resolve_workdir,
     worktree_intact,
 )
-from life_graph.services.dev import kept_diff, task_events, team_rungs, test_target, ui_target
+from life_graph.services.dev import (
+    kept_diff,
+    task_events,
+    team_rungs,
+    test_target,
+    ui_inrun,
+    ui_target,
+)
 from life_graph.services.dev.autonomy_policy import NEUTRAL, EffectivePolicy
 from life_graph.services.dev.change_policy import policy_from_project
 from life_graph.services.dev.second_opinion import ReviewVerdict
@@ -1290,6 +1297,13 @@ class TaskDispatcher(
                     "use its components and token names, match the sibling page) ---\n"
                     f"{ui_context}"
                 )
+            # Step 4a (UI tasks, claude_code in the task runtime): the in-run `ui-check`
+            # (services/dev/ui_inrun.py), which the driver mounts on the same condition.
+            if (
+                ui_inrun.recipe_for(run.driver.name, run.instruction, packet.project_context)
+                is not None
+            ):
+                packet.instruction += f"\n\n--- UI CHECK ---\n{ui_inrun.NOTE}"
         if run.seed:
             await self._seed_worktree(run)
 

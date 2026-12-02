@@ -338,6 +338,14 @@ class DriverSettings(BaseModel):
     driver_ui_mockup_api_version: int = 1
     # The export + two screenshots in the verifier-ui sandbox.
     driver_ui_mockup_timeout: int = Field(300, ge=30, le=1800)
+    # For a UI task in a project with a ui_recipe, run by claude_code in the task
+    # runtime: mount the `ui-check` CLI (services/dev/ui_inrun.py) so the agent
+    # sees ui_geometry's measured findings while it works. The browser reaches
+    # loopback only. Needs a driver image with Chromium (docker/claude-driver).
+    driver_ui_check_enabled: bool = True
+    # /tmp of a UI task's container: the dev server's build, the base commit and
+    # Chromium's profile live there (a size cap; tmpfs uses memory only as filled).
+    driver_ui_check_tmp_size: str = "2g"
     # The rung a test-writing task starts on when cheapest-first selection put
     # it on a weaker model of the same driver (drivers/ladder_steps.py). The
     # 2026-11-29 queue: 61 nightly test tasks failed twice on gpt-oss:20b.
