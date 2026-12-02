@@ -324,6 +324,20 @@ class DriverSettings(BaseModel):
     # project's token names, the components the target uses and one sibling
     # page (services/dev/ui_target.py; worktree + registry only, no memories).
     driver_ui_context_enabled: bool = True
+    # Mockup-first (services/dev/ui_mockup.py; race-app ui-design-capability wave 2): a large
+    # UI task, a new page, or one the owner asks a mockup for (``mockup_first``) first renders
+    # a themed mockup through the project's design system, parks with a ``ui_mockup`` approval
+    # (phone + desktop screenshots + the mockup file) and is implemented only once the owner
+    # approves it. Projects whose design system cannot export one proceed as before.
+    driver_ui_mockup_enabled: bool = True
+    # "Large": the instruction names at least this many UI files.
+    driver_ui_mockup_min_files: int = Field(3, ge=1, le=50)
+    # The experimental Astryx export/import API is pinned: any other CLI version or JSON
+    # apiVersion is refused (mockup unavailable), so a patch release cannot change it silently.
+    driver_ui_mockup_astryx_version: str = "0.7.17"
+    driver_ui_mockup_api_version: int = 1
+    # The export + two screenshots in the verifier-ui sandbox.
+    driver_ui_mockup_timeout: int = Field(300, ge=30, le=1800)
     # For a UI task in a project with a ui_recipe, run by claude_code in the task
     # runtime: mount the `ui-check` CLI (services/dev/ui_inrun.py) so the agent
     # sees ui_geometry's measured findings while it works. The browser reaches
