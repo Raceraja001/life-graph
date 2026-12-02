@@ -169,3 +169,35 @@ async def test_fixing_some_of_many_alike_problems_shows_nothing_new(ui_sandbox, 
     before, after = evidence["counts"]["axe"]
     assert after == before - 4 * 4  # four items fixed, at each of the four viewports
     assert evidence["fixed_since_base"] == 4 * 4
+
+
+# ── label-content-name-mismatch (race-app 2026-12-02 wave 1 item 2) ──
+
+
+async def test_a_label_that_differs_from_the_accessible_name_is_caught(ui_sandbox, tmp_path):
+    """axe leaves label-content-name-mismatch off by default; check.cjs turns it on. The
+    fixed page with one button whose aria-label does not contain its visible text."""
+    findings = await _render(_app(tmp_path / "mismatch", "mismatch"))
+    hits = [f for f in findings if "label-content-name-mismatch" in f["detail"]]
+    assert {f["viewport"] for f in hits} == {
+        "390px dark",
+        "390px light",
+        "1440px dark",
+        "1440px light",
+    }
+    assert all(f["check"] == "axe" and "Save" in f["element"] for f in hits), hits
+    # Only that: the rest of the page is the clean fixed one.
+    assert len(findings) == len(hits), findings
+
+
+async def test_a_change_that_adds_a_label_mismatch_fails_and_an_existing_one_does_not(
+    ui_sandbox, tmp_path
+):
+    regress = _repo(tmp_path / "adds", committed="fixed", working="mismatch")
+    ok, evidence = await ui_geometry.verify(regress, {"ui_recipe": RECIPE})
+    assert ok is False and "label-content-name-mismatch" in evidence["findings"], evidence
+    # Base vs head is unchanged: a mismatch already on the base is known, not new.
+    known = _repo(tmp_path / "known", committed="mismatch", working="mismatch")
+    _touch(known)
+    ok, evidence = await ui_geometry.verify(known, {"ui_recipe": RECIPE})
+    assert ok is True and evidence["known_before_change"] == 4, evidence

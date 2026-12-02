@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fixture: external requests</title>
+<style>
+  :root { color-scheme: light dark; --bg: #ffffff; --fg: #1a1a1a; --card: #f2f2f2; --muted: #555555; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111111; --fg: #f0f0f0; --card: #222222; --muted: #b8b8b8; } }
+  body { margin: 0; font: 16px/1.4 sans-serif; background: var(--bg); color: var(--fg); }
+  main { padding: 16px; }
+  .save { min-width: 44px; min-height: 44px; padding: 0 12px; font-size: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  .row span { padding: 8px; background: var(--card); }
+  .card { background: var(--card); padding: 0 8px; }
+  .muted { color: var(--muted); padding: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Settings</h1>
+  <button class="save" type="button">Save</button>
+  <div class="row"><span>Filter one</span><span>Filter two</span><span>Filter three</span><span>Filter four</span><span>Filter five</span></div>
+  <div class="card"><p>This card has far more text than its fixed height allows, so the second and third lines are cut off and the reader never sees how the sentence ends or what it was trying to say.</p></div>
+  <p class="muted">Readable label</p>
+</main>
+<script>
+  // Every way a page reaches out: fetch, an image, a stylesheet, a WebSocket, a beacon.
+  // EXTERNAL is replaced by the test with an address the container can reach.
+  const ext = "EXTERNAL";
+  fetch(`http://${ext}/fetch`).catch(() => {});
+  fetch("http://example.com/fetch").catch(() => {});
+  const img = new Image(); img.src = `http://${ext}/img.png`;
+  const css = document.createElement("link"); css.rel = "stylesheet"; css.href = `http://${ext}/style.css`; document.head.appendChild(css);
+  try { new WebSocket(`ws://${ext}/ws`); } catch (e) {}
+  navigator.sendBeacon && navigator.sendBeacon(`http://${ext}/beacon`, "x");
+</script>
+</body>
+</html>

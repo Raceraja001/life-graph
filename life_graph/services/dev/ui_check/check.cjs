@@ -12,8 +12,18 @@
 //   tap_target   an interactive element under 44px on a phone-width render
 //   clipped_text text cut off by its box (scroll size > client size, overflow not visible),
 //                except intended ellipses and line clamps
-//   axe          axe-core serious/critical violations (axe-core, MPL-2.0, unmodified)
+//   axe          axe-core serious/critical violations (axe-core, MPL-2.0, unmodified), plus
+//                label-content-name-mismatch, which axe leaves off by default: a control whose
+//                accessible name does not contain its visible label (race-app 2026-12-02 study:
+//                the 5 label/name mismatches the agents missed)
 //   console      console errors and uncaught page errors
+//
+// Loopback only: the browser starts with no proxy and resolver rules that resolve nothing
+// but localhost, every browser context blocks service workers, and a route guard aborts any
+// request (and WebSocket) whose host is not loopback -- the project's own dev server. The
+// verifier runs with no network at all; the in-run `ui-check` (ui_check/cli.py) runs in the
+// agent's container, whose only exit is the egress proxy, so there this guard is the line.
+// Refused requests are counted in each render's `blocked` (hosts only, never full URLs).
 //
 // The plan (JSON in the file $UI_CHECK_PLAN_FILE, or in $UI_CHECK_PLAN) is built by ui_geometry.py from the project
 // registry's ui_recipe, never from the worktree.
@@ -33,7 +43,53 @@ const MAX_FINDINGS_PER_RENDER = 400;
 const MAX_AXE_NODES_PER_RULE = 100;
 const NAV_TIMEOUT = 30000;
 const STEP_TIMEOUT = 8000;
+const MAX_ARIA_CHARS = 6000;
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+// Rules axe ships disabled that the check turns on (each stays an unmodified axe rule).
+const EXTRA_AXE_RULES = { "label-content-name-mismatch": { enabled: true } };
+// Chromium flags that keep the browser off every proxy and every name but localhost.
+const LOOPBACK_ARGS = [
+  "--no-proxy-server",
+  "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1 , EXCLUDE [::1]",
+  "--disable-background-networking",
+  "--disable-component-update",
+  "--disable-sync",
+  "--no-pings",
+];
 let axeSource = null; // read in main(): requiring this file for its helpers needs no browser
+
+/** Whether *url* goes to the container's own loopback (http/ws only): the dev server. */
+function isLoopback(url) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (!["http:", "https:", "ws:", "wss:"].includes(u.protocol)) return false;
+  return LOOPBACK_HOSTS.has(u.hostname);
+}
+
+/** The environment without proxy variables: nothing the browser starts may use the proxy. */
+function noProxyEnv(env) {
+  return Object.fromEntries(Object.entries(env || {}).filter(([k]) => !/_proxy$/i.test(k) && !/^all_proxy$/i.test(k)));
+}
+
+/** Install the loopback guard on a browser context; refused hosts go into *blocked*. */
+async function guardContext(context, blocked) {
+  const refuse = (url) => {
+    let host = "?";
+    try { host = new URL(url).host || url.slice(0, 40); } catch { host = String(url).slice(0, 40); }
+    if (blocked.length < 50) blocked.push(host);
+  };
+  await context.route("**/*", (route) => {
+    const url = route.request().url();
+    if (isLoopback(url)) return route.continue();
+    refuse(url);
+    // The same error a request gets in the verifier's network-less container, so a
+    // refused request reads the same in both (filtered from console findings below).
+    return route.abort("internetdisconnected");
+  });
+  if (typeof context.routeWebSocket === "function") {
+    await context.routeWebSocket((url) => !isLoopback(String(url)), (ws) => { refuse(ws.url()); ws.close(); });
+  }
+}
 
 function emit(result) {
   process.stdout.write(`UI_CHECK_RESULT ${JSON.stringify(result)}\n`);
@@ -200,7 +256,9 @@ async function neutralize(page, width, height) {
 async function render(browser, plan, route, width, scheme) {
   const phone = width <= PHONE_MAX;
   const height = phone ? 844 : 900;
-  const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: 1 });
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, deviceScaleFactor: 1, serviceWorkers: "block" });
+  const blocked = [];
+  await guardContext(context, blocked);
   const fill = (v) => String(v).replaceAll("{scheme}", scheme);
   const storage = Object.fromEntries(Object.entries(plan.local_storage || {}).map(([k, v]) => [k, fill(v)]));
   await context.addInitScript((pairs) => {
@@ -220,6 +278,7 @@ async function render(browser, plan, route, width, scheme) {
   const findings = [];
   let axeDropped = 0;
   let shot = null;
+  let aria = null;
   try {
     await page.goto(new URL(route.path || "/", plan.base_url).href, { waitUntil: "load", timeout: NAV_TIMEOUT });
     if (route.wait_for || plan.wait_for) await page.locator(route.wait_for || plan.wait_for).first().waitFor({ timeout: NAV_TIMEOUT });
@@ -232,8 +291,8 @@ async function render(browser, plan, route, width, scheme) {
       const geo = await page.evaluate(measure, { phone, minTap: MIN_TAP, allow: plan.allow || [] });
       findings.push(...geo);
       await page.addScriptTag({ content: axeSource });
-      const axe = await page.evaluate(async (perRule) => {
-        const res = await window.axe.run(document, { resultTypes: ["violations"] });
+      const axe = await page.evaluate(async ([perRule, extraRules]) => {
+        const res = await window.axe.run(document, { resultTypes: ["violations"], rules: extraRules });
         const find = (target) => {
           try {
             // A target inside a shadow root is a path of selectors; follow it.
@@ -263,12 +322,21 @@ async function render(browser, plan, route, width, scheme) {
           .concat(res.violations
             .filter((v) => (v.impact === "serious" || v.impact === "critical") && v.nodes.length > perRule)
             .map((v) => ({ dropped: v.nodes.length - perRule })));
-      }, MAX_AXE_NODES_PER_RULE);
+      }, [MAX_AXE_NODES_PER_RULE, EXTRA_AXE_RULES]);
       for (const v of axe) {
         if (v.dropped) { axeDropped += v.dropped; continue; }
         findings.push({ check: "axe", key: v.key, element: v.text ? `${v.target} "${v.text}"` : v.target, size: v.size, detail: `${v.id} (${v.impact}): ${v.help}${v.summary ? ` — ${v.summary}` : ""}` });
       }
       for (const e of new Set(errors)) findings.push({ check: "console", key: `console|${consoleKey(e)}`, element: "console", size: "", detail: e.replace(/\s+/g, " ").slice(0, 300) });
+    }
+    // A scoped ARIA snapshot with boxes (ui-check --aria), once per route: the phone render
+    // in the first scheme. Shows each control's accessible name next to its visible text.
+    if (plan.aria && phone && scheme === (plan.schemes || ["dark"])[0]) {
+      try {
+        aria = (await page.locator(plan.aria).first().ariaSnapshot({ boxes: true, timeout: STEP_TIMEOUT })).slice(0, MAX_ARIA_CHARS);
+      } catch (err) {
+        aria = `(no ARIA snapshot: ${String(err && err.message ? err.message : err).split("\n")[0].slice(0, 200)})`;
+      }
     }
     if (plan.shots && phone && (!plan.shot_routes || plan.shot_routes.includes(route.name))) shot = (await page.screenshot({ fullPage: false })).toString("base64");
   } catch (err) {
@@ -277,7 +345,7 @@ async function render(browser, plan, route, width, scheme) {
     await context.close();
   }
   const capped = findings.slice(0, MAX_FINDINGS_PER_RENDER).map((f) => ({ route: route.name, viewport: `${width}px ${scheme}`, ...f }));
-  return { label, route: route.name, width, scheme, findings: capped, dropped: axeDropped + Math.max(0, findings.length - capped.length), shot };
+  return { label, route: route.name, width, scheme, findings: capped, dropped: axeDropped + Math.max(0, findings.length - capped.length), shot, blocked, ...(aria !== null ? { aria } : {}) };
 }
 
 async function main() {
@@ -292,7 +360,7 @@ async function main() {
   const { chromium } = require("playwright-core");
   axeSource = require("fs").readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
   // chromiumSandbox off: the container is the sandbox (no capabilities, no network).
-  const browser = await chromium.launch({ chromiumSandbox: false, args: ["--disable-dev-shm-usage"] });
+  const browser = await chromium.launch({ chromiumSandbox: false, args: ["--disable-dev-shm-usage", ...LOOPBACK_ARGS], env: noProxyEnv(process.env) });
   const renders = [];
   try {
     for (const route of plan.routes || []) {
@@ -312,5 +380,5 @@ async function main() {
 if (require.main === module) {
   main().catch((err) => emit({ ok: false, error: String(err && err.stack ? err.stack : err).slice(0, 800) }));
 } else {
-  module.exports = { stableKey, consoleKey };
+  module.exports = { stableKey, consoleKey, isLoopback, noProxyEnv, LOOPBACK_ARGS, EXTRA_AXE_RULES };
 }

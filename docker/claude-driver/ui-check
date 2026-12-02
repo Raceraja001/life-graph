@@ -1,0 +1,10 @@
+#!/bin/sh
+# ui-check: measured UI findings while the agent works (life_graph/services/dev/ui_check/cli.py).
+# The task runtime mounts the CLI and the project's UI recipe read-only at /lg-ui-check for
+# UI tasks of projects with a ui_recipe; other tasks do not have it.
+if [ ! -f /lg-ui-check/cli.py ]; then
+    echo "ui-check is not available in this task (only UI tasks of projects with a UI recipe have it)."
+    exit 2
+fi
+# -I: no PYTHONPATH, no user site, nothing from the working directory (the worktree).
+exec /usr/local/bin/python3 -I /lg-ui-check/cli.py "$@"
