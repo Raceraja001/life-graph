@@ -917,6 +917,10 @@ class ClaudeCodeDriver:
             else None
         )
         ui_stage = ui_inrun.stage(ui_raw) if ui_raw else None
+        if ui_stage is not None:
+            # The instruction says it too (dispatcher Step 4a); on 2026-12-02 the first
+            # live run read it there and skipped it, so it is a system rule as well.
+            notes.append(ui_inrun.NOTE)
         if notes:
             command = (*command, "--append-system-prompt", "\n\n".join(notes))
         if audit is not None:
