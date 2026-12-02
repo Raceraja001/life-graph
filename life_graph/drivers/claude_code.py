@@ -38,7 +38,7 @@ from life_graph.drivers.host_exec import (
 from life_graph.drivers.steps import claude_event_steps, parse_claude_stream
 from life_graph.drivers.workdir import remove_worktree, resolve_workdir
 from life_graph.services.agent_accounts.limits import claude_windows
-from life_graph.services.dev import sandbox, sandbox_deps, sandbox_git
+from life_graph.services.dev import sandbox, sandbox_deps, sandbox_git, ui_inrun
 
 logger = logging.getLogger(__name__)
 
@@ -909,10 +909,19 @@ class ClaudeCodeDriver:
             notes.append(_deps_note(deps))
         if _git_mountable(cwd):
             notes.append(GIT_NOTE)
+        # A UI task of a project with a ui_recipe: the `ui-check` CLI (services/dev/
+        # ui_inrun.py). The instruction already says so (dispatcher Step 4a).
+        ui_raw = (
+            ui_inrun.recipe_for("claude_code", packet.instruction, packet.project_context)
+            if packet is not None
+            else None
+        )
+        ui_stage = ui_inrun.stage(ui_raw) if ui_raw else None
         if notes:
             command = (*command, "--append-system-prompt", "\n\n".join(notes))
         if audit is not None:
             audit["tool_env"] = tool_note
+            audit["ui_check"] = ui_stage is not None
         req = task_runtime.RuntimeRequest(
             task_id=str(packet.task_id) if packet else "unknown",
             tenant_id=str(packet.tenant_id) if packet else "unknown",
@@ -931,6 +940,8 @@ class ClaudeCodeDriver:
             pids_limit=settings.driver_runtime_pids_limit,
             timeout=timeout,
             on_stdout_line=_LiveStream(packet),
+            ui_check=ui_stage,
+            **({"tmp_size": settings.driver_ui_check_tmp_size} if ui_stage else {}),
         )
         try:
             outcome = await task_runtime.runtime.run(req)
@@ -938,6 +949,11 @@ class ClaudeCodeDriver:
             if audit is not None and getattr(exc, "runtime_metadata", None):
                 audit["runtime"] = exc.runtime_metadata
             raise
+        finally:
+            ui_inrun.unstage(ui_stage)
+            if ui_stage is not None:
+                # Its screenshots are for the agent only: never in the reviewed diff.
+                ui_inrun.remove_shots(cwd)
         if audit is not None:
             audit["runtime"] = outcome.metadata
         return sandbox.SandboxResult(outcome.returncode, outcome.stdout, outcome.stderr)
