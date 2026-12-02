@@ -927,19 +927,12 @@ class ClaudeCodeDriver:
         if audit is not None:
             audit["tool_env"] = tool_note
             audit["ui_check"] = ui_stage is not None
-        # Agent skills (services/skills/mount.py): the same UI runs as ui-check, mounted
-        # read-only at $CLAUDE_CONFIG_DIR/skills.
-        skills = (
-            await skill_mount.plan(str(packet.tenant_id), str(packet.task_id))
-            if ui_stage is not None and packet is not None
-            else skill_mount.Staged(None)
+        skills, skills_target = await _stage_skills(
+            packet if ui_stage is not None else None,
+            env["CLAUDE_CONFIG_DIR"],
+            creds_dir if not secret_env else None,
+            audit,
         )
-        skills_target = skill_mount.target_for(env["CLAUDE_CONFIG_DIR"])
-        if skills.path is not None and creds_dir is not None and not secret_env:
-            # The staged login dir is the config dir: give the bind its mount point.
-            (Path(creds_dir) / "skills").mkdir(exist_ok=True)
-        if audit is not None:
-            audit["skills"] = {"mounted": skills.names, "arm": skills.arm}
         req = task_runtime.RuntimeRequest(
             task_id=str(packet.task_id) if packet else "unknown",
             tenant_id=str(packet.tenant_id) if packet else "unknown",
@@ -1002,3 +995,24 @@ class ClaudeCodeDriver:
             if safe_project:
                 parts.append(f"\n## Project context\n{json.dumps(safe_project, default=str)}")
         return "\n".join(parts)
+
+
+async def _stage_skills(
+    packet: ContextPacket | None,
+    config_dir: str,
+    creds_dir: Path | None,
+    audit: dict | None,
+) -> tuple[skill_mount.Staged, str]:
+    """Agent skills (services/skills/mount.py) for a run that gets ui-check (*packet*
+    is None otherwise), and where they mount: read-only at $CLAUDE_CONFIG_DIR/skills."""
+    skills = (
+        await skill_mount.plan(str(packet.tenant_id), str(packet.task_id))
+        if packet is not None
+        else skill_mount.Staged(None)
+    )
+    if skills.path is not None and creds_dir is not None:
+        # The staged login dir is the config dir: give the bind its mount point.
+        (Path(creds_dir) / "skills").mkdir(exist_ok=True)
+    if audit is not None:
+        audit["skills"] = {"mounted": skills.names, "arm": skills.arm}
+    return skills, skill_mount.target_for(config_dir)
