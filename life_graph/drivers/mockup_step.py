@@ -113,10 +113,9 @@ class MockupMixin:
         )
 
     def _sandbox_ctx(self, run: _DispatchRun) -> dict[str, Any]:
-        from life_graph.drivers.dispatcher import SANDBOX_SETTINGS
-
+        # The project's sandbox settings (all sandbox_*), from the registry, as triage does.
         ctx = run.packet.project_context or {}
-        return {k: ctx.get(k) for k in SANDBOX_SETTINGS}
+        return {k: v for k, v in ctx.items() if str(k).startswith("sandbox_")}
 
     def _reset_worktree(self, run: _DispatchRun) -> None:
         """Drop whatever the mockup round wrote, so the implementation starts clean."""

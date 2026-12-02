@@ -162,7 +162,7 @@ async def test_render_runs_the_pinned_export_in_the_ui_sandbox(tmp_path, monkeyp
         return {}
 
     monkeypatch.setattr(sandbox, "run", fake_run)
-    monkeypatch.setattr(ui_geometry, "_deps", no_deps)
+    monkeypatch.setattr(ui_mockup, "_deps", no_deps)
     rendered, why = await ui_mockup.render(
         tmp_path, {}, DS, "apps/web/src/mockups/lg-1234abcd.tsx", "Card"
     )
@@ -288,7 +288,7 @@ async def test_the_owner_decides_and_the_task_hears_it(monkeypatch):
     async def fake_apply(session, tenant_id, a, approve):
         seen["approve"] = approve
 
-    monkeypatch.setattr(decision, "apply_decision", fake_apply)
+    monkeypatch.setattr(svc_mod, "apply_decision", fake_apply)
     monkeypatch.setattr(service, "_serialize", lambda a: {"status": a.status})
     out = await service.resolve("t", str(appr.id), "reject", note="Too busy", decided_by="owner")
     assert out["status"] == "rejected" and seen["approve"] is False

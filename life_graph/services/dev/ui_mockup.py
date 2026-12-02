@@ -50,7 +50,9 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import delete, select
 
 from life_graph.config import settings
+from life_graph.models.db import DevTaskArtifact
 from life_graph.services.dev import sandbox, ui_target
+from life_graph.services.dev.verifiers import _bun_plan
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -311,12 +313,23 @@ def parse_result(stdout: str) -> tuple[Render | None, str]:
     ), ""
 
 
+async def _deps(workdir: Path, ctx: dict[str, Any]) -> dict[str, Any]:
+    """The dependency arguments for sandbox.run on the project's toolchain (as ui_geometry)."""
+    if sandbox.bun_toolchain(ctx):
+        return {"deps": await _bun_plan(workdir, ctx)}
+    if sandbox.node_toolchain(ctx):
+        return {
+            "node_deps": await sandbox.prepare_node_env(
+                workdir, ctx.get("sandbox_setup"), allow=ctx.get("sandbox_setup_allow")
+            )
+        }
+    return {}
+
+
 async def _sandbox_node(
     workdir: Path, ctx: dict[str, Any], script: str, plan: dict[str, Any], extra: dict | None
 ) -> str:
     """Run node *script* from ui_check in the verifier-ui sandbox; its stdout."""
-    from life_graph.services.dev.ui_geometry import _deps
-
     deps = await _deps(workdir, ctx)
     plan_dir = Path(tempfile.mkdtemp(prefix="lg-ui-mockup-"))
     try:
@@ -393,8 +406,6 @@ async def store(
 ) -> dict[str, Any]:
     """Make *rendered* the task's mockup artifacts (replacing an earlier one);
     ``{"shots": {"390": id, "1440": id}, "html": id}``. The caller commits."""
-    from life_graph.models.db import DevTaskArtifact
-
     await session.execute(
         delete(DevTaskArtifact).where(
             DevTaskArtifact.tenant_id == tenant_id,
@@ -429,8 +440,6 @@ async def store(
 
 
 async def list_for_task(session: AsyncSession, tenant_id: str, task_id: str) -> list[Any]:
-    from life_graph.models.db import DevTaskArtifact
-
     rows = await session.execute(
         select(DevTaskArtifact)
         .where(

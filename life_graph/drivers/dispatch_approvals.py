@@ -14,7 +14,7 @@ from life_graph.autonomy.safety.classifier import RiskLevel
 from life_graph.config import settings
 from life_graph.core.events import EventType
 from life_graph.drivers.plan_spec import _PLAN_SPEC_MAX_CHARS, _parse_tasks
-from life_graph.models.db import Approval
+from life_graph.models.db import AgentTask, Approval
 from life_graph.services.dev import objection_override
 from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.change_policy import describe_change, second_opinion
@@ -53,8 +53,6 @@ async def _mockup_match_line(session: AsyncSession, tenant_id: str, task_id: str
     """The approved mockup comparison's sentence for this task, or None (drivers/mockup_step.py)."""
     try:
         from sqlalchemy import select
-
-        from life_graph.models.db import AgentTask
 
         props = (
             await session.execute(

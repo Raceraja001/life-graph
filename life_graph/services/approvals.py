@@ -31,7 +31,7 @@ from life_graph.services.dev.github_pr import FailingChecksError
 from life_graph.services.dev.local_merge import pr_mode
 from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
 from life_graph.services.dev.outcomes import DevOutcomeRecorder
-from life_graph.services.dev.ui_mockup_decision import reason_of
+from life_graph.services.dev.ui_mockup_decision import apply_decision, reason_of
 from life_graph.services.memory import links, supersession
 from life_graph.services.notifications.decision_hash import decision_hash, matches
 
@@ -458,8 +458,6 @@ class ApprovalService:
         elif appr.kind == objection_override.KIND:
             await self._apply_driver_objection(tenant_id, appr, approve, resolved_by)
         elif appr.kind == "ui_mockup":
-            from life_graph.services.dev.ui_mockup_decision import apply_decision
-
             await apply_decision(self.session, tenant_id, appr, approve)
         elif appr.kind == "model_adoption":
             # A free model that passed evaluation (services/llm/offers.py):

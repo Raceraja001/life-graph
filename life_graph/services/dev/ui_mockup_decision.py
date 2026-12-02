@@ -24,6 +24,7 @@ from sqlalchemy import select
 
 from life_graph.models.db import AgentTask
 from life_graph.services.dev import outcome_log, task_events, ui_mockup
+from life_graph.services.dev import tasks as dev_tasks
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,8 +44,6 @@ async def apply_decision(
     session: AsyncSession, tenant_id: str, appr: Approval, approve: bool
 ) -> dict[str, Any] | None:
     """Apply the decision to the task; the new ``ui_mockup`` state, or None (no task)."""
-    from life_graph.services.dev import tasks as dev_tasks
-
     payload = appr.payload or {}
     try:
         pk = uuid.UUID(str(payload.get("task_id")))
