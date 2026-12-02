@@ -790,14 +790,15 @@ class DismissRequest(BaseModel):
 
 @router.post(
     "/tasks/{task_id}/dismiss",
-    summary="Dismiss a failed or needs-review dev task from the waiting lists (owner)",
+    summary="Dismiss a failed, needs-review or landed dev task from the waiting lists (owner)",
 )
 async def dismiss_dev_task(
     task_id: str, request: Request, body: DismissRequest | None = None
 ) -> dict[str, Any]:
     """For a finished task stuck in ``needs_review`` (its checks failed twice),
-    ``failed`` or ``pr_rejected`` (its PR was already rejected by a decision),
-    with nothing left to approve or cancel: records who dismissed
+    ``failed``, ``pr_rejected`` (its PR was already rejected by a decision) or
+    ``landed`` (a verified branch with no PR approval filed; nothing is
+    reverted), with nothing left to approve or cancel: records who dismissed
     it, when and the note, and its stage becomes ``dismissed``, so the night
     shift's waiting list and the needs-review counts no longer show it. 409
     when the task is not in one of those stages (or has a pending approval)."""
