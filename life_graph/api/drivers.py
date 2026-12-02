@@ -22,7 +22,7 @@ from life_graph.drivers.escalation import configured_ladder
 from life_graph.drivers.registry import driver_registry
 from life_graph.services.dev import outcome_log as _outcome_log
 from life_graph.services.dev import tasks as _dev_tasks
-from life_graph.services.dev import ui_artifacts
+from life_graph.services.dev import ui_artifacts, ui_mockup
 from life_graph.services.dev.continuation import ContinueError, continue_task
 from life_graph.services.dev.dependencies import DependencyError
 from life_graph.services.dev.review_stages import latest_per_stage
@@ -354,6 +354,16 @@ class DevTaskCreate(BaseModel):
             "intake, night-shift and bug/fix tasks always get it."
         ),
     )
+    mockup_first: bool | None = Field(
+        None,
+        description=(
+            "For a UI change: true makes a themed mockup first (the project's design "
+            "system, phone + desktop screenshots) and waits for the owner's ui_mockup "
+            "approval before implementing it; false never does. Unset: only a large UI "
+            "change or a new page gets one (services/dev/ui_mockup.py). A project "
+            "whose design system cannot export a page proceeds as before."
+        ),
+    )
     team_worker_persona: str | None = Field(
         None,
         min_length=1,
@@ -417,6 +427,7 @@ async def create_dev_task(body: DevTaskCreate, request: Request):
             properties={
                 "requested_by": resolver(request),
                 **({"triage_requested": True} if body.triage else {}),
+                **({"mockup_first": body.mockup_first} if body.mockup_first is not None else {}),
                 # Team upgrades (2026-11-28): the plan's worker defaults.
                 **(
                     {
@@ -945,6 +956,72 @@ async def get_dev_task_screenshot(task_id: str, artifact_id: str) -> Response:
         media_type=row.content_type,
         headers={"Cache-Control": "private, max-age=3600", "ETag": f'"{row.sha256}"'},
     )
+
+
+@router.get(
+    "/tasks/{task_id}/mockup",
+    summary="The themed mockup a dev task made before implementing (mockup-first)",
+)
+async def get_dev_task_mockup(task_id: str) -> dict[str, Any]:
+    """Mockup-first (services/dev/ui_mockup.py): the task's mockup state (``pending``,
+    ``approved``, ``revise``, ``dismissed``, ``unavailable`` with why, ``failed``), its
+    ``ui_mockup`` approval, and the phone/desktop screenshots and the offline HTML
+    file, each fetched from ``.../mockup/{artifact_id}``. ``state: null`` when the task
+    made none."""
+    _task_uuid(task_id)
+    tenant_id = get_current_tenant_id()
+    async with async_session() as session:
+        data = await _dev_tasks.get_dev_task(session, tenant_id, task_id)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Dev task not found")
+        rows = await ui_mockup.list_for_task(session, tenant_id, task_id)
+    state = data.get("ui_mockup") or {}
+    return success_response(
+        data={
+            "task_id": task_id,
+            "state": state.get("state"),
+            "mockup": state or None,
+            "screenshots": [
+                {**ui_artifacts.describe(r), "kind": r.kind}
+                for r in rows
+                if r.kind == ui_mockup.KIND_SHOT
+            ],
+            "html": next(
+                (
+                    {**ui_artifacts.describe(r), "kind": r.kind}
+                    for r in rows
+                    if r.kind == ui_mockup.KIND_HTML
+                ),
+                None,
+            ),  # fmt: skip
+        }
+    )
+
+
+# The exported mockup runs its own script; served in a sandbox with nothing to reach.
+_MOCKUP_HTML_CSP = (
+    "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; "
+    "style-src 'unsafe-inline'; img-src data: blob:; font-src data:"
+)
+
+
+@router.get(
+    "/tasks/{task_id}/mockup/{artifact_id}",
+    summary="One mockup artifact: a screenshot (PNG) or the offline HTML file",
+    response_class=Response,
+)
+async def get_dev_task_mockup_file(task_id: str, artifact_id: str) -> Response:
+    _task_uuid(task_id)
+    async with async_session() as session:
+        row = await ui_artifacts.get(session, get_current_tenant_id(), task_id, artifact_id)
+    if row is None or row.kind not in (ui_mockup.KIND_SHOT, ui_mockup.KIND_HTML):
+        raise HTTPException(status_code=404, detail="Mockup file not found")
+    headers = {"Cache-Control": "private, max-age=3600", "ETag": f'"{row.sha256}"'}
+    if row.kind == ui_mockup.KIND_HTML:
+        headers["Content-Security-Policy"] = _MOCKUP_HTML_CSP
+        headers["Content-Disposition"] = f'inline; filename="mockup-{task_id[:8]}.html"'
+        headers["X-Content-Type-Options"] = "nosniff"
+    return Response(content=row.data, media_type=row.content_type, headers=headers)
 
 
 @router.get("/tasks/{task_id}/risk", summary="The risk report of a dev task's change")

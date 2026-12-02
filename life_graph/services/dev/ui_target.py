@@ -26,7 +26,8 @@ every driver (privacy rules unchanged). Best-effort: what is missing is left out
     {"kind": "astryx", "package": "@astryxdesign/core",
      "tokens_path": "apps/web/src/themes/race-orca/raceOrcaTheme.ts",
      "catalogue_path": "docs/components.md",
-     "cli": "bun run astryx", "ui_root": "apps/web/src"}
+     "cli": "bun run astryx", "ui_root": "apps/web/src",
+     "app_root": "apps/web", "frame_path": "apps/web/src/mockups/MockupFrame.tsx"}
 """
 
 from __future__ import annotations
@@ -102,7 +103,13 @@ def clean_design_system(raw: Any) -> dict[str, str] | None:
         return None
     if not isinstance(raw, dict):
         raise ValueError("design_system must be an object")
-    allowed = {"kind", "package", "tokens_path", "catalogue_path", "cli", "ui_root"}
+    allowed = {
+        "kind", "package", "tokens_path", "catalogue_path", "cli", "ui_root",
+        # Mockup-first (services/dev/ui_mockup.py): the folder holding the app's
+        # package.json, and the component a mockup page wraps itself in to get
+        # the app's theme (its stylesheets and theme attributes).
+        "app_root", "frame_path",
+    }  # fmt: skip
     extra = set(raw) - allowed
     if extra:
         raise ValueError(f"design_system has unknown keys: {', '.join(sorted(extra))}")

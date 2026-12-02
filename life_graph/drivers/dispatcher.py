@@ -58,6 +58,7 @@ from life_graph.drivers.execution_guard import (
     verify_independent_completion,
 )
 from life_graph.drivers.ladder_steps import LadderMixin, _review_entry
+from life_graph.drivers.mockup_step import MockupMixin
 from life_graph.drivers.plan_spec import (  # noqa: F401  (re-exported)
     _PLAN_ONLY_PREFIX,
     _PLAN_READ_TOOLS,
@@ -499,6 +500,10 @@ class _DispatchRun:
     # it stopped the run before the driver (parked with a question, or unverified).
     triage: dict[str, Any] | None = None
     triage_halted: bool = False
+    # Mockup-first (drivers/mockup_step.py): parked on the owner's mockup approval, and the
+    # approved mockup's phone landmarks for ui_geometry to compare the result with.
+    mockup_halted: bool = False
+    mockup_landmarks: list[dict[str, Any]] | None = None
 
 
 class TaskDispatcher(
@@ -510,6 +515,7 @@ class TaskDispatcher(
     LadderMixin,
     SteeringMixin,
     TriageMixin,
+    MockupMixin,
 ):
     """Selects driver, enforces limits, runs verification, manages one-bounce.
 
@@ -579,6 +585,8 @@ class TaskDispatcher(
         4. Dispatch in the resolved workdir                   (_run_driver)
            4t. first, the readiness / bug triage gate: reproduce or
                write criteria, else park with one question     (_triage_gate)
+           4m. a larger UI change: a themed mockup, parked for
+               the owner's approval; once approved, built from (_mockup_gate)
            4s. the owner's steering messages, one more turn   (_steer)
            4b. worktree .git link intact                      (_check_worktree_link)
            4c. a code task changed some file, or said nothing
@@ -708,7 +716,7 @@ class TaskDispatcher(
             # No transaction stays open across the agent run (_end_transaction).
             await self._end_transaction(session)
             await self._run_driver(run)
-            if run.triage_halted:
+            if run.triage_halted or run.mockup_halted:
                 # Step 4t stopped it before the driver ran: parked with one
                 # question, or unverified (triage could not run). Nothing to
                 # verify or land; `finally` logs the outcome and drops the worktree.
@@ -1192,6 +1200,9 @@ class TaskDispatcher(
             # Step 4t: is the task real and ready? (drivers/triage_step.py)
             if await self._triage_gate(run):
                 return
+            # Step 4m: a larger UI change starts from a mockup the owner approves.
+            if await self._mockup_gate(run):
+                return
         # Rate-limit rotation and stall retries happen inside (run_health.py).
         result, attempt = await self._drive(
             run, driver, packet, run.workdir, attempt=1, book_first=True, resume=resume
@@ -1444,6 +1455,8 @@ class TaskDispatcher(
             # Where ui_geometry files the task's screenshots (services/dev/ui_artifacts.py).
             "tenant_id": run.tenant_id,
             "task_id": run.task_id,
+            # The approved mockup's phone landmarks (drivers/mockup_step.py), compared by ui_geometry.
+            "ui_mockup_landmarks": run.mockup_landmarks,
         }
         # A tests-only change must prove its tests (verify_chain.TESTS_PROOF_CHECKS).
         # A UI change in a project with a ui_recipe must render cleanly (ui_geometry).
@@ -2394,8 +2407,20 @@ class TaskDispatcher(
             from life_graph.models.db import AgentTask, VerificationRun
 
             pk = uuid.UUID(str(task_id))
-            if await session.get(AgentTask, pk) is None:
+            task_row = await session.get(AgentTask, pk)
+            if task_row is None:
                 return
+            # How the result follows an approved mockup (ui_geometry's hint), kept on the
+            # task for the PR approval's detail (drivers/mockup_step.py).
+            match = next(
+                (r.evidence.get("mockup_match") for r in v_results
+                 if r.verifier == "ui_geometry" and isinstance(r.evidence, dict)
+                 and r.evidence.get("mockup_match")),
+                None,
+            )  # fmt: skip
+            if match and (task_row.properties or {}).get("ui_mockup"):
+                props = dict(task_row.properties or {})
+                task_row.properties = {**props, "ui_mockup": {**props["ui_mockup"], "match": match}}
             async with session.begin_nested():
                 session.add(
                     VerificationRun(
