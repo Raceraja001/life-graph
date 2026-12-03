@@ -301,6 +301,27 @@ def test_a_clean_node_project_passes(tmp_path):
     assert _scan(tmp_path, "node") == []
 
 
+def test_npm_tilde_ranges_are_versions_but_home_paths_are_not(tmp_path):
+    pkg = {"dependencies": {"a": "~1.3.4", "b": "~2", "c": "~/src/c", "d": "../d"}}
+    lock = {
+        "lockfileVersion": 3,
+        "packages": {
+            "node_modules/vite": {
+                "version": "8.4.1",
+                "resolved": "https://registry.npmjs.org/vite/-/vite-8.4.1.tgz",
+                "dependencies": {"rolldown": "~1.3.4"},
+                "optionalDependencies": {"fsevents": "~2.3.3"},
+            },
+        },
+    }
+    _w(tmp_path, "package.json", json.dumps(pkg))
+    _w(tmp_path, "package-lock.json", json.dumps(lock))
+    problems = _scan(tmp_path, "node")
+    assert len(problems) == 2, problems
+    assert all("outside the worktree" in p or "~/src/c" in p or "../d" in p for p in problems)
+    assert not any("~1.3.4" in p or "~2.3.3" in p or "'~2'" in p for p in problems)
+
+
 # ── JVM ────────────────────────────────────────────────────────
 
 
