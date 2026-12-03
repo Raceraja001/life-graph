@@ -139,6 +139,7 @@ class MockupMixin:
             **self._sandbox_ctx(run),
             "ui_recipe": ctx.get("ui_recipe"),
             "design_system": ctx.get("design_system"),
+            "house_rules": ctx.get("house_rules"),
         }
 
     def _drop_mockup_reference(self, run: _DispatchRun) -> None:

@@ -145,6 +145,9 @@ def test_recipe_and_plan_render_only_the_preview_everywhere():
     assert plan["widths"] == [390, 1440] and plan["schemes"] == ["dark", "light"]
     assert plan["mode"] == "check" and plan["landmarks"] is True
     assert plan["shot_widths"] == [390, 1440] and plan["shot_routes"] == []
+    assert plan["quality"] == {"rules": [], "scale": {}}
+    design = {"rules": ["x"], "scale": {}}
+    assert preview.build_plan(recipe, design)["quality"] == design
     with pytest.raises(ui_recipe.RecipeError):
         preview.mockup_recipe(None, "/x.html")
 
@@ -187,6 +190,14 @@ def test_to_render_refuses_a_page_that_never_rendered():
 def test_summarize_checks_counts_contrast_and_tokens():
     out = preview.summarize_checks(_renders(), (True, {"lowest": 4.9, "pairs_checked": 40}))
     assert out["problems"] == 2 and out["contrast_on_page"] == 1
+    assert out["findings"][0] == "tap target too small — button: small (390px dark)"
+
+    alike = _renders()
+    alike["renders"][1]["findings"] = [dict(alike["renders"][0]["findings"][0],
+                                            viewport="390px light")]  # fmt: skip
+    grouped = preview.summarize_checks(alike, None)
+    assert grouped["problems"] == 3 and grouped["distinct"] == 2
+    assert grouped["findings"][0].endswith("(390px dark, 390px light)")
     assert out["counts"] == {"axe": 1, "tap_target": 1}
     assert out["token_contrast"] == {"passed": True, "lowest": 4.9, "pairs_checked": 40,
                                      "failing": 0}  # fmt: skip

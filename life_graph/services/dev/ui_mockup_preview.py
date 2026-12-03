@@ -19,8 +19,9 @@ Astryx path's (owner only, one revision, then dismissed); only the making differ
    renderer (``ui_check/check.cjs``) opens the preview at 390 and 1440px, dark and
    light: full-page screenshots, the phone landmarks, and the same checks a change
    gets (overflow, off-screen, tap targets, clipped text, axe including colour
-   contrast, console errors). The project's token file gets the ``token_contrast``
-   check. What they find is put on the approval, never a gate: the owner sees it.
+   contrast, console errors, the design-quality rules). The project's token file
+   gets the ``token_contrast`` check. What they find is put on the approval, never
+   a gate: the owner sees it.
 4. The step resets the worktree, so the page and the harness are never shipped. Once
    approved, the page goes back into the worktree as the implementation's reference
    and is removed before the change is verified and lands (drivers/mockup_step.py).
@@ -40,6 +41,8 @@ from typing import Any
 
 from life_graph.services.design import contrast
 from life_graph.services.dev import sandbox, ui_artifacts, ui_geometry, ui_mockup, ui_recipe
+from life_graph.services.dev.ui_check import quality
+from life_graph.services.dev.ui_check.findings import check_label
 
 READY_ATTR = "data-lg-mockup"
 READY_SELECTOR = f"html[{READY_ATTR}=ready]"
@@ -237,10 +240,12 @@ def mockup_recipe(raw_recipe: Any, route: str) -> dict[str, Any]:
     return recipe
 
 
-def build_plan(recipe: dict[str, Any]) -> dict[str, Any]:
-    """ui_geometry's plan (every width and scheme, every check) with full-page shots
-    at every width and the phone landmarks."""
-    plan = ui_geometry.build_plan(recipe, recipe["routes"], mode="check", landmarks=True)
+def build_plan(recipe: dict[str, Any], design: dict[str, Any] | None = None) -> dict[str, Any]:
+    """ui_geometry's plan (every width and scheme, every check, the design-quality rules
+    in *design*) with full-page shots at every width and the phone landmarks."""
+    plan = ui_geometry.build_plan(
+        recipe, recipe["routes"], mode="check", landmarks=True, design=design
+    )
     plan["shot_widths"] = list(ui_mockup.WIDTHS)
     plan["shot_routes"] = []  # check.cjs: no phone-only viewport shot on top
     return plan
@@ -253,13 +258,21 @@ def summarize_checks(
     findings = [f for f in ui_geometry.findings_of(result) if f.get("check") != "render"]
     counts = ui_geometry.counts_by_check(findings)
     contrast_hits = [f for f in findings if "color-contrast" in str(f.get("detail") or "")]
+    # One line per problem, with the viewports it shows at (the same element is usually
+    # found at all four).
+    grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for f in findings:
+        grouped.setdefault((str(f.get("check")), str(f.get("element"))), []).append(f)
     lines = [
-        f"{f.get('viewport')}: {ui_geometry.CHECK_LABELS.get(str(f.get('check')), f.get('check'))}"
-        f" — {f.get('element')}: {f.get('detail')}"[:240]
-        for f in findings[:MAX_LISTED]
+        (
+            f"{check_label(check)} — {element}: {same[0].get('detail')} "
+            f"({', '.join(sorted({str(f.get('viewport')) for f in same}))})"
+        )[:300]
+        for (check, element), same in list(grouped.items())[:MAX_LISTED]
     ]
     out: dict[str, Any] = {
         "problems": len(findings),
+        "distinct": len(grouped),
         "counts": counts,
         "findings": lines,
         "contrast_on_page": len(contrast_hits),
@@ -275,7 +288,7 @@ def summarize_checks(
         "no geometry, accessibility or console problems"
         if not findings
         else f"{len(findings)} problem(s): "
-        + ", ".join(f"{n} {ui_geometry.CHECK_LABELS.get(c, c)}" for c, n in sorted(counts.items()))
+        + ", ".join(f"{n} {check_label(c)}" for c, n in sorted(counts.items()))
     ]
     tc = out.get("token_contrast")
     if tc:
@@ -331,7 +344,8 @@ async def render(
     """Put the harness next to the agent's page, render it with the project's dev
     server in the sandbox, and check it. The caller resets the worktree afterwards.
 
-    *ctx*: the project's sandbox settings plus ``ui_recipe`` and ``design_system``.
+    *ctx*: the project's sandbox settings plus ``ui_recipe``, ``design_system`` and
+    ``house_rules`` (which design-quality rules apply, as in ui_geometry).
     """
     if not (workdir / page).is_file():
         return None, f"the run wrote no preview page at {page}"
@@ -342,7 +356,9 @@ async def render(
     for rel, text in harness_files(entry, page, task_id, title).items():
         (workdir / rel).write_text(text, encoding="utf-8")
     try:
-        result, tail = await ui_geometry.run_check(workdir, ctx, recipe, build_plan(recipe))
+        modes, scale = ui_geometry.quality_modes(workdir, ctx, recipe)
+        plan = build_plan(recipe, quality.plan_part(modes, scale))
+        result, tail = await ui_geometry.run_check(workdir, ctx, recipe, plan)
     except sandbox.SandboxUnavailableError as exc:
         return None, f"the sandbox could not run: {exc}"
     if result is None or not result.get("ok"):
