@@ -110,8 +110,24 @@ watch. On 2026-10-13 a human had to rescue it from:
      (`astryx experimental import`, `ui_check/mockup_import.cjs`, which also flags hand edits)
      and its landmarks in the packet; `ui_geometry` compares the phone renders with the
      mockup's headings and controls (`mockup_match`, a hint on the PR approval, never a gate).
-   - A project without an exporting design system records "mockup unavailable: <why>" and the
-     task proceeds as before; so does a mockup run or export that fails.
+   - The path follows `design_system.kind`: the above is the Astryx path. Every other kind
+     (2026-12-03, first for the shadcn starter apps of `POST /design/apps`) takes the *preview*
+     path (`services/dev/ui_mockup_preview.py`): the agent writes one static preview page in
+     the project with its own components and tokens; life-graph adds a throwaway HTML page
+     and entry next to the app's own (`index.html` copied, so its head and colour-scheme
+     script stay; the entry imports the app entry's stylesheets and mounts the page). The
+     project's `ui_recipe` dev server renders it through `ui_check/check.cjs` at 390/1440px,
+     dark and light (full-page shots, `shot_widths`), with every `ui_geometry` check and axe
+     colour contrast on it, plus `token_contrast` on the kit's tokens; the findings go on the
+     approval (`payload.checks`, detail), never a gate. The approval is the same `ui_mockup`
+     (owner only, one revision, then dismissed); `payload.screenshots` stays the dark
+     phone/desktop pair for the card and `screenshots_all` adds light. No HTML file is stored.
+     The worktree is reset after the round; once approved, the page is put back as the
+     build's reference and removed before verification and again before landing
+     (`_drop_mockup_reference`). React apps with a Vite-style `index.html` entry only, so far.
+   - A project with neither path (no design system, a preview project without a `ui_recipe`
+     or a React `index.html` entry) records "mockup unavailable: <why>" and the task
+     proceeds as before; so does a mockup run or render that fails.
 
 ### Phase 2 — Engines and hands-off approvals — BUILT
 7. **OpenCode driver.** `opencode run` headless **on the host** (bash denied, allowlisted

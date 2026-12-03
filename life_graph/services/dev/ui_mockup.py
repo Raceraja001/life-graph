@@ -7,10 +7,19 @@ the project's own design system and theme:
 1. **Decide** (:func:`wants_mockup`): the task sets ``mockup_first: true``, or asks for a
    mockup, or is a new page / redesign, or names at least
    ``driver_ui_mockup_min_files`` UI files. ``mockup_first: false`` opts out.
-2. **Available?** (:func:`availability`): only a design system that can render a page
-   into one offline file can (``kind: astryx``, ``astryx experimental export``). Any other
-   project gets "mockup unavailable" and the task proceeds as before.
-3. **Make it** (dispatcher step 4m, drivers/mockup_step.py): the agent writes ONE page
+2. **Available?** (:func:`availability`), and which path (:func:`path_of`), by the
+   project's ``design_system.kind``:
+
+   * ``astryx``: the Astryx path below (``astryx experimental export``);
+   * any other kind (shadcn, tokens, storybook): the *preview* path
+     (services/dev/ui_mockup_preview.py). The agent writes a static preview page in
+     the project with its own components and tokens; the project's UI recipe dev
+     server renders it through the ``ui_geometry`` renderer (``ui_check/check.cjs``)
+     at phone and desktop width, dark and light, and the same geometry, axe and
+     token-contrast checks run on it. It needs a ``ui_recipe``.
+
+   A project with neither gets "mockup unavailable" and the task proceeds as before.
+3. **Make it** (dispatcher step 4m, drivers/mockup_step.py), Astryx path: the agent writes ONE page
    module under the app's ``mockups/`` folder that renders the change, built from the real
    components it touches with sample data and wrapped in the project's frame
    (``frame_path``: its stylesheets and theme). Exporting the real components keeps the
@@ -52,6 +61,7 @@ from sqlalchemy import delete, select
 from life_graph.config import settings
 from life_graph.models.db import DevTaskArtifact
 from life_graph.services.dev import sandbox, ui_target
+from life_graph.services.dev import ui_recipe as ui_recipe_mod
 from life_graph.services.dev.verifiers import _bun_plan
 
 if TYPE_CHECKING:
@@ -78,6 +88,10 @@ MAX_SOURCE_CHARS = 6000
 _MAX_LANDMARKS = 60
 _IN_CHECK = "/ui-check"
 _IN_PLAN = "/ui-plan"
+
+#: The two ways a mockup is made (``properties.ui_mockup.path``), chosen by design_system.kind.
+PATH_ASTRYX = "astryx"
+PATH_PREVIEW = "preview"
 
 # States of ``properties.ui_mockup.state``.
 PENDING = "pending"  # filed, waiting for the owner
@@ -129,8 +143,17 @@ def wants_mockup(
     return None
 
 
-def availability(design_system: Any) -> tuple[dict[str, str] | None, str]:
-    """``(design system, "")`` when a mockup can be made, else ``(None, why not)``."""
+def path_of(ds: dict[str, str]) -> str:
+    """Astryx projects export with their CLI; every other design system gets a preview."""
+    return PATH_ASTRYX if ds.get("kind") == "astryx" else PATH_PREVIEW
+
+
+def availability(design_system: Any, ui_recipe: Any = None) -> tuple[dict[str, str] | None, str]:
+    """``(design system, "")`` when a mockup can be made, else ``(None, why not)``.
+
+    *ui_recipe* is the project's registry recipe: the preview path (every kind but
+    astryx) renders the preview page with its dev server, so it needs one.
+    """
     if not settings.driver_ui_mockup_enabled:
         return None, "mockup-first is switched off (driver_ui_mockup_enabled)"
     if not sandbox.enabled():
@@ -141,12 +164,17 @@ def availability(design_system: Any) -> tuple[dict[str, str] | None, str]:
         return None, f"the project's design_system is invalid ({exc})"
     if ds is None:
         return None, "this project has no design_system"
-    if ds.get("kind") != "astryx":
-        return None, (
-            f"the {ds.get('kind')} design system cannot export a page to one file (only Astryx can)"
-        )
     if not ds.get("ui_root"):
         return None, "the design_system names no ui_root"
+    if path_of(ds) == PATH_PREVIEW:
+        recipe, error = ui_recipe_mod.safe_recipe(ui_recipe)
+        if error:
+            return None, f"the project's ui_recipe is invalid ({error})"
+        if recipe is None:
+            return None, (
+                f"a {ds.get('kind')} preview renders with the project's dev server, "
+                "and this project has no ui_recipe"
+            )
     return ds, ""
 
 
@@ -226,15 +254,27 @@ def mockup_instruction(
     )
 
 
-def approved_block(state: dict[str, Any], source: str | None) -> str:
-    """The context-packet block for the implementation run."""
+def approved_block(state: dict[str, Any], source: str | None, *, reference: bool = False) -> str:
+    """The context-packet block for the implementation run. *reference*: the approved
+    preview page is back in the worktree at ``state["page"]`` (the preview path)."""
+    page = state.get("page") or "mockups/..."
+    keep = (
+        f"The approved preview page is in the worktree at `{page}` as your reference: "
+        "open it, reuse its JSX in the real components, and do not import it. It is "
+        "removed before the change lands."
+        if reference
+        else f"Do not add the mockup file (`{page}`) to the change."
+    )
     lines = [
         "\n\n--- APPROVED MOCKUP (the owner approved this look; build it) ---",
         "The owner approved a mockup of this change on their phone. Implement the change "
         "in the real components so the page matches it: same sections, order, labels and "
-        "controls, using the design system and its tokens. Do not add the mockup file "
-        f"(`{state.get('page') or 'mockups/...'}`) to the change.",
+        f"controls, using the design system and its tokens. {keep}",
     ]
+    problems = (state.get("checks") or {}).get("findings") or []
+    if problems:
+        lines.append("The checks found these on the mockup; do not carry them into the build:")
+        lines.extend(f"- {p}" for p in problems[:10])
     marks = (state.get("landmarks") or {}).get(str(PHONE)) or []
     if marks:
         lines.append("At phone width the mockup shows, top to bottom:")
@@ -263,13 +303,19 @@ def build_plan(ds: dict[str, str], page: str, title: str) -> dict[str, Any]:
 
 @dataclass
 class Render:
-    """One rendered mockup: the offline HTML, the two screenshots and the landmarks."""
+    """One rendered mockup: the screenshots (by width, in :data:`SCHEME`), the
+    landmarks, and the offline HTML (Astryx path only).
 
-    html: bytes
+    The preview path adds the other scheme's screenshots (``other_shots``, light) and
+    what the checks found on it (``checks``)."""
+
+    html: bytes | None
     shots: dict[int, bytes] = field(default_factory=dict)
     landmarks: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     export: dict[str, Any] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
+    other_shots: dict[str, dict[int, bytes]] = field(default_factory=dict)
+    checks: dict[str, Any] = field(default_factory=dict)
 
 
 def _b64(value: Any, cap: int) -> bytes | None:
@@ -410,7 +456,9 @@ async def store(
     session: AsyncSession, tenant_id: str, task_id: str, rendered: Render
 ) -> dict[str, Any]:
     """Make *rendered* the task's mockup artifacts (replacing an earlier one);
-    ``{"shots": {"390": id, "1440": id}, "html": id}``. The caller commits."""
+    ``{"shots": {"390": id, "1440": id}, "html": id | None}``, plus
+    ``"schemes": {"light": {"390": id, ...}}`` for the other scheme's shots.
+    The caller commits."""
     await session.execute(
         delete(DevTaskArtifact).where(
             DevTaskArtifact.tenant_id == tenant_id,
@@ -420,7 +468,7 @@ async def store(
     )
     ids: dict[str, Any] = {"shots": {}}
 
-    def add(kind: str, width: int, ctype: str, data: bytes) -> str:
+    def add(kind: str, width: int, ctype: str, data: bytes, scheme: str = SCHEME) -> str:
         row = DevTaskArtifact(
             id=uuid.uuid4(),
             tenant_id=tenant_id,
@@ -429,7 +477,7 @@ async def store(
             phase="mockup",
             route="mockup",
             width=width,
-            scheme=SCHEME,
+            scheme=scheme,
             content_type=ctype,
             data=data,
             size_bytes=len(data),
@@ -440,7 +488,11 @@ async def store(
 
     for width in WIDTHS:
         ids["shots"][str(width)] = add(KIND_SHOT, width, "image/png", rendered.shots[width])
-    ids["html"] = add(KIND_HTML, 0, "text/html", rendered.html)
+    for scheme, shots in rendered.other_shots.items():
+        ids.setdefault("schemes", {})[scheme] = {
+            str(w): add(KIND_SHOT, w, "image/png", png, scheme) for w, png in sorted(shots.items())
+        }
+    ids["html"] = add(KIND_HTML, 0, "text/html", rendered.html) if rendered.html else None
     return ids
 
 
@@ -468,7 +520,10 @@ def view(state: dict[str, Any] | None) -> dict[str, Any] | None:
     """What a task's API view says about its mockup (no landmarks, no source)."""
     if not state:
         return None
-    keep = ("state", "why", "reason", "revision", "approval_id", "artifacts", "page", "export")
+    keep = (
+        "state", "why", "reason", "revision", "approval_id", "artifacts", "page", "export",
+        "path", "checks",
+    )  # fmt: skip
     return {k: state[k] for k in keep if k in state}
 
 

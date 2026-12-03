@@ -80,8 +80,16 @@ def test_wants_mockup(props, instruction, wanted):
 def test_availability_names_why_not(monkeypatch):
     monkeypatch.setattr(sandbox, "enabled", lambda: True)
     assert ui_mockup.availability(None) == (None, "this project has no design_system")
+    # Not Astryx: the preview path, which renders with the project's dev server.
     ds, why = ui_mockup.availability({"kind": "shadcn", "ui_root": "src"})
-    assert ds is None and "only Astryx" in why
+    assert ds is None and "no ui_recipe" in why
+    recipe = {"dev_command": "npm run dev", "base_url": "http://127.0.0.1:4199",
+              "routes": [{"name": "home", "path": "/"}]}  # fmt: skip
+    ds, why = ui_mockup.availability({"kind": "shadcn", "ui_root": "src"}, recipe)
+    assert ds is not None and why == "" and ui_mockup.path_of(ds) == ui_mockup.PATH_PREVIEW
+    ds, why = ui_mockup.availability({"kind": "shadcn", "ui_root": "src"}, {"routes": 1})
+    assert ds is None and "ui_recipe is invalid" in why
+    assert ui_mockup.path_of(DS) == ui_mockup.PATH_ASTRYX
     ds, why = ui_mockup.availability(DS)
     assert ds is not None and why == ""
     monkeypatch.setattr(settings, "driver_ui_mockup_enabled", False)
