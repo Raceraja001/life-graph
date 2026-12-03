@@ -512,6 +512,12 @@ def _scan_python(scan: _Scan) -> None:
 # ── Node ───────────────────────────────────────────────────────
 
 
+# npm's local-path specs: ./x, ../x, /x, ~/x (and ".", "..", "~"). A tilde RANGE such as
+# "~1.3.4" is a version, not the home folder: every Vite 8 lock file carries one
+# ("rolldown": "~1.3.4"), and reading it as a path refused the whole project.
+_NPM_LOCAL_PATH = re.compile(r"^(?:\.{1,2}(?:/|$)|/|~(?:/|$))")
+
+
 def _npm_spec(scan: _Scan, where: str, name: str, spec: str) -> None:
     s = spec.strip()
     low = s.lower()
@@ -525,7 +531,7 @@ def _npm_spec(scan: _Scan, where: str, name: str, spec: str) -> None:
         scan.path(where, re.sub(r"^(file|link):", "", s, flags=re.I))
     elif "://" in s or _VCS_PREFIX.match(s) or low.startswith("git:") or _SCP_LIKE.match(s):
         scan.dep_url(where, s, f"URL/VCS dependency {name}")
-    elif s.startswith((".", "/", "~")):
+    elif _NPM_LOCAL_PATH.match(s):
         scan.path(where, s)
     elif "/" in s:
         # user/repo shorthand: a GitHub repository.
