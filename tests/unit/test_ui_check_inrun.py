@@ -44,7 +44,10 @@ def task_mode(monkeypatch):
 
 
 def test_a_ui_task_of_a_project_with_a_recipe_gets_it(task_mode):
-    assert ui_inrun.recipe_for("claude_code", UI_TASK, CTX) == RECIPE
+    staged = ui_inrun.recipe_for("claude_code", UI_TASK, CTX)
+    # The registry's recipe, plus the design-quality modes resolved for the project.
+    assert staged is not None and set(staged["quality"]["rules"]) and staged["quality"]
+    assert {k: v for k, v in staged.items() if k != "quality"} == RECIPE
 
 
 @pytest.mark.parametrize(
@@ -88,7 +91,15 @@ def test_stage_holds_the_cli_and_the_registry_recipe_read_only(creds_root):
     try:
         assert dest.parent == creds_root.resolve()
         names = sorted(p.name for p in dest.iterdir())
-        assert names == ["check.cjs", "cli.py", "findings.py", "recipe.json", "ui_recipe.py"]
+        assert names == [
+            "check.cjs",
+            "cli.py",
+            "findings.py",
+            "quality.cjs",
+            "quality.py",
+            "recipe.json",
+            "ui_recipe.py",
+        ]
         assert json.loads((dest / "recipe.json").read_text()) == RECIPE
         assert all(not os.access(p, os.W_OK) or os.geteuid() == 0 for p in dest.iterdir())
         assert (dest / "check.cjs").read_bytes() == (

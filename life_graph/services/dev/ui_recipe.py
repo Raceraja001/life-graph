@@ -157,6 +157,7 @@ def validate(raw: Any) -> dict[str, Any] | None:
         "allow",
         "settle_ms",
         "timeout",
+        "quality",
     }
     extra = set(raw) - known
     if extra:
@@ -210,7 +211,37 @@ def validate(raw: Any) -> dict[str, Any] | None:
         "allow": _str_list(raw.get("allow"), "allow"),
         "settle_ms": settle,
         "timeout": timeout,
+        "quality": _quality(raw.get("quality")),
     }
+
+
+_QUALITY_MODES = ("enforce", "report", "off")
+
+
+def _quality(raw: Any) -> dict[str, Any] | None:
+    """``ui_recipe.quality``: the design-quality rules' modes for this project
+    (ui_check/quality.py). ``{"default": mode, "rules": {rule id: mode}, "tokens_json":
+    path}``, every key optional; a mode is enforce, report or off."""
+    if raw in (None, {}):
+        return None
+    if not isinstance(raw, dict):
+        raise RecipeError("ui_recipe.quality must be an object")
+    extra = set(raw) - {"default", "rules", "tokens_json"}
+    if extra:
+        raise RecipeError(f"ui_recipe.quality has unknown keys: {', '.join(sorted(extra))}")
+    default = raw.get("default")
+    if default is not None and default not in _QUALITY_MODES:
+        raise RecipeError("ui_recipe.quality.default is enforce, report or off")
+    rules = {} if raw.get("rules") is None else raw.get("rules")
+    if not isinstance(rules, dict) or len(rules) > 100:
+        raise RecipeError("ui_recipe.quality.rules must map rule ids to modes")
+    for rule, mode in rules.items():
+        if not isinstance(rule, str) or not rule or len(rule) > 60 or mode not in _QUALITY_MODES:
+            raise RecipeError(f"ui_recipe.quality.rules[{rule!r}] must be enforce, report or off")
+    tokens = _text(raw.get("tokens_json"), "quality.tokens_json", 300)
+    if tokens and (tokens.startswith("/") or ".." in tokens.split("/")):
+        raise RecipeError("ui_recipe.quality.tokens_json must be a path inside the project")
+    return {"default": default, "rules": dict(rules), "tokens_json": tokens}
 
 
 def _matches(path: str, globs: list[str]) -> bool:

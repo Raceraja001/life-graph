@@ -12,6 +12,11 @@ import json
 from collections import Counter
 from typing import Any
 
+try:  # in the repository
+    from life_graph.services.dev.ui_check import quality
+except ImportError:  # in the container: the staged copy next to this file
+    import quality  # type: ignore[no-redef]
+
 RESULT_MARK = "UI_CHECK_RESULT "
 MAX_LINES = 40
 
@@ -24,6 +29,14 @@ CHECK_LABELS = {
     "console": "console error",
     "render": "could not render",
 }
+
+
+def check_label(check: str) -> str:
+    """The human label of a check; ``design:<rule>`` checks (ui_check/quality.py) read
+    ``design: <what the rule names>``."""
+    if check in CHECK_LABELS:
+        return CHECK_LABELS[check]
+    return quality.label(check) or check
 
 
 def parse_result(stdout: str) -> dict[str, Any] | None:
@@ -122,7 +135,7 @@ def format_findings(findings: list[dict[str, Any]], limit: int = MAX_LINES) -> s
             entry["viewports"].append(str(f.get("viewport")))
     lines = []
     for f in list(merged.values())[:limit]:
-        label = CHECK_LABELS.get(str(f.get("check")), str(f.get("check")))
+        label = check_label(str(f.get("check")))
         size = f" ({f['size']})" if f.get("size") else ""
         lines.append(
             f"- {label}: {f.get('element')}{size} on {f.get('route')} at "

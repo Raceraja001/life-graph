@@ -32,6 +32,7 @@ from typing import Any
 
 from life_graph.config import settings
 from life_graph.services.dev import sandbox, ui_recipe, ui_target
+from life_graph.services.dev.ui_check import quality
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,8 @@ _FILES = (
     (_CHECK_DIR / "cli.py", "cli.py"),
     (_CHECK_DIR / "findings.py", "findings.py"),
     (_CHECK_DIR / "check.cjs", "check.cjs"),
+    (_CHECK_DIR / "quality.py", "quality.py"),
+    (_CHECK_DIR / "quality.cjs", "quality.cjs"),
     (Path(ui_recipe.__file__), "ui_recipe.py"),
 )
 SHOT_DIR = ".ui-check"
@@ -55,8 +58,10 @@ NOTE = (
     "reported; the change is rejected without it. You can also "
     "run `ui-check` to see measured UI findings while you work -- the same "
     "layout and accessibility checks (overflow, off-screen, tap targets under 44px, clipped "
-    "text, axe, console errors) the ui_geometry review runs on your change, at 390px and "
-    "1440px in dark and light. `ui-check` checks the routes your changes touch; "
+    "text, axe, console errors) and design-quality rules (type scale, line length and "
+    "height, spacing, nested cards, focus visibility, reduced motion...) the ui_geometry "
+    "review runs on your change, at 390px and 1440px in dark and light; design notes it "
+    "marks report-only do not block the change. `ui-check` checks the routes your changes touch; "
     "`ui-check <route>` checks named ones (`ui-check --list`); `--aria '<selector>'` adds an "
     "ARIA snapshot with boxes (accessible names next to visible text); `--shot` writes phone "
     "screenshots to .ui-check/ for the Read tool (removed before review). Findings marked "
@@ -92,7 +97,18 @@ def recipe_for(driver: str, instruction: str | None, project_context: Any) -> di
         return None
     if not ui_target.is_ui_task(instruction):
         return None
-    return raw if isinstance(raw, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    # The design-quality rules' modes, resolved with the registry's project fields
+    # (ui_check/quality.py): the CLI in the container sees only the recipe.
+    return {
+        **raw,
+        "quality": quality.staged(
+            raw.get("quality"),
+            design_system=project_context.get("design_system"),
+            house_rules=project_context.get("house_rules"),
+        ),
+    }
 
 
 def stage(raw_recipe: dict) -> Path:

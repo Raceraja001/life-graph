@@ -70,6 +70,23 @@ watch. On 2026-10-13 a human had to rescue it from:
    - Phone before/after screenshots are kept in `dev_task_artifacts`
      (`GET /kernel/drivers/tasks/{id}/screenshots`); the approval push carries the "after" one as
      its `image` through a short-lived token (`GET /push/shots/{id}?t=`).
+   - Design-quality rules (2026-12-03, race-app `docs/research/2026-12-03-new-app-design-decision.md`,
+     wave 2 item 1): 28 of Impeccable's 62 deterministic rules (pbakaus/impeccable@33b3a1724d,
+     Apache-2.0, reimplemented in `ui_check/quality.cjs`; THIRD_PARTY_NOTICES) plus three of our
+     own (off-scale-spacing, focus-not-visible, motion-without-reduced-motion), measured in the
+     same render and compared base-vs-head like the rest (`design:<rule>` findings). Each rule is
+     `enforce`, `report` or `off` per project (`ui_check/quality.py`): a design-kit app
+     (`house_rules` or `design_system.tokens_json`) enforces all but the advisory and noisy
+     ones, every other project only reports; `ui_recipe.quality` (`default`, `rules`,
+     `tokens_json`) overrides. The token rules read the kit's `tokens.json` scale and are off
+     without it. Report-only findings go to `evidence.design_report` and to `ui-check` as notes;
+     they never fail. Proven on `tests/fixtures/ui_geometry/design` (one planted page per rule).
+     Report-only on race-app main `c71b817` (5 routes x 4 viewports): tiny-text 106,
+     undersized-ui-text 86, flat-type-hierarchy 16, side-tab 12, nested-cards 8,
+     focus-not-visible 2, line-length 2, all others 0. The first three are noisy on that
+     deliberately dense UI and stay report-only by default (`quality.NOISY`, with the reason);
+     so does off-scale-spacing, because the kit's own starter components use 12px and 10px
+     Tailwind steps that are not on its spacing scale.
    - `design_system` (registry) grounds UI tasks: the dispatcher appends the project's token
      names, the components the target uses and one sibling page (`services/dev/ui_target.py`),
      within the test-target budget, from the worktree and registry only.

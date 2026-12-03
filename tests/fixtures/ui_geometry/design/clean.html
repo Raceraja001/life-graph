@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design rules fixture</title>
+<style>
+  html { font-size: 16px; background: #ffffff; color: #1a1a1a; }
+  body { margin: 0; font-family: system-ui, sans-serif; line-height: 1.5; }
+  header { padding: 16px 24px; }
+  nav { display: flex; gap: 8px; }
+  nav a { display: inline-block; padding: 16px 20px; color: #1d4ed8; font-size: 16px; }
+  main { display: block; max-width: 720px; margin: 0 auto; padding: 32px 16px; }
+  h1 { font-size: 40px; line-height: 1.2; margin: 0 0 16px; }
+  h2, h3, h4 { font-size: 24px; line-height: 1.25; margin: 32px 0 8px; }
+  p { font-size: 16px; margin: 0 0 16px; max-width: 60ch; }
+  .card { border: 1px solid #d4d4d8; border-radius: 5px; padding: 20px; margin: 0 0 16px; }
+  .btn { font: inherit; font-size: 16px; min-height: 44px; padding: 8px 16px; border: none; border-radius: 5px;
+         background: #1d4ed8; color: #ffffff; }
+  .btn:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+  .spinner { width: 16px; height: 16px; border: 2px solid #1d4ed8; border-top-color: transparent; border-radius: 50%;
+             animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+  /*CSS*/
+</style>
+</head>
+<body>
+<header>
+  <h1>Settings</h1>
+  <nav aria-label="Sections"><a href="#profile">Profile</a><a href="#billing">Billing</a></nav>
+</header>
+<main>
+  <p>Change how your account looks and behaves. Every change is saved as soon as you make it, and you can undo it from the history page.</p>
+  <h2 id="profile">Profile</h2>
+  <div class="card">
+    <p>Your name and photo appear on everything you share with other people in your team.</p>
+    <button class="btn" type="button">Edit profile</button>
+  </div>
+  <h2 id="billing">Billing</h2>
+  <p>Invoices are sent on the first day of each month to the address on file for this account.</p>
+  <div class="spinner" role="status" aria-label="Loading"></div>
+  <!--VIOLATION-->
+</main>
+</body>
+</html>
