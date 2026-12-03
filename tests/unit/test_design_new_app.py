@@ -42,6 +42,17 @@ def test_registration_is_valid_for_the_registry():
     assert set(reg["required_checks"]) <= verifier_chain.names
     assert house_rules.clean(reg["house_rules"]) == house_rules.current().version
     assert reg["mockup_first"] == "auto" and reg["pr_mode"] == "local"
+    assert reg["ui_recipe"]["dev_command"].startswith("VITE_CACHE_DIR=/tmp/")
+
+
+def test_template_vite_config_writes_nothing_into_node_modules():
+    # The UI-check sandbox mounts node_modules read-only: a bundled config (vite.config.ts)
+    # writes node_modules/.vite-temp and the dev server never starts.
+    assert not (TEMPLATE / "vite.config.ts").exists()
+    config = (TEMPLATE / "vite.config.mjs").read_text()
+    assert "process.env.VITE_CACHE_DIR" in config
+    scripts = json.loads((TEMPLATE / "package.json").read_text())["scripts"]
+    assert all("--configLoader native" in scripts[k] for k in ("dev", "build", "preview"))
 
 
 def test_slugify():
