@@ -517,6 +517,9 @@ class _DispatchRun:
     # approved mockup's phone landmarks for ui_geometry to compare the result with.
     mockup_halted: bool = False
     mockup_landmarks: list[dict[str, Any]] | None = None
+    # The approved preview page put back as the build's reference (preview path):
+    # removed before the change is verified and lands.
+    mockup_reference: str | None = None
 
 
 class TaskDispatcher(
@@ -1473,6 +1476,8 @@ class TaskDispatcher(
 
     async def _verify_result(self, run: _DispatchRun) -> None:
         """Steps 5-6: run the verifier chain, then act on what it found."""
+        # The approved mockup preview was only the build's reference: never verified.
+        self._drop_mockup_reference(run)
         task_context = {
             "output": run.result.output,
             "task_type": run.task_type,
@@ -1935,6 +1940,9 @@ class TaskDispatcher(
         merge it by hand, but never auto-open or auto-merge it -- that
         trust bar is reserved for work that was actually checked.
         """
+        # The approved mockup preview was only the build's reference: never landed
+        # (a bounce re-ran the driver after Step 5, which may have written it again).
+        self._drop_mockup_reference(run)
         if run.skill_bench:
             # Graded from the verification runs and the kept diff; nothing lands.
             task_events.emit(

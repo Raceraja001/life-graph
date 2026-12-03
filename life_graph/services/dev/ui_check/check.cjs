@@ -49,6 +49,7 @@ const MAX_AXE_NODES_PER_RULE = 100;
 const NAV_TIMEOUT = 30000;
 const STEP_TIMEOUT = 8000;
 const MAX_ARIA_CHARS = 6000;
+const MAX_SHOT_HEIGHT = 2400;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 // Rules axe ships disabled that the check turns on (each stays an unmodified axe rule).
 const EXTRA_AXE_RULES = { "label-content-name-mismatch": { enabled: true } };
@@ -240,6 +241,13 @@ function landmarks(max) {
   return out;
 }
 
+/** A full-page screenshot, cut at MAX_SHOT_HEIGHT (a mockup preview's shots). */
+async function fullShot(page, width) {
+  const full = await page.evaluate(() => document.documentElement.scrollHeight);
+  const height = Math.min(Math.max(full, 1), MAX_SHOT_HEIGHT);
+  return (await page.screenshot({ clip: { x: 0, y: 0, width, height }, fullPage: true })).toString("base64");
+}
+
 async function runSteps(page, steps) {
   for (const step of steps || []) {
     if (step.click) await page.locator(step.click).first().click({ timeout: STEP_TIMEOUT });
@@ -373,6 +381,9 @@ async function render(browser, plan, route, width, scheme) {
         aria = `(no ARIA snapshot: ${String(err && err.message ? err.message : err).split("\n")[0].slice(0, 200)})`;
       }
     }
+    // A mockup preview (ui_mockup_preview.py) is shot at every width the plan names, full page
+    // (capped); its plan sets shot_routes to [] so the phone-only shot below stays off.
+    if (plan.shots && Array.isArray(plan.shot_widths) && plan.shot_widths.includes(width)) shot = await fullShot(page, width);
     if (plan.shots && phone && (!plan.shot_routes || plan.shot_routes.includes(route.name))) shot = (await page.screenshot({ fullPage: false })).toString("base64");
     // Last: tabbing moves focus and scroll. Keyboard focus is a desktop concern.
     if (plan.mode !== "shots" && !phone && qrules.includes("focus-not-visible")) {
