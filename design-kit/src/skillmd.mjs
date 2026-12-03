@@ -1,6 +1,6 @@
 // SKILL.md: the kit as rules any coding agent can follow (Claude skill format: YAML name/description front
 // matter, then Markdown). Model-neutral: plain rules and lookup tables, no tool names a model must have.
-import { EXTENSION, KIT_VERSION } from "./tokens.mjs";
+import { EXTENSION, KIT_VERSION, tailwindSpaceSteps } from "./tokens.mjs";
 
 const COMPONENTS = [
   ["Button", "src/components/ui/button.tsx", "variants default, secondary, outline, ghost, destructive, link"],
@@ -38,7 +38,9 @@ export function skillMd(dictionary, tokens, { houseRules = "", houseRulesVersion
     "3. Type: `font-heading` for headings, `font-sans` (body) for everything else, `font-mono` for code. Sizes",
     `   \`text-${names("ds-text-").join("`, `text-")}\`; body text is never below \`text-md\` on a phone.`,
     "4. Spacing: `gap-gap` between items, `p-inset` inside cards and at the page edge, `gap-section` between",
-    "   sections; controls are `h-control`, anything tappable is at least `min-h-tap min-w-tap` (44px).",
+    "   sections; controls are `h-control`, anything tappable is at least `min-h-tap min-w-tap` (44px). Any other",
+    `   padding, gap or margin uses only the scale's steps: ${tailwindSpaceSteps(tokens).join(", ")} (\`p-4\`, \`gap-2\`).`,
+    "   There is no 12px or 10px step: never `p-3`, `gap-3`, `px-2.5` or an arbitrary `p-[13px]`.",
     `5. Radii: \`rounded-${names("ds-radius-").join("`, `rounded-")}\`. Motion: \`ease-standard\`, \`ease-enter\`,`,
     "   `ease-exit` with `duration-100`/`200`/`300`; animate transform and opacity only.",
     "6. Components: use the ones below. Need another? Add the shadcn/ui component to src/components/ui and keep it",

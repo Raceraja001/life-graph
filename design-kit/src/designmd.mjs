@@ -2,7 +2,7 @@
 // the format is followed, no code is copied): YAML front matter with the tokens, then the prose sections in the
 // spec's order (Overview, Colors, Typography, Layout, Elevation & Depth, Shapes, Motion, Voice & Content
 // Strategy, Components, Do's and Don'ts). The prose is written from the seed by rules, not by a model.
-import { EXTENSION } from "./tokens.mjs";
+import { EXTENSION, tailwindSpaceSteps } from "./tokens.mjs";
 
 const FEEL = {
   balanced: "Balanced and dependable: the brand colour leads every primary action, and the neutrals stay quiet so content reads first.",
@@ -89,7 +89,7 @@ export function designMd(_resolved, tokens) {
       "surface-exit": { duration: dim(val(tokens.motion.duration.fast)), delay: "0ms", timingFunction: `cubic-bezier(${val(tokens.motion.easing.exit).join(", ")})` },
     },
     components: {
-      "button-primary": { backgroundColor: "{colors.primary}", textColor: `{colors.${modes[0]}.primary-foreground}`, rounded: "{rounded.md}", height: "{spacing.control}", padding: "{spacing.4}" },
+      "button-primary": { backgroundColor: "{colors.primary}", textColor: `{colors.${modes[0]}.primary-foreground}`, rounded: "{rounded.md}", height: "{spacing.control}", padding: "{spacing.3}" },
       "button-secondary": { backgroundColor: `{colors.${modes[0]}.secondary}`, textColor: `{colors.${modes[0]}.secondary-foreground}`, rounded: "{rounded.md}", height: "{spacing.control}" },
       card: { backgroundColor: `{colors.${modes[0]}.card}`, textColor: `{colors.${modes[0]}.card-foreground}`, rounded: "{rounded.lg}", padding: "{spacing.inset}" },
       input: { backgroundColor: `{colors.${modes[0]}.background}`, textColor: `{colors.${modes[0]}.foreground}`, rounded: "{rounded.md}", height: "{spacing.control}" },
@@ -136,7 +136,9 @@ export function designMd(_resolved, tokens) {
     "",
     DENSITY[seed.density],
     "Use `spacing.gap` between items, `spacing.inset` inside cards and at the page edge, `spacing.section` between",
-    "sections. One column on phones; add columns only from tablet width up.",
+    "sections. One column on phones; add columns only from tablet width up. Every other padding, gap and margin is a",
+    `step of the spacing scale above (Tailwind \`p-*\`/\`gap-*\` steps ${tailwindSpaceSteps(tokens).join(", ")}); there is no 12px or`,
+    "10px step, so not `p-3`, `gap-3` or `px-2.5`.",
     "",
     "## Elevation & Depth",
     "",

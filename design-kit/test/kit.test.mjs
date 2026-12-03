@@ -136,3 +136,41 @@ test("a light-only kit has no dark block", async () => {
   assert.doesNotMatch(out.files["theme.css"], /\.dark/);
   assert.deepEqual(Object.keys(out.contrast), ["light"]);
 });
+
+// off-scale-spacing (ui_geometry) is enforced on kits from v2 up: the starter template must itself stay on the scale.
+const TEMPLATE_SRC = fileURLToPath(new URL("../template/src/", import.meta.url));
+const SPACING_CLASS = /(?<![\w-])-?(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y)-(\[[^\]]+\]|[\d.]+)(?![\w.-])/g;
+
+test("tailwindSpaceSteps lists the Tailwind steps on the Open Props scale, with no 12px or 10px step", async () => {
+  const { buildTokens, tailwindSpaceSteps, KIT_VERSION } = await import("../src/tokens.mjs");
+  const { seed } = normaliseSeed({ brand: "#3b82f6" });
+  const steps = tailwindSpaceSteps(buildTokens(seed).tokens);
+  assert.deepEqual(steps, [1, 2, 4, 5, 6, 7, 8, 12, 16, 20]);
+  assert.ok(Number(KIT_VERSION) >= 2, "off-scale-spacing enforcement keys on kit v2");
+});
+
+test("the starter template's padding, margin and gap classes are all on the kit's spacing scale", async () => {
+  const { buildTokens, tailwindSpaceSteps } = await import("../src/tokens.mjs");
+  const allowedSteps = new Set(tailwindSpaceSteps(buildTokens(normaliseSeed({ brand: "#3b82f6" }).seed).tokens));
+  const { readdirSync } = await import("node:fs");
+  const files = readdirSync(TEMPLATE_SRC, { recursive: true }).filter((f) => /\.(tsx|ts)$/.test(String(f)));
+  assert.ok(files.some((f) => String(f).endsWith("button.tsx")), "template components found");
+  const off = [];
+  for (const f of files) {
+    const text = readFileSync(`${TEMPLATE_SRC}${f}`, "utf8");
+    for (const m of text.matchAll(SPACING_CLASS)) {
+      const v = m[1];
+      if (v.startsWith("[") || (Number(v) !== 0 && !allowedSteps.has(Number(v)))) off.push(`${f}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(off, [], `off-scale spacing classes in the template: ${off.join(", ")}`);
+});
+
+test("SKILL.md and DESIGN.md name the allowed spacing steps", async () => {
+  const out = await handle({ command: "generate", seed: { name: "Steps", brand: "#3b82f6" } });
+  const skill = Object.entries(out.files).find(([k]) => k.endsWith("SKILL.md"))[1];
+  assert.match(skill, /1, 2, 4, 5, 6, 7, 8, 12, 16, 20/);
+  assert.match(skill, /never `p-3`, `gap-3`, `px-2\.5`/);
+  assert.match(out.files["DESIGN.md"], /steps 1, 2, 4, 5, 6, 7, 8, 12, 16, 20/);
+  assert.match(out.files["DESIGN.md"], /padding: "\{spacing\.3\}"/);
+});
