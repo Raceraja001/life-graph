@@ -88,7 +88,9 @@ def default_root() -> Path:
 def ui_recipe() -> dict[str, Any]:
     """The template's UI recipe: its dev server and the one starter page, both schemes."""
     return {
-        "dev_command": f"npm run dev -- --port {DEV_PORT} --strictPort",
+        # node_modules and the worktree are read-only in the UI-check sandbox: Vite's
+        # dependency cache goes to /tmp (the template's vite.config.mjs reads it).
+        "dev_command": f"VITE_CACHE_DIR=/tmp/vite-cache npm run dev -- --port {DEV_PORT} --strictPort",
         "base_url": f"http://127.0.0.1:{DEV_PORT}",
         "wait_for": "main",
         "routes": [{"name": "home", "path": "/"}],
