@@ -1000,6 +1000,14 @@ class ClaudeCodeDriver:
         return "\n".join(parts)
 
 
+def _own_skills(project_context: dict | None) -> dict[str, dict[str, str]]:
+    """life-graph's own skills for a UI run: the house rules when the project follows them."""
+    from life_graph.services.design import house_rules
+
+    rules = house_rules.for_project((project_context or {}).get("house_rules"))
+    return {house_rules.SKILL_NAME: {"SKILL.md": house_rules.skill_md(rules)}} if rules else {}
+
+
 async def _stage_skills(
     packet: ContextPacket | None,
     config_dir: str,
@@ -1009,7 +1017,9 @@ async def _stage_skills(
     """Agent skills (services/skills/mount.py) for a run that gets ui-check (*packet*
     is None otherwise), and where they mount: read-only at $CLAUDE_CONFIG_DIR/skills."""
     skills = (
-        await skill_mount.plan(str(packet.tenant_id), str(packet.task_id))
+        await skill_mount.plan(
+            str(packet.tenant_id), str(packet.task_id), _own_skills(packet.project_context)
+        )
         if packet is not None
         else skill_mount.Staged(None)
     )

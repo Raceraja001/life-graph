@@ -27,7 +27,8 @@ every driver (privacy rules unchanged). Best-effort: what is missing is left out
      "tokens_path": "apps/web/src/themes/race-orca/raceOrcaTheme.ts",
      "catalogue_path": "docs/components.md",
      "cli": "bun run astryx", "ui_root": "apps/web/src",
-     "app_root": "apps/web", "frame_path": "apps/web/src/mockups/MockupFrame.tsx"}
+     "app_root": "apps/web", "frame_path": "apps/web/src/mockups/MockupFrame.tsx",
+     "tokens_json": "src/design/tokens.json"}
 """
 
 from __future__ import annotations
@@ -109,6 +110,8 @@ def clean_design_system(raw: Any) -> dict[str, str] | None:
         # package.json, and the component a mockup page wraps itself in to get
         # the app's theme (its stylesheets and theme attributes).
         "app_root", "frame_path",
+        # A design kit's DTCG token file (services/design/contrast.py token_contrast).
+        "tokens_json",
     }  # fmt: skip
     extra = set(raw) - allowed
     if extra:
@@ -120,7 +123,8 @@ def clean_design_system(raw: Any) -> dict[str, str] | None:
             continue
         if not isinstance(value, str) or len(value) > 300 or "\x00" in value or "\n" in value:
             raise ValueError(f"design_system.{key} must be one line of at most 300 characters")
-        if key.endswith(("_path", "_root")) and (value.startswith(("/", "~")) or ".." in value):
+        is_path = key.endswith(("_path", "_root")) or key == "tokens_json"
+        if is_path and (value.startswith(("/", "~")) or ".." in value):
             raise ValueError(f"design_system.{key} must be a path inside the project")
         out[key] = value
     kind = out.get("kind", "tokens")

@@ -151,7 +151,9 @@ class MockupMixin:
             run.result = park_result(state, "Waiting for the owner to decide the UI mockup")
             run.mockup_halted = True
             return True
-        why = ui_mockup.wants_mockup(props, run.instruction)
+        why = ui_mockup.wants_mockup(
+            props, run.instruction, (run.packet.project_context or {}).get("mockup_first")
+        )
         if current == ui_mockup.REVISE:
             why = state.get("why") or "the owner asked for a revision"
         elif why is None:

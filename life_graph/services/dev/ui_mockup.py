@@ -96,10 +96,13 @@ _NEW_PAGE = re.compile(
 _SLUG = re.compile(r"[^a-z0-9]+")
 
 
-def wants_mockup(props: dict[str, Any] | None, instruction: str | None) -> str | None:
+def wants_mockup(
+    props: dict[str, Any] | None, instruction: str | None, project_flag: Any = None
+) -> str | None:
     """Why this task should start from a mockup, or None.
 
     ``properties.mockup_first`` wins either way (the owner's explicit call);
+    then a project registry ``mockup_first: "off"`` opts the project out;
     otherwise only a UI task (ui_target.is_ui_task) qualifies, by asking for a
     mockup, being a new page or redesign (title lines), or naming at least
     ``driver_ui_mockup_min_files`` UI files.
@@ -110,6 +113,8 @@ def wants_mockup(props: dict[str, Any] | None, instruction: str | None) -> str |
         return None
     if flag is True:
         return "the task asks for a mockup first (mockup_first)"
+    if project_flag == "off":
+        return None
     if not ui_target.is_ui_task(instruction):
         return None
     text = instruction or ""

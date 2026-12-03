@@ -1,0 +1,19 @@
+{
+  "name": "@life-graph/design-kit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Style seed -> contrast-solved DTCG tokens, CSS variables, Tailwind theme, DESIGN.md and SKILL.md. Deterministic: no model in the loop.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "lg-design-kit": "bin/kit.mjs" },
+  "scripts": {
+    "test": "node --test --test-reporter=spec test/*.test.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@adobe/leonardo-contrast-colors": "1.1.0",
+    "@material/material-color-utilities": "0.3.0",
+    "open-props": "1.7.23",
+    "style-dictionary": "5.8.0"
+  }
+}

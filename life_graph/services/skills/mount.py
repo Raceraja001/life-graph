@@ -12,7 +12,10 @@ What is mounted:
 - a benchmark run (``properties.skill_bench``): exactly its arm's skill, or
   nothing for the baseline -- whatever the skill's status, as long as the owner
   acknowledged its current digest and it is not switched off;
-- any other UI run: the ``active`` skills whose scope includes ``ui``.
+- any other UI run: the ``active`` skills whose scope includes ``ui``, plus the
+  owner's house rules (services/design/house_rules.py) when the project follows
+  them -- life-graph's own text, staged as ``house-rules/SKILL.md``. A benchmark
+  run never gets them: its arms must differ by one skill only.
 
 Off-switches: ``skills_mount_enabled`` (all skills) and each skill's
 ``mount_enabled``. Only text files are staged; a file the intake scan flagged as
@@ -102,10 +105,14 @@ async def choose(
     return entries, None
 
 
-def stage(entries: list[Any]) -> Path | None:
+def stage(entries: list[Any], extra: dict[str, dict[str, str]] | None = None) -> Path | None:
     """A fresh read-only folder ``<root>/skills-<id>/<name>/...`` under the driver
-    staging root (a runtime bind root); None when there is nothing to mount."""
-    if not entries:
+    staging root (a runtime bind root); None when there is nothing to mount.
+
+    *extra* is life-graph's own skills, ``{name: {relative path: text}}`` (the house
+    rules); a catalog skill of the same name wins."""
+    extra = {n: f for n, f in (extra or {}).items() if n not in {e.name for e in entries}}
+    if not entries and not extra:
         return None
     root = sandbox.driver_creds_root().resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -118,6 +125,14 @@ def stage(entries: list[Any]) -> Path | None:
             if not scan.safe_path(rel):
                 continue
             target = base.joinpath(*PurePosixPath(rel).parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+            target.chmod(0o444)
+    for name, files in sorted(extra.items()):
+        for rel, text in files.items():
+            if not scan.safe_path(rel):
+                continue
+            target = (dest / name).joinpath(*PurePosixPath(rel).parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")
             target.chmod(0o444)
@@ -137,12 +152,21 @@ def unstage(dest: Path | None) -> None:
     shutil.rmtree(dest, ignore_errors=True)
 
 
-async def plan(tenant_id: str, task_id: str) -> Staged:
-    """Choose and stage the skills for one UI run (best-effort: never raises)."""
+async def plan(
+    tenant_id: str, task_id: str, extra: dict[str, dict[str, str]] | None = None
+) -> Staged:
+    """Choose and stage the skills for one UI run (best-effort: never raises).
+
+    *extra*: life-graph's own skills for this run (see :func:`stage`), left out of a
+    benchmark run."""
     try:
         async with async_session() as session:
             entries, arm = await choose(session, tenant_id, task_id)
-        return Staged(stage(entries), [e.name for e in entries], arm)
+        own = {} if arm is not None else dict(extra or {})
+        names = [e.name for e in entries] + sorted(
+            n for n in own if n not in {e.name for e in entries}
+        )
+        return Staged(stage(entries, own), names, arm)
     except Exception:  # noqa: BLE001 -- a skill must never fail the run
         logger.warning("Skills: could not stage skills for %s", task_id, exc_info=True)
         return Staged(None)

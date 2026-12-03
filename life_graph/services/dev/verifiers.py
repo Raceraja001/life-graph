@@ -218,6 +218,10 @@ class VerifierChain:
         self.register("check_contrast", _skill_grader("check_contrast"))
         self.register("check_label_in_name", _skill_grader("check_label_in_name"))
         self.register("tests_no_new_failures", _skill_grader("tests_no_new_failures"))
+        # A project's design kit (services/design/contrast.py, 2026-12-03): its token
+        # pairs meet WCAG AA, and no change adds a colour literal.
+        self.register("token_contrast", _design_check("verify_token_contrast"))
+        self.register("no_raw_colors", _design_check("verify_no_raw_colors"))
 
 
 # ── 9 Built-in Verifiers ─────────────────────────────────────
@@ -1543,6 +1547,19 @@ async def _verify_diff_within_scope(workdir: Path, ctx: dict) -> tuple[bool, dic
             "needs them, say why in your summary instead of changing them."
         )
     return not out_of_scope, evidence
+
+
+def _design_check(name: str):
+    """A verifier that runs ``services/design/contrast.<name>``, imported lazily (it
+    imports this module)."""
+
+    async def run(workdir: Path, ctx: dict):
+        from life_graph.services.design import contrast
+
+        return await getattr(contrast, name)(workdir, ctx)
+
+    run.__name__ = f"_verify_{name}"
+    return run
 
 
 def _proof(name: str, module: str = "proof_checks"):

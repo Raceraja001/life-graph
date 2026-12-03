@@ -1028,6 +1028,20 @@ class _ProjectOpsSettings(BaseModel):
     ui_recipe: dict[str, Any] | None = None
     # A UI task's design grounding (services/dev/ui_target.py). {} clears it.
     design_system: dict[str, Any] | None = None
+    # The version of the owner's house rules the project follows
+    # (services/design/house_rules.py); "" clears it.
+    house_rules: str | None = Field(None, max_length=10)
+    # "auto": large UI changes start from a mockup (services/dev/ui_mockup.py); "off": never.
+    mockup_first: Literal["auto", "off", ""] | None = None
+
+    @field_validator("house_rules")
+    @classmethod
+    def _valid_house_rules(cls, v: str | None) -> str | None:
+        if v:
+            from life_graph.services.design.house_rules import clean
+
+            return clean(v)  # a ValueError: a 422 naming the problem
+        return v
 
     @field_validator("design_system")
     @classmethod
