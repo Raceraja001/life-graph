@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-02 14:29 UTC` from `master` @ `074c0d3`
+Generated `2026-12-03 06:56 UTC` from `master` @ `a01ec61`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-12-02 14:29 UTC` from `master` @ `074c0d3`
 
 | | |
 |---|---|
-| HTTP operations | **472** across 409 paths, 50 tags |
+| HTTP operations | **478** across 415 paths, 51 tags |
 | Database tables | **106** |
 | Migrations | **75** (head: `075_skill_catalog`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **42** |
-| Config settings | **437** (prefix `LIFE_GRAPH_`) |
-| Test functions | **7971** in 788 files |
+| Config settings | **442** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8015** in 794 files |
 | Dashboard pages | **23** |
-| Python | 664 files, 198,954 lines |
+| Python | 672 files, 200,459 lines |
 
 ---
 
 ## HTTP API
 
-472 operations, grouped by OpenAPI tag.
+478 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -480,6 +480,17 @@ Generated `2026-12-02 14:29 UTC` from `master` @ `074c0d3`
 | GET | `/api/v1/conversations/{conversation_id}` | Get Conversation |
 | POST | `/api/v1/conversations/{conversation_id}/distill` | Distill Conversation Endpoint |
 | POST | `/api/v1/conversations/{conversation_id}/messages` | Post Message |
+
+### `design` — 6
+
+| Method | Path | Summary |
+|---|---|---|
+| POST | `/api/v1/design/apps` | Create an app from the starter template and a kit |
+| POST | `/api/v1/design/describe` | Describe a style in words -> a seed |
+| GET | `/api/v1/design/gallery` | List gallery styles |
+| GET | `/api/v1/design/gallery/{style_id}` | One gallery style |
+| GET | `/api/v1/design/house-rules` | The owner's house rules (current version) |
+| POST | `/api/v1/design/kits/preview` | Generate the design kit for a seed or a gallery style |
 
 ### `memory-page` — 6
 
@@ -1162,16 +1173,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 618 | 6877 |
+| `tests/unit/` | 624 | 6921 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **788** | **7971** |
+| **total** | **794** | **8015** |
 
 ---
 
 ## Configuration
 
-437 settings, all overridable by environment variable.
+442 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1354,6 +1365,11 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_SKILLS_BENCH_NIGHT_END_HOUR` | `3` |
 | `LIFE_GRAPH_SKILLS_BENCH_PROJECT` | `'race-app'` |
 | `LIFE_GRAPH_SKILLS_BENCH_TIMEOUT_SECONDS` | `1800` |
+| `LIFE_GRAPH_DESIGN_KIT_DIR` | `''` |
+| `LIFE_GRAPH_DESIGN_KIT_NODE` | `'node'` |
+| `LIFE_GRAPH_DESIGN_KIT_TIMEOUT` | `120` |
+| `LIFE_GRAPH_DESIGN_DESCRIBE_LLM` | `True` |
+| `LIFE_GRAPH_DESIGN_NEW_APP_ROOT` | `''` |
 | `LIFE_GRAPH_DRIVER_LAND_VERIFIED_WORK` | `True` |
 | `LIFE_GRAPH_DRIVER_UI_AUTO_MERGE` | `False` |
 | `LIFE_GRAPH_DRIVERS_DISPATCH_ENDPOINT` | `False` |
