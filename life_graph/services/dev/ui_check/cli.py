@@ -52,9 +52,10 @@ if str(HERE) not in sys.path:  # run as a script with python -I: its own dir onl
 
 try:  # in the repository
     from life_graph.services.dev import ui_recipe
-    from life_graph.services.dev.ui_check import findings
+    from life_graph.services.dev.ui_check import findings, quality
 except ImportError:  # in the container: the staged copies next to this file
     import findings  # type: ignore[no-redef]
+    import quality  # type: ignore[no-redef]
     import ui_recipe  # type: ignore[no-redef]
 
 WORK = Path(os.environ.get("UI_CHECK_WORK", "/work"))
@@ -282,6 +283,7 @@ def build_plan(
     *,
     shots: bool = False,
     aria: str | None = None,
+    design: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The plan for check.cjs: the verifier's widths, schemes and checks."""
     return {
@@ -299,6 +301,7 @@ def build_plan(
         "settle_ms": recipe.get("settle_ms", 500),
         "shots": shots,
         "mode": "check",
+        "quality": design or {"rules": [], "scale": {}},
         **({"aria": aria} if aria else {}),
     }
 
@@ -331,12 +334,21 @@ def run_check(plan: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def design_modes(recipe: dict[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
+    """``(each design rule's mode, check.cjs's quality plan)``: the staged recipe's modes
+    (ui_inrun resolved them), the kit's scale read from the worktree."""
+    cfg = recipe.get("quality") or {}
+    scale = quality.read_scale(WORK, cfg.get("tokens_json"))
+    modes = quality.resolve(cfg, kit=False, scale=scale)
+    return modes, quality.plan_part(modes, scale)
+
+
 def _render_base(recipe: dict[str, Any], routes: list[dict[str, Any]]) -> None:
     """Render *routes* on the base commit into the cache (the head server is stopped)."""
     tree = base_tree()
     start_server(recipe, tree, "base")
     try:
-        result = run_check(build_plan(recipe, routes))
+        result = run_check(build_plan(recipe, routes, design=design_modes(recipe)[1]))
     finally:
         stop_server()
     cache = _base_cache()
@@ -350,7 +362,7 @@ def _render_base(recipe: dict[str, Any], routes: list[dict[str, Any]]) -> None:
 
 def _counts(items: list[dict[str, Any]]) -> str:
     c = findings.counts_by_check(items)
-    return ", ".join(f"{findings.CHECK_LABELS.get(k, k)} {n}" for k, n in c.items())
+    return ", ".join(f"{findings.check_label(k)} {n}" for k, n in c.items())
 
 
 def write_shots(result: dict[str, Any]) -> list[str]:
@@ -382,6 +394,7 @@ def report(
     aria: list[tuple[str, str]],
     seconds: float,
     memory_peak: int | None = None,
+    design_report: list[dict[str, Any]] | None = None,
 ) -> str:
     lines = [
         f"ui-check: {', '.join(routes)} at {' and '.join(f'{w}px' for w in WIDTHS)}, "
@@ -399,6 +412,12 @@ def report(
             if compared
             else "No layout or accessibility problems on these routes."
         )
+    if design_report:
+        lines.append(
+            f"Design-quality notes, report-only for this project (fix them when it is cheap; "
+            f"they do not block the change) ({len(design_report)}):"
+        )
+        lines.append(findings.format_findings(design_report, 15))
     if known:
         lines.append(
             f"Known before this task, not yours to fix unless the task asks ({len(known)}): "
@@ -551,7 +570,8 @@ def _run(args: argparse.Namespace, recipe: dict[str, Any], names: list[str], sta
             print(f"(the base commit could not be rendered, so nothing is marked known: {exc})")
         cache = _base_cache()
     ensure_head_server(recipe, files)
-    result = run_check(build_plan(recipe, routes, shots=args.shot, aria=args.aria))
+    modes, design = design_modes(recipe)
+    result = run_check(build_plan(recipe, routes, shots=args.shot, aria=args.aria, design=design))
     after = findings.findings_of(result)
     if pristine:
         for r in routes:
@@ -559,6 +579,8 @@ def _run(args: argparse.Namespace, recipe: dict[str, Any], names: list[str], sta
         _save_base(cache)
     before = [f for r in routes for f in cache.get(r["name"], [])] if compared else []
     introduced, known = findings.new_findings(after, before) if compared else (after, [])
+    capped = quality.design_dropped(result)
+    introduced, design_report = quality.split(introduced, modes, downgraded=capped)
     renders = result.get("renders") or []
     blocked = [h for r in renders for h in r.get("blocked") or []]
     shots = write_shots(result) if args.shot else []
@@ -580,6 +602,7 @@ def _run(args: argparse.Namespace, recipe: dict[str, Any], names: list[str], sta
             aria=aria,
             seconds=seconds,
             memory_peak=peak,
+            design_report=design_report,
         )
     )
     _log_call(
@@ -588,6 +611,7 @@ def _run(args: argparse.Namespace, recipe: dict[str, Any], names: list[str], sta
             "routes": [r["name"] for r in routes],
             "seconds": round(seconds, 1),
             "new": len(introduced),
+            "design_report": len(design_report),
             "known": len(known),
             "blocked": len(blocked),
             "fingerprint": fingerprint(files),

@@ -17,6 +17,9 @@
 //                accessible name does not contain its visible label (race-app 2026-12-02 study:
 //                the 5 label/name mismatches the agents missed)
 //   console      console errors and uncaught page errors
+//   design:<rule> design-quality rules ported from Impeccable (quality.cjs), only those the
+//                plan's `quality.rules` names; capped per rule, their overflow is reported
+//                apart (`design_dropped`), so it never makes the geometry checks inconclusive
 //
 // Loopback only: the browser starts with no proxy and resolver rules that resolve nothing
 // but localhost, every browser context blocks service workers, and a route guard aborts any
@@ -36,6 +39,8 @@
 // `element` stays the human description. Both runs use the same caps; a render past them
 // reports `dropped`, and ui_geometry.py then refuses to compare (fail-closed).
 "use strict";
+
+const quality = require("./quality.cjs");
 
 const PHONE_MAX = 480;
 const MIN_TAP = 44;
@@ -300,6 +305,9 @@ async function render(browser, plan, route, width, scheme) {
   let shot = null;
   let marks = null;
   let aria = null;
+  const design = [];
+  let designDropped = {};
+  const qrules = (plan.quality && plan.quality.rules) || [];
   try {
     await page.goto(new URL(route.path || "/", plan.base_url).href, { waitUntil: "load", timeout: NAV_TIMEOUT });
     if (route.wait_for || plan.wait_for) await page.locator(route.wait_for || plan.wait_for).first().waitFor({ timeout: NAV_TIMEOUT });
@@ -311,6 +319,11 @@ async function render(browser, plan, route, width, scheme) {
       await page.evaluate(`window.__lgStableKey = ${stableKey.toString()}`);
       const geo = await page.evaluate(measure, { phone, minTap: MIN_TAP, allow: plan.allow || [] });
       findings.push(...geo);
+      if (qrules.length) {
+        const q = await page.evaluate(quality.measureQuality, { rules: qrules, scale: plan.quality.scale || {}, allow: plan.allow || [] });
+        design.push(...q.findings);
+        designDropped = q.dropped || {};
+      }
       await page.addScriptTag({ content: axeSource });
       const axe = await page.evaluate(async ([perRule, extraRules]) => {
         const res = await window.axe.run(document, { resultTypes: ["violations"], rules: extraRules });
@@ -361,13 +374,20 @@ async function render(browser, plan, route, width, scheme) {
       }
     }
     if (plan.shots && phone && (!plan.shot_routes || plan.shot_routes.includes(route.name))) shot = (await page.screenshot({ fullPage: false })).toString("base64");
+    // Last: tabbing moves focus and scroll. Keyboard focus is a desktop concern.
+    if (plan.mode !== "shots" && !phone && qrules.includes("focus-not-visible")) {
+      try {
+        design.push(...await quality.focusPass(page));
+      } catch { /* a page that navigates away on focus: no finding */ }
+    }
   } catch (err) {
     findings.push({ check: "render", key: "render", element: route.path || "/", size: "", detail: `could not render: ${String(err && err.message ? err.message : err).split("\n")[0].slice(0, 300)}` });
   } finally {
     await context.close();
   }
-  const capped = findings.slice(0, MAX_FINDINGS_PER_RENDER).map((f) => ({ route: route.name, viewport: `${width}px ${scheme}`, ...f }));
-  return { label, route: route.name, width, scheme, findings: capped, dropped: axeDropped + Math.max(0, findings.length - capped.length), shot, blocked, ...(aria !== null ? { aria } : {}), ...(marks ? { landmarks: marks } : {}) };
+  const where = { route: route.name, viewport: `${width}px ${scheme}` };
+  const capped = findings.slice(0, MAX_FINDINGS_PER_RENDER).map((f) => ({ ...where, ...f })).concat(design.map((f) => ({ ...where, ...f })));
+  return { label, route: route.name, width, scheme, findings: capped, dropped: axeDropped + Math.max(0, findings.length - MAX_FINDINGS_PER_RENDER), design_dropped: designDropped, shot, blocked, ...(aria !== null ? { aria } : {}), ...(marks ? { landmarks: marks } : {}) };
 }
 
 async function main() {

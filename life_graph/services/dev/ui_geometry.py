@@ -12,7 +12,10 @@ recipe (services/dev/ui_recipe.py), this:
 2. renders the routes the change can affect at 390px and 1440px, in dark and
    light (``ui_check/check.cjs``) and measures: horizontal overflow,
    elements off-screen, tap targets under 44px on the phone, clipped text,
-   axe-core serious/critical issues, console errors;
+   axe-core serious/critical issues, console errors, and the design-quality
+   rules ported from Impeccable (ui_check/quality.cjs, quality.py) that the
+   project has on: enforced ones fail like the rest, report-only ones are
+   listed in the evidence and never fail;
 3. does the same on the commit the change started from -- a real, detached
    ``git worktree`` of it, so the dependency plan treats it like the task's
    own worktree -- and fails only on findings the change introduced. Findings
@@ -49,6 +52,7 @@ from typing import TYPE_CHECKING, Any
 
 from life_graph.config import settings
 from life_graph.services.dev import sandbox, ui_artifacts, ui_mockup, ui_recipe
+from life_graph.services.dev.ui_check import quality
 from life_graph.services.dev.ui_check.findings import (  # noqa: F401 -- re-exported
     CHECK_LABELS,
     RESULT_MARK,
@@ -88,7 +92,12 @@ def _changed(workdir: Path) -> list[str]:
 
 
 def build_plan(
-    recipe: dict[str, Any], routes: list[dict[str, Any]], *, mode: str, landmarks: bool = False
+    recipe: dict[str, Any],
+    routes: list[dict[str, Any]],
+    *,
+    mode: str,
+    landmarks: bool = False,
+    design: dict[str, Any] | None = None,
 ) -> dict:
     """The JSON plan check.cjs runs. *mode* "check" renders every width and
     scheme; the screenshots are taken at phone width either way."""
@@ -111,7 +120,25 @@ def build_plan(
         # An approved mockup (services/dev/ui_mockup.py): also list each phone render's
         # headings and controls, to compare with the mockup's.
         "landmarks": landmarks,
+        # The design-quality rules to measure and the kit's scale (quality.plan_part).
+        "quality": design or {"rules": [], "scale": {}},
     }
+
+
+def quality_modes(
+    workdir: Path, ctx: dict, recipe: dict[str, Any]
+) -> tuple[dict[str, str], dict[str, Any] | None]:
+    """``(each design rule's mode, the kit's scale or None)`` for this project.
+
+    The scale comes from the design kit's tokens file (the recipe's
+    ``quality.tokens_json``, else the registry's ``design_system.tokens_json``),
+    read from the change's worktree; both runs use the same one."""
+    cfg = recipe.get("quality") or {}
+    ds = ctx.get("design_system") if isinstance(ctx.get("design_system"), dict) else None
+    rel = cfg.get("tokens_json") or (ds or {}).get("tokens_json")
+    scale = quality.read_scale(Path(workdir), rel)
+    kit = quality.is_kit_project(ds, ctx.get("house_rules"))
+    return quality.resolve(cfg, kit=kit, scale=scale), scale
 
 
 def start_script(recipe: dict[str, Any]) -> str:
@@ -310,10 +337,12 @@ async def verify(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
     shot_routes = [r["name"] for r in routes[: ui_recipe.MAX_SHOT_ROUTES]]
     # An approved mockup's phone landmarks (drivers/mockup_step.py): compared below.
     mockup_marks = ctx.get("ui_mockup_landmarks") or None
+    modes, scale = quality_modes(workdir, ctx, recipe)
+    design = quality.plan_part(modes, scale)
     try:
         after, tail = await run_check(
             workdir, ctx, recipe,
-            build_plan(recipe, routes, mode="check", landmarks=bool(mockup_marks)),
+            build_plan(recipe, routes, mode="check", landmarks=bool(mockup_marks), design=design),
         )  # fmt: skip
     except sandbox.SandboxUnavailableError as exc:
         return None, {"note": f"UI not checked: {exc}", "sandbox": "docker"}
@@ -336,7 +365,9 @@ async def verify(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
         }
 
     # Fail-closed: without the base, existing problems cannot be told from new ones.
-    before, why = await _render_base(workdir, ctx, recipe, build_plan(recipe, routes, mode="check"))
+    before, why = await _render_base(
+        workdir, ctx, recipe, build_plan(recipe, routes, mode="check", design=design)
+    )
     after_findings = findings_of(after)
     if before is None:
         shot_ids = await ui_artifacts.store(
@@ -360,6 +391,9 @@ async def verify(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
     before_findings = findings_of(before)
     was, now = counts_by_check(before_findings), counts_by_check(after_findings)
     introduced, known = new_findings(after_findings, before_findings)
+    # A rule past its per-render cap cannot be compared by count: it only reports.
+    capped = quality.design_dropped(after) | quality.design_dropped(before)
+    introduced, design_report = quality.split(introduced, modes, downgraded=capped)
     shot_ids = await ui_artifacts.store(
         str(ctx.get("tenant_id") or ""),
         str(ctx.get("task_id") or ""),
@@ -378,6 +412,14 @@ async def verify(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
     }
     if known:
         evidence["known_before_change"] = len(known)
+    evidence["design_rules"] = {
+        m: sorted(r for r, v in modes.items() if v == m) for m in ("enforce", "report")
+    }
+    if capped:
+        evidence["design_rules_capped"] = sorted(capped)
+    if design_report:
+        # New design-quality findings of report-only rules: shown, never failing.
+        evidence["design_report"] = format_findings(design_report, 20)
     match = mockup_match(mockup_marks, renders)
     if match:
         evidence["mockup_match"] = match

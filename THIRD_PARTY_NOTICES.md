@@ -292,3 +292,18 @@ Google's design.md (Apache-2.0; `google-labs-code/design.md@db977b3c1d` docs/spe
 the W3C Design Tokens Community Group format (the token JSON), and Björn Ottosson's published OKLab matrices
 (the OKLCH conversion in `scripts/import_design_gallery.py`). The list of allowed fonts is the directory listing
 of google/fonts at `659809eda7` (`design-kit/data/google-fonts.json`).
+## pbakaus/impeccable
+
+- Source: https://github.com/pbakaus/impeccable (commit `33b3a1724d`; rule registry
+  `crates/foundation/src/registry.rs`, checks in `crates/html/src/quality.rs`,
+  `crates/core/src/browser/quality.rs`, `crates/core/src/browser/page_checks.rs`,
+  `crates/core/src/checks/rules.rs`, `crates/detect/src/regex_matchers.rs`)
+- Licence: Apache-2.0, Copyright 2025 Paul Bakaus
+- Use: 28 of its 62 design-quality rules (ids, thresholds and detection approach) reimplemented in JavaScript
+  against the rendered DOM; none of its code is run. The ported file carries a header stating what changed
+  (Apache-2.0 section 4(b)).
+- Files:
+  - `life_graph/services/dev/ui_check/quality.cjs` (the port)
+  - `life_graph/services/dev/ui_check/quality.py` (rule ids and labels)
+  - `life_graph/services/dev/ui_check/IMPECCABLE-LICENSE.txt` (the full licence text)
+  - `life_graph/services/dev/ui_check/IMPECCABLE-NOTICE.md` (its NOTICE file, unmodified, section 4(d))
