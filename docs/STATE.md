@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-03 08:25 UTC` from `master` @ `e44291a`
+Generated `2026-12-03 10:26 UTC` from `master` @ `71cfa2f`
 
 ---
 
@@ -24,9 +24,9 @@ Generated `2026-12-03 08:25 UTC` from `master` @ `e44291a`
 | Agent tools | **15** |
 | Scheduled jobs | **42** |
 | Config settings | **442** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8047** in 797 files |
+| Test functions | **8050** in 797 files |
 | Dashboard pages | **23** |
-| Python | 674 files, 201,418 lines |
+| Python | 674 files, 201,463 lines |
 
 ---
 
@@ -1173,10 +1173,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 627 | 6953 |
+| `tests/unit/` | 627 | 6956 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **797** | **8047** |
+| **total** | **797** | **8050** |
 
 ---
 
