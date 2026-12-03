@@ -22,6 +22,10 @@ import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from life_graph.services.dev import risk_report
+from life_graph.services.dev.ui_target import clean_design_system
+from life_graph.services.dev.verifiers import diff_base, git_diff_query, in_git_worktree
+
 TEXT_AA = 4.5
 UI_AA = 3.0
 THRESHOLDS = {"text": TEXT_AA, "ui": UI_AA}
@@ -184,8 +188,6 @@ def raw_colour_findings(
 
 
 def _design_system(ctx: dict) -> dict[str, str] | None:
-    from life_graph.services.dev.ui_target import clean_design_system
-
     try:
         return clean_design_system(ctx.get("design_system"))
     except ValueError:
@@ -243,9 +245,6 @@ async def verify_token_contrast(workdir: Path, ctx: dict) -> tuple[bool | None, 
 
 async def verify_no_raw_colors(workdir: Path, ctx: dict) -> tuple[bool, dict]:
     """No colour literal or Tailwind palette class on an added UI line."""
-    from life_graph.services.dev import risk_report
-    from life_graph.services.dev.verifiers import diff_base, git_diff_query, in_git_worktree
-
     if not in_git_worktree(workdir):
         return True, {"note": "not a git worktree: nothing to scan"}
     base = diff_base(workdir)

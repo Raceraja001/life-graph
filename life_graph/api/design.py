@@ -19,6 +19,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
 
+from life_graph.api.auth import ingress_for
 from life_graph.api.responses import success_response
 from life_graph.core.tenant import get_current_tenant_id
 from life_graph.services.design import gallery, house_rules, kit, new_app
@@ -190,8 +191,6 @@ async def get_house_rules() -> dict[str, Any]:
 @router.post("/apps", summary="Create an app from the starter template and a kit", status_code=201)
 async def create_app(body: CreateAppBody, request: Request) -> dict[str, Any]:
     """Owner only: it writes a new repository on the host and registers it as a project."""
-    from life_graph.api.auth import ingress_for
-
     ingress = ingress_for(request)
     if not ingress.owner_verified:
         raise HTTPException(

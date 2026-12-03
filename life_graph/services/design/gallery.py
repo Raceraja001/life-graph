@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from life_graph.config import settings
+from life_graph.runtime import get_lm_client
 from life_graph.services.design.kit import DENSITIES, FEELS, RADII
 
 logger = logging.getLogger(__name__)
@@ -229,8 +230,6 @@ def _merge_llm(seed: dict[str, Any], answer: Any) -> tuple[dict[str, Any], list[
 
 
 async def _ask_model(text: str) -> Any:
-    from life_graph.runtime import get_lm_client
-
     raw = await get_lm_client().chat_local_only(
         messages=[{"role": "system", "content": _SYSTEM}, {"role": "user", "content": text[:500]}],
         model=settings.lm_extraction_model or None,

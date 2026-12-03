@@ -38,6 +38,7 @@ from life_graph.drivers.host_exec import (
 from life_graph.drivers.steps import claude_event_steps, parse_claude_stream
 from life_graph.drivers.workdir import remove_worktree, resolve_workdir
 from life_graph.services.agent_accounts.limits import claude_windows
+from life_graph.services.design import house_rules
 from life_graph.services.dev import sandbox, sandbox_deps, sandbox_git, ui_inrun
 from life_graph.services.skills import mount as skill_mount
 
@@ -1002,8 +1003,6 @@ class ClaudeCodeDriver:
 
 def _own_skills(project_context: dict | None) -> dict[str, dict[str, str]]:
     """life-graph's own skills for a UI run: the house rules when the project follows them."""
-    from life_graph.services.design import house_rules
-
     rules = house_rules.for_project((project_context or {}).get("house_rules"))
     return {house_rules.SKILL_NAME: {"SKILL.md": house_rules.skill_md(rules)}} if rules else {}
 

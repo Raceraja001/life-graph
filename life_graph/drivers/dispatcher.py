@@ -93,6 +93,7 @@ from life_graph.drivers.workdir import (
     resolve_workdir,
     worktree_intact,
 )
+from life_graph.services.design import house_rules
 from life_graph.services.dev import (
     kept_diff,
     task_events,
@@ -341,8 +342,6 @@ async def _test_target_context(workdir: Path, instruction: str, budget: int) -> 
 
 def _house_rules_block(project_context: dict | None, instruction: str) -> str:
     """The house-rules block for a UI task of a project that follows them, else ""."""
-    from life_graph.services.design import house_rules
-
     rules = house_rules.for_project((project_context or {}).get("house_rules"))
     if rules is None or not ui_target.is_ui_task(instruction):
         return ""

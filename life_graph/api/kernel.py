@@ -39,6 +39,7 @@ from life_graph.services.chat_turn import (
     stream_turn,
 )
 from life_graph.services.delegation import CapabilityRevokeError
+from life_graph.services.design.house_rules import clean as clean_house_rules
 from life_graph.services.dev.ui_recipe import validate as validate_ui_recipe
 from life_graph.services.dev.ui_target import clean_design_system
 from life_graph.services.llm.model_catalog import get_model_catalog
@@ -1038,9 +1039,7 @@ class _ProjectOpsSettings(BaseModel):
     @classmethod
     def _valid_house_rules(cls, v: str | None) -> str | None:
         if v:
-            from life_graph.services.design.house_rules import clean
-
-            return clean(v)  # a ValueError: a 422 naming the problem
+            return clean_house_rules(v)  # a ValueError: a 422 naming the problem
         return v
 
     @field_validator("design_system")

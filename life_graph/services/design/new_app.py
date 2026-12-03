@@ -36,7 +36,9 @@ from pathlib import Path
 from typing import Any
 
 from life_graph.config import settings
+from life_graph.runtime import get_project_registry
 from life_graph.services.design import house_rules, kit
+from life_graph.services.design.gallery import fontsource_package
 
 logger = logging.getLogger(__name__)
 
@@ -152,8 +154,6 @@ def kit_files(generated: dict[str, Any], fonts_css: str) -> dict[str, str]:
 
 
 def font_packages(seed: dict[str, Any]) -> list[str]:
-    from life_graph.services.design.gallery import fontsource_package
-
     return sorted({fontsource_package(f) for f in seed["fonts"].values()})
 
 
@@ -267,8 +267,6 @@ async def create(
 
     project = None
     if register:
-        from life_graph.runtime import get_project_registry
-
         try:
             project = await get_project_registry().register(
                 tenant_id, registration(name, dest, description), approved_by=approved_by
