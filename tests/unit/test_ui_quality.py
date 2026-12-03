@@ -34,7 +34,8 @@ def test_existing_projects_report_and_kit_apps_enforce():
     kit = quality.resolve(None, kit=True, scale=quality.scale_from_tokens(TOKENS))
     assert kit["nested-cards"] == "enforce"
     assert kit["design-system-font"] == "enforce"
-    assert kit["off-scale-spacing"] == "report"  # noisy: see quality.NOISY
+    # TOKENS carries no kit version: a v1 kit's components break the spacing scale.
+    assert kit["off-scale-spacing"] == "report"  # see quality.KIT_SINCE
     # Impeccable's advisory rules stay report-only even for a kit app.
     assert kit["bounce-easing"] == "report"
     assert kit["design-system-radius"] == "report"
@@ -50,6 +51,74 @@ def test_token_rules_are_off_without_a_scale():
         quality.plan_part(modes, None)["rules"]
         and "off-scale-spacing" not in (quality.plan_part(modes, None)["rules"])
     )
+
+
+def _kit_tokens(version: object) -> dict:
+    return {**TOKENS, "$extensions": {quality.KIT_EXTENSION: {"version": version}}}
+
+
+def test_scale_carries_the_kit_version():
+    assert quality.scale_from_tokens(_kit_tokens("2"))["kit_version"] == 2  # type: ignore[index]
+    for odd in ("x", None, "", "1.5", ["2"], "9999999"):
+        assert quality.scale_from_tokens(_kit_tokens(odd))["kit_version"] == 0  # type: ignore[index]
+    bad_ext = {**TOKENS, "$extensions": "nope"}
+    assert quality.scale_from_tokens(bad_ext)["kit_version"] == 0  # type: ignore[index]
+
+
+def test_off_scale_spacing_enforced_from_kit_v2_only():
+    assert "off-scale-spacing" not in quality.NOISY
+    v1 = quality.resolve(None, kit=True, scale=quality.scale_from_tokens(_kit_tokens("1")))
+    v2 = quality.resolve(None, kit=True, scale=quality.scale_from_tokens(_kit_tokens("2")))
+    v3 = quality.resolve(None, kit=True, scale=quality.scale_from_tokens(_kit_tokens("3")))
+    assert v1["off-scale-spacing"] == "report"
+    assert v2["off-scale-spacing"] == "enforce"
+    assert v3["off-scale-spacing"] == "enforce"
+    # The gate touches only the spacing rule.
+    assert v1["design-system-font"] == v2["design-system-font"] == "enforce"
+    # An existing (non-kit) project with a v2 tokens file still only reports.
+    plain = quality.resolve(None, kit=False, scale=quality.scale_from_tokens(_kit_tokens("2")))
+    assert plain["off-scale-spacing"] == "report"
+    # A project's own setting wins over the gate either way.
+    pinned = quality.resolve(
+        {"rules": {"off-scale-spacing": "enforce"}},
+        kit=True,
+        scale=quality.scale_from_tokens(_kit_tokens("1")),
+    )
+    assert pinned["off-scale-spacing"] == "enforce"
+    quiet = quality.resolve(
+        {"rules": {"off-scale-spacing": "report"}},
+        kit=True,
+        scale=quality.scale_from_tokens(_kit_tokens("2")),
+    )
+    assert quiet["off-scale-spacing"] == "report"
+
+
+def test_staged_leaves_the_version_gate_to_the_cli():
+    ds = {"tokens_json": "src/design/tokens.json"}
+    staged = quality.staged(None, design_system=ds, house_rules="1")
+    assert staged["kit"] is True
+    assert "off-scale-spacing" not in staged["rules"]
+    assert staged["rules"]["nested-cards"] == "enforce"
+    # What the CLI then resolves (cli.design_modes): the kit's version decides.
+    for version, want in (("1", "report"), ("2", "enforce")):
+        scale = quality.scale_from_tokens(_kit_tokens(version))
+        assert quality.resolve(staged, kit=False, scale=scale)["off-scale-spacing"] == want
+    # A project that set the rule keeps its choice through the stage.
+    pinned = quality.staged(
+        {"rules": {"off-scale-spacing": "report"}}, design_system=ds, house_rules="1"
+    )
+    assert pinned["rules"]["off-scale-spacing"] == "report"
+    scale = quality.scale_from_tokens(_kit_tokens("2"))
+    assert quality.resolve(pinned, kit=False, scale=scale)["off-scale-spacing"] == "report"
+    # An existing project: kit False, report-only whatever the tokens say.
+    plain = quality.staged(None, design_system=None, house_rules=None)
+    assert plain["kit"] is False
+    assert quality.resolve(plain, kit=True, scale=scale)["off-scale-spacing"] == "report"
+    # The staged recipe round-trips through the CLI's validation with its kit flag.
+    recipe = ui_recipe.validate({**RECIPE, "quality": staged})
+    assert recipe is not None and recipe["quality"]["kit"] is True
+    with pytest.raises(ui_recipe.RecipeError):
+        ui_recipe.validate({**RECIPE, "quality": {"kit": "yes"}})
 
 
 def test_recipe_overrides_per_rule():
@@ -75,6 +144,7 @@ def test_scale_from_tokens():
         "radius": [0.0, 5.0],
         "font_size": [16.0],
         "font_family": ["Inter Tight"],
+        "kit_version": 0,
     }
     assert quality.scale_from_tokens({"color": {}}) is None
     assert quality.scale_from_tokens("nope") is None

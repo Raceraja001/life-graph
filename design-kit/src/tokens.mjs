@@ -8,7 +8,7 @@ import OP from "open-props";
 import { licenceOf, stack } from "./fonts.mjs";
 import { palettes, SCALES } from "./palette.mjs";
 
-export const KIT_VERSION = "1";
+export const KIT_VERSION = "2";
 export const EXTENSION = "dev.lifegraph.design-kit";
 
 /** ".25rem" -> {value: 0.25, unit: "rem"} (DTCG dimension). */
@@ -46,6 +46,19 @@ const TYPE = {
   xs: "font-size-0", md: "font-size-1", lg: "font-size-2", xl: "font-size-3",
   "2xl": "font-size-4", "3xl": "font-size-5", "4xl": "font-size-6",
 };
+
+/** px of a DTCG dimension ({value, unit}), rem at 16px. */
+const toPx = ({ value, unit }) => (unit === "rem" || unit === "em" ? value * 16 : value);
+
+/**
+ * The Tailwind spacing steps (the 0.25rem multiples of p-*, gap-*, m-*, ...) that are on the kit's spacing scale,
+ * ascending: [1, 2, 4, 5, 6, 7, 8, 12, 16, 20] for the Open Props steps. Anything else (p-3 = 12px, px-2.5 = 10px)
+ * is off the scale and fails ui_geometry's off-scale-spacing rule on a kit from v2 up.
+ */
+export function tailwindSpaceSteps(tokens) {
+  const px = new Set(Object.values(tokens.space).map((tok) => toPx(tok.$value)));
+  return [...px].filter((v) => v > 0).sort((a, b) => a - b).map((v) => v / 4);
+}
 
 function colourGroup(mode) {
   const group = {};

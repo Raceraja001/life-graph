@@ -221,12 +221,13 @@ _QUALITY_MODES = ("enforce", "report", "off")
 def _quality(raw: Any) -> dict[str, Any] | None:
     """``ui_recipe.quality``: the design-quality rules' modes for this project
     (ui_check/quality.py). ``{"default": mode, "rules": {rule id: mode}, "tokens_json":
-    path}``, every key optional; a mode is enforce, report or off."""
+    path, "kit": bool}``, every key optional; a mode is enforce, report or off. ``kit``
+    (written by the in-run stage, quality.staged) says the project is a design-kit app."""
     if raw in (None, {}):
         return None
     if not isinstance(raw, dict):
         raise RecipeError("ui_recipe.quality must be an object")
-    extra = set(raw) - {"default", "rules", "tokens_json"}
+    extra = set(raw) - {"default", "rules", "tokens_json", "kit"}
     if extra:
         raise RecipeError(f"ui_recipe.quality has unknown keys: {', '.join(sorted(extra))}")
     default = raw.get("default")
@@ -241,7 +242,12 @@ def _quality(raw: Any) -> dict[str, Any] | None:
     tokens = _text(raw.get("tokens_json"), "quality.tokens_json", 300)
     if tokens and (tokens.startswith("/") or ".." in tokens.split("/")):
         raise RecipeError("ui_recipe.quality.tokens_json must be a path inside the project")
-    return {"default": default, "rules": dict(rules), "tokens_json": tokens}
+    out: dict[str, Any] = {"default": default, "rules": dict(rules), "tokens_json": tokens}
+    if "kit" in raw:
+        if not isinstance(raw["kit"], bool):
+            raise RecipeError("ui_recipe.quality.kit must be true or false")
+        out["kit"] = raw["kit"]
+    return out
 
 
 def _matches(path: str, globs: list[str]) -> bool:

@@ -84,9 +84,12 @@ watch. On 2026-10-13 a human had to rescue it from:
      Report-only on race-app main `c71b817` (5 routes x 4 viewports): tiny-text 106,
      undersized-ui-text 86, flat-type-hierarchy 16, side-tab 12, nested-cards 8,
      focus-not-visible 2, line-length 2, all others 0. The first three are noisy on that
-     deliberately dense UI and stay report-only by default (`quality.NOISY`, with the reason);
-     so does off-scale-spacing, because the kit's own starter components use 12px and 10px
-     Tailwind steps that are not on its spacing scale.
+     deliberately dense UI and stay report-only by default (`quality.NOISY`, with the reason).
+     off-scale-spacing is enforced on kits from design-kit v2 up (`quality.KIT_SINCE`, read
+     from the tokens file's version): v1's starter components used Tailwind's 12px and 10px
+     steps, which the Open Props scale does not have, so v2 moved the components onto scale
+     steps (4/8/16px) instead of adding non-Open-Props values to the scale. A v1 kit only
+     reports it. Proven on habit-tracker (kit regenerated at v2): 0 off-scale findings.
    - `design_system` (registry) grounds UI tasks: the dispatcher appends the project's token
      names, the components the target uses and one sibling page (`services/dev/ui_target.py`),
      within the test-target budget, from the worktree and registry only.

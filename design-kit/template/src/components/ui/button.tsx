@@ -1,6 +1,7 @@
 // From shadcn/ui (MIT, Copyright (c) 2023 shadcn), apps/v4/registry/new-york-v4/ui/button.tsx at c1ead5c925.
 // Modified for the design kit: every tappable size is at least 44px (h-control / size-tap), hover and focus use
-// the kit's own scale steps instead of opacity mixes, and no colour outside the kit's roles is used.
+// the kit's own scale steps instead of opacity mixes, no colour outside the kit's roles is used, and every padding
+// and gap is on the kit's spacing scale (4/8/16/20/24px...: no 12px or 10px steps).
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { Slot } from "radix-ui"
@@ -20,8 +21,8 @@ const buttonVariants = cva(
         link: "text-link underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-control px-4 has-[>svg]:px-3",
-        sm: "min-h-tap px-3 has-[>svg]:px-2.5",
+        default: "h-control px-4",
+        sm: "min-h-tap gap-1 px-4",
         lg: "h-control px-6 has-[>svg]:px-4",
         icon: "size-tap",
       },

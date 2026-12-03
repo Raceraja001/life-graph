@@ -89,11 +89,6 @@ RULES: dict[str, tuple[str, str, frozenset[str]]] = {
 #: Rules that stay report-only by default everywhere, and why (race-app main,
 #: report-only run of 2026-12-03; docs/specs or the PR record the counts).
 NOISY: dict[str, str] = {
-    "off-scale-spacing": (
-        "the kit's own starter components (design-kit/template, shadcn) use Tailwind's "
-        "12px and 10px steps (px-3, gap-x-3, px-2.5), which are not on its Open Props "
-        "spacing scale: every reuse of a kit Button would be a new finding"
-    ),
     "tiny-text": (
         "106 findings (27 elements) on race-app main: dense dashboards set meta and hint "
         "text at 11-11.5px on purpose"
@@ -107,6 +102,20 @@ NOISY: dict[str, str] = {
         "the rule targets content pages"
     ),
 }
+
+
+#: Token rules enforced by default only on a kit from this design-kit version up
+#: (tokens.json ``$extensions["dev.lifegraph.design-kit"].version``); an older kit
+#: reports them, and why. Projects whose kit predates the fix keep working.
+KIT_SINCE: dict[str, tuple[int, str]] = {
+    "off-scale-spacing": (
+        2,
+        "design-kit v1's starter components (design-kit/template, shadcn) used Tailwind's "
+        "12px and 10px steps (px-3, gap-x-3, px-2.5), which are not on the kit's Open Props "
+        "spacing scale; v2's components use only scale steps",
+    ),
+}
+KIT_EXTENSION = "dev.lifegraph.design-kit"
 
 
 def label(check: str) -> str | None:
@@ -129,11 +138,21 @@ def is_kit_project(design_system: Any, house_rules: Any) -> bool:
     return isinstance(design_system, dict) and bool(design_system.get("tokens_json"))
 
 
-def default_mode(rule: str, *, kit: bool) -> str:
+def default_mode(rule: str, *, kit: bool, scale: dict[str, Any] | None = None) -> str:
+    """A rule's mode when the project sets none. A :data:`KIT_SINCE` rule needs
+    *scale* (the kit's, with its ``kit_version``) to be enforced."""
     flags = RULES[rule][2]
     if not kit or "advisory" in flags or rule in NOISY:
         return "report"
+    if rule in KIT_SINCE and kit_version(scale) < KIT_SINCE[rule][0]:
+        return "report"
     return "enforce"
+
+
+def kit_version(scale: dict[str, Any] | None) -> int:
+    """The design-kit version a scale was read from (0 when unknown)."""
+    v = (scale or {}).get("kit_version")
+    return v if isinstance(v, int) and not isinstance(v, bool) else 0
 
 
 def resolve(
@@ -142,13 +161,16 @@ def resolve(
     """Every rule's mode for a project: the defaults, then ``cfg`` (a recipe's
     ``quality``: ``default`` for all, ``rules`` per id). A token rule is ``off``
     when there is no scale to hold it to (unless *need_scale* is False: the
-    in-run stage, which reads the scale later from the worktree)."""
+    in-run stage, which reads the scale later from the worktree). ``cfg["kit"]``
+    (set by :func:`staged`) stands in for *kit* when it is a bool."""
     cfg = cfg if isinstance(cfg, dict) else {}
     base = cfg.get("default") if cfg.get("default") in MODES else None
     per = cfg.get("rules") if isinstance(cfg.get("rules"), dict) else {}
+    if isinstance(cfg.get("kit"), bool):
+        kit = cfg["kit"]
     modes: dict[str, str] = {}
     for rule, (_, _, flags) in RULES.items():
-        mode = base or default_mode(rule, kit=kit)
+        mode = base or default_mode(rule, kit=kit, scale=scale)
         if per.get(rule) in MODES:
             mode = per[rule]
         if need_scale and "tokens" in flags and not _has_scale(rule, scale):
@@ -175,13 +197,23 @@ def plan_part(modes: dict[str, str], scale: dict[str, Any] | None) -> dict[str, 
 def staged(cfg: Any, *, design_system: Any, house_rules: Any) -> dict[str, Any]:
     """The recipe's ``quality`` for the in-run ui-check: every rule's mode resolved
     here (where the registry's project fields are known) and the tokens path, so
-    the CLI needs nothing but the staged recipe and the worktree."""
+    the CLI needs nothing but the staged recipe and the worktree. A :data:`KIT_SINCE`
+    rule the project did not set is left to the CLI, which knows the kit's version
+    once it reads the tokens (``kit`` carries the project's kind there)."""
     cfg = cfg if isinstance(cfg, dict) else {}
     ds = design_system if isinstance(design_system, dict) else {}
     kit = is_kit_project(ds, house_rules)
+    per = cfg.get("rules") if isinstance(cfg.get("rules"), dict) else {}
+    pinned = cfg.get("default") in MODES
+    rules = {
+        rule: mode
+        for rule, mode in resolve(cfg, kit=kit, need_scale=False).items()
+        if rule not in KIT_SINCE or pinned or per.get(rule) in MODES
+    }
     return {
         "default": None,
-        "rules": resolve(cfg, kit=kit, need_scale=False),
+        "kit": kit,
+        "rules": rules,
         "tokens_json": cfg.get("tokens_json") or ds.get("tokens_json") or None,
     }
 
@@ -222,7 +254,8 @@ def _dims(group: Any) -> list[float]:
 
 
 def scale_from_tokens(tokens: Any) -> dict[str, Any] | None:
-    """The kit's scales in px (space, radius, font_size) and its font family names."""
+    """The kit's scales in px (space, radius, font_size), its font family names and
+    the design-kit version that generated it (``kit_version``, 0 when unknown)."""
     if not isinstance(tokens, dict):
         return None
     font = tokens.get("font") if isinstance(tokens.get("font"), dict) else {}
@@ -240,7 +273,13 @@ def scale_from_tokens(tokens: Any) -> dict[str, Any] | None:
         "font_size": _dims(font.get("size")),
         "font_family": families,
     }
-    return scale if any(scale.values()) else None
+    if not any(scale.values()):
+        return None
+    ext = tokens.get("$extensions") if isinstance(tokens.get("$extensions"), dict) else {}
+    meta = ext.get(KIT_EXTENSION) if isinstance(ext.get(KIT_EXTENSION), dict) else {}
+    version = str(meta.get("version") or "")
+    scale["kit_version"] = int(version) if version.isdigit() and len(version) < 6 else 0
+    return scale
 
 
 def read_scale(root: Path, rel: Any) -> dict[str, Any] | None:
