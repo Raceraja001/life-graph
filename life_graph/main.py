@@ -830,6 +830,7 @@ if settings.is_full_profile:
     from life_graph.api import connectors as connectors_api
     from life_graph.api import context as context_api
     from life_graph.api import conversations as conversations_api
+    from life_graph.api import design as design_api
 
     # The phone app (docs/design/12_android_app_plan.md): pairing, and the only
     # endpoints a device token opens.
@@ -867,6 +868,7 @@ if settings.is_full_profile:
     v1_router.include_router(procedures.router)
     v1_router.include_router(skills_api.router)
     v1_router.include_router(skill_catalog_api.router)
+    v1_router.include_router(design_api.router)
     v1_router.include_router(kernel_api.router)
     v1_router.include_router(observability_api.router)
     v1_router.include_router(evidence_api.router)

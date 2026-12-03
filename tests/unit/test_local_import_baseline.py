@@ -83,7 +83,9 @@ BASELINE = {
     # module level (it now also needs the breaker and the automation service).
     # 627 -> 628: services/dev/verifiers.py's _skill_grader imports
     # services.skills.graders lazily (graders imports verifiers), like _proof.
-    "services": 628,
+    # 628 -> 629: services/dev/verifiers.py _design_check imports services/design/contrast
+    # lazily, like _proof and _skill_grader: contrast imports verifiers' git helpers.
+    "services": 629,
     "storage": 7,
     "tools": 101,
     "watchers": 28,

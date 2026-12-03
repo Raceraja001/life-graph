@@ -341,6 +341,10 @@ class ContextPacketBuilder:
                         "ui_recipe",
                         # Design grounding for UI tasks (services/dev/ui_target.py).
                         "design_system",
+                        # The owner's house rules (services/design/house_rules.py) and
+                        # whether large UI changes start from a mockup.
+                        "house_rules",
+                        "mockup_first",
                     )
                 },
             }

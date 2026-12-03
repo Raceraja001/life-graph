@@ -93,6 +93,7 @@ from life_graph.drivers.workdir import (
     resolve_workdir,
     worktree_intact,
 )
+from life_graph.services.design import house_rules
 from life_graph.services.dev import (
     kept_diff,
     task_events,
@@ -337,6 +338,14 @@ async def _test_target_context(workdir: Path, instruction: str, budget: int) -> 
     except Exception:
         logger.warning("Could not build test-target context for %s", workdir, exc_info=True)
         return ""
+
+
+def _house_rules_block(project_context: dict | None, instruction: str) -> str:
+    """The house-rules block for a UI task of a project that follows them, else ""."""
+    rules = house_rules.for_project((project_context or {}).get("house_rules"))
+    if rules is None or not ui_target.is_ui_task(instruction):
+        return ""
+    return house_rules.instruction_block(rules)
 
 
 async def _ui_target_context(
@@ -1311,6 +1320,11 @@ class TaskDispatcher(
                     "use its components and token names, match the sibling page) ---\n"
                     f"{ui_context}"
                 )
+            # Step 4a (UI tasks): the owner's house rules, for every driver, in the
+            # version the registry names (services/design/house_rules.py).
+            rules_block = _house_rules_block(packet.project_context, run.instruction)
+            if rules_block:
+                packet.instruction += f"\n\n{rules_block}"
             # Step 4a (UI tasks, claude_code in the task runtime): the in-run `ui-check`
             # (services/dev/ui_inrun.py), which the driver mounts on the same condition.
             if (

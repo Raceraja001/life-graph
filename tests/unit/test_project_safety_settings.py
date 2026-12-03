@@ -71,6 +71,7 @@ GATED = {
     "sandbox_toolchain",
     "sandbox_js_test_runner",
     "ui_recipe",  # once set
+    "mockup_first",  # "off" drops the owner's mockup approval
 }
 HARMLESS = {
     "sandbox_test_timeout",
@@ -79,6 +80,7 @@ HARMLESS = {
     "nightly_lint_paths",
     "nightly_untested_paths",
     "design_system",  # text for the agent, never run
+    "house_rules",  # text for the agent, never run
 }
 COMMANDS = {"deploy_command", "smoke_command", "rollback_command", "backup_check_command"}
 
@@ -116,6 +118,8 @@ LOOSENS = [
     ({"sandbox_setup_allow": ["a.example"]}, {"sandbox_setup_allow": ["a.example", "b.example"]}),
     # modes and personas
     ({}, {"pr_mode": "local"}),
+    ({}, {"mockup_first": "off"}),
+    ({"mockup_first": "auto"}, {"mockup_first": "off"}),
     ({"pr_mode": "github"}, {"pr_mode": "LOCAL"}),
     ({}, {"nightly_persona": "paid-cloud-coder"}),
     ({}, {"fix_persona": "paid-cloud-coder"}),
@@ -140,6 +144,9 @@ TIGHTENS_OR_HARMLESS = [
     ({}, {"auto_merge_max_lines": 150}),  # the default, spelled out
     ({"auto_merge_max_lines": 500}, {"auto_merge_max_lines": 0}),  # clear -> 150
     ({}, {"auto_merge_max_files": 1}),
+    ({}, {"mockup_first": "auto"}),
+    ({"mockup_first": "off"}, {"mockup_first": "auto"}),
+    ({}, {"house_rules": "1"}),
     ({"nightly_max_tasks": 5}, {"nightly_max_tasks": 1}),
     ({"nightly_max_tasks": 10}, {"nightly_max_tasks": 10}),
     ({}, {"diff_coverage_min": 0.9}),

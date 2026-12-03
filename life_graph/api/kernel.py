@@ -39,6 +39,7 @@ from life_graph.services.chat_turn import (
     stream_turn,
 )
 from life_graph.services.delegation import CapabilityRevokeError
+from life_graph.services.design.house_rules import clean as clean_house_rules
 from life_graph.services.dev.ui_recipe import validate as validate_ui_recipe
 from life_graph.services.dev.ui_target import clean_design_system
 from life_graph.services.llm.model_catalog import get_model_catalog
@@ -1028,6 +1029,18 @@ class _ProjectOpsSettings(BaseModel):
     ui_recipe: dict[str, Any] | None = None
     # A UI task's design grounding (services/dev/ui_target.py). {} clears it.
     design_system: dict[str, Any] | None = None
+    # The version of the owner's house rules the project follows
+    # (services/design/house_rules.py); "" clears it.
+    house_rules: str | None = Field(None, max_length=10)
+    # "auto": large UI changes start from a mockup (services/dev/ui_mockup.py); "off": never.
+    mockup_first: Literal["auto", "off", ""] | None = None
+
+    @field_validator("house_rules")
+    @classmethod
+    def _valid_house_rules(cls, v: str | None) -> str | None:
+        if v:
+            return clean_house_rules(v)  # a ValueError: a 422 naming the problem
+        return v
 
     @field_validator("design_system")
     @classmethod

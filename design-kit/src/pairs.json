@@ -1,0 +1,31 @@
+{
+  "$comment": "Foreground/background role pairs every generated kit must meet, per mode. text = WCAG 1.4.3 AA (4.5:1); ui = WCAG 1.4.11 non-text (3:1). Mirrored by life_graph/services/design/contrast.py PAIRS (a test keeps them equal).",
+  "thresholds": { "text": 4.5, "ui": 3.0 },
+  "pairs": [
+    ["foreground", "background", "text"],
+    ["foreground", "card", "text"],
+    ["card-foreground", "card", "text"],
+    ["popover-foreground", "popover", "text"],
+    ["primary-foreground", "primary", "text"],
+    ["primary", "background", "text"],
+    ["primary", "card", "text"],
+    ["secondary-foreground", "secondary", "text"],
+    ["muted-foreground", "muted", "text"],
+    ["muted-foreground", "background", "text"],
+    ["muted-foreground", "card", "text"],
+    ["accent-foreground", "accent", "text"],
+    ["destructive-foreground", "destructive", "text"],
+    ["destructive", "background", "text"],
+    ["destructive", "card", "text"],
+    ["success-foreground", "success", "text"],
+    ["warning-foreground", "warning", "text"],
+    ["link", "background", "text"],
+    ["link", "card", "text"],
+    ["sidebar-foreground", "sidebar", "text"],
+    ["sidebar-primary-foreground", "sidebar-primary", "text"],
+    ["sidebar-accent-foreground", "sidebar-accent", "text"],
+    ["input", "background", "ui"],
+    ["ring", "background", "ui"],
+    ["ring", "card", "ui"]
+  ]
+}

@@ -7,6 +7,7 @@
 #   dependency-audit — pip-audit of uv.lock (blocking, dated ignore list)
 #   test   — unit + integration tests against real pgvector+MinIO, with coverage
 #   sdk-ts — TypeScript SDK build check
+#   design-kit — the design-kit generator's tests and the starter template's build
 #
 # Every Python test job installs from uv.lock (`uv sync --locked`), never
 # from the version ranges in pyproject.toml, so CI tests exactly the versions
@@ -593,6 +594,42 @@ jobs:
           node-version: "20"
       - run: npm install
       - run: npm run build
+
+  # The design-kit generator (design-kit/, services/design/kit.py): every generated
+  # text/background pair meets WCAG AA and the same seed gives the same bytes, over
+  # a grid of brand colours, every feel and every gallery seed. Then the starter
+  # template must type-check, pass its own colour lint and build with a real kit.
+  design-kit:
+    name: Design kit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install the generator (unmodified npm dependencies, no install scripts)
+        working-directory: design-kit
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Generator tests (AA on every pair, deterministic output)
+        working-directory: design-kit
+        run: npm test
+      - name: Starter template builds with a generated kit and passes its colour lint
+        run: |
+          cp -r design-kit/template "$RUNNER_TEMP/app"
+          mkdir -p "$RUNNER_TEMP/app/src/design"
+          echo '{"command":"generate","seed":{"name":"CI","brand":["#16a34a"]}}' \
+            | node design-kit/bin/kit.mjs > "$RUNNER_TEMP/kit.json"
+          node -e '
+            const k = require(process.argv[1]); const d = process.argv[2];
+            if (!k.ok) throw new Error(k.error);
+            const fs = require("fs");
+            for (const f of ["theme.css", "tailwind-theme.css", "tokens.json"]) fs.writeFileSync(`${d}/${f}`, k.files[f]);
+            fs.writeFileSync(`${d}/fonts.css`, "/* system fonts in CI */\n");
+          ' "$RUNNER_TEMP/kit.json" "$RUNNER_TEMP/app/src/design"
+          cd "$RUNNER_TEMP/app"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+          npm run build
 
   # Static types (audit M11). life_graph/core passes every `--strict` check;
   # life_graph/api passes a baseline (check_untyped_defs, warn_unused_ignores,
