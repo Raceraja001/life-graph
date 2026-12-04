@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-03 10:26 UTC` from `master` @ `71cfa2f`
+Generated `2026-12-04 05:06 UTC` from `master` @ `2091746`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-03 10:26 UTC` from `master` @ `71cfa2f`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **42** |
-| Config settings | **442** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8050** in 797 files |
+| Config settings | **443** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8081** in 798 files |
 | Dashboard pages | **23** |
-| Python | 674 files, 201,463 lines |
+| Python | 675 files, 202,373 lines |
 
 ---
 
@@ -1173,16 +1173,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 627 | 6956 |
+| `tests/unit/` | 628 | 6987 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **797** | **8050** |
+| **total** | **798** | **8081** |
 
 ---
 
 ## Configuration
 
-442 settings, all overridable by environment variable.
+443 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1475,6 +1475,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_TRIAGE_LOAD_TIMEOUT_SECONDS` | `600.0` |
 | `LIFE_GRAPH_DRIVER_TRIAGE_TIMEOUT_SECONDS` | `240.0` |
 | `LIFE_GRAPH_DRIVER_PR_DESCRIPTION_MODEL` | `—` |
+| `LIFE_GRAPH_NIGHTLY_LINT_EXCLUDE` | `'docs,research,generated,_generated,*_generated,*.generat…` |
 | `LIFE_GRAPH_DRIVER_GH_BIN` | `'gh'` |
 | `LIFE_GRAPH_POST_MERGE_CI_IGNORED_CHECKS` | `'state-doc'` |
 | `LIFE_GRAPH_DRIVER_FLAKY_CI_RERUN_ENABLED` | `True` |
