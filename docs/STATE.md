@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-04 05:57 UTC` from `master` @ `82a609f`
+Generated `2026-12-04 06:19 UTC` from `master` @ `f739601`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-04 05:57 UTC` from `master` @ `82a609f`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **44** |
-| Config settings | **457** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8140** in 802 files |
+| Config settings | **462** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8160** in 803 files |
 | Dashboard pages | **23** |
-| Python | 690 files, 205,378 lines |
+| Python | 691 files, 205,919 lines |
 
 ---
 
@@ -1188,16 +1188,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 632 | 7046 |
+| `tests/unit/` | 633 | 7066 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **802** | **8140** |
+| **total** | **803** | **8160** |
 
 ---
 
 ## Configuration
 
-457 settings, all overridable by environment variable.
+462 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1341,6 +1341,8 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_LOCAL_RESIDENT_API_BASE` | `''` |
 | `LIFE_GRAPH_LOCAL_RESIDENT_MODEL` | `'qwen2.5-coder:14b'` |
 | `LIFE_GRAPH_LOCAL_VRAM_BUDGET_GB` | `10.0` |
+| `LIFE_GRAPH_LOCAL_RESIDENT_SWAP_WAIT_SECONDS` | `240.0` |
+| `LIFE_GRAPH_LOCAL_RESIDENT_SWAP_LOG_SECONDS` | `30.0` |
 | `LIFE_GRAPH_DEV_LOCAL_HOURS` | `''` |
 | `LIFE_GRAPH_OPENCODE_MIN_FREE_GB` | `12.0` |
 | `LIFE_GRAPH_CLOUD_RATE_LIMIT_COOLDOWN_SECONDS` | `3600` |
@@ -1436,6 +1438,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_ESCALATION_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_LADDER` | `''` |
 | `LIFE_GRAPH_DRIVER_LOCAL_CODING_ENABLED` | `True` |
+| `LIFE_GRAPH_DRIVER_LOCAL_CODING_SCOPE` | `'all'` |
+| `LIFE_GRAPH_DRIVER_LOCAL_STAGE1_MAX_FILES` | `2` |
+| `LIFE_GRAPH_DRIVER_LOCAL_STAGE1_MAX_CHARS` | `600` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_ALLOW_METERED` | `False` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_TOP_SHARE` | `0.25` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_TOP_DAILY_MIN` | `2` |
