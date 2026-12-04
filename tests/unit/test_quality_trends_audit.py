@@ -205,3 +205,29 @@ def test_morning_report_quality_line():
 def test_quality_tables_are_classified_for_tenant_moves():
     text = (Path(__file__).resolve().parents[2] / "scripts" / "move_tenant_data.py").read_text()
     assert '"quality_snapshots"' in text and '"quality_audits"' in text
+
+
+def test_resolve_commit_prefers_the_newer_of_local_and_origin(tmp_path):
+    git = ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t"]
+    subprocess.run([*git, "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    (tmp_path / "a.py").write_text("x = 1\n")
+    subprocess.run([*git, "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run([*git, "commit", "-qm", "one"], cwd=tmp_path, check=True)
+    first = trends.git(tmp_path, "rev-parse", "HEAD").strip()
+    assert trends.resolve_commit(tmp_path, "main") == first
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "two"], cwd=tmp_path, check=True)
+    second = trends.git(tmp_path, "rev-parse", "HEAD").strip()
+    # origin ahead of a stale local branch
+    subprocess.run(
+        [*git, "update-ref", "refs/remotes/origin/main", second], cwd=tmp_path, check=True
+    )
+    subprocess.run([*git, "update-ref", "refs/heads/main", first], cwd=tmp_path, check=True)
+    assert trends.resolve_commit(tmp_path, "main") == second
+    # local ahead of a stale origin (local merges)
+    subprocess.run([*git, "update-ref", "refs/heads/main", second], cwd=tmp_path, check=True)
+    subprocess.run(
+        [*git, "update-ref", "refs/remotes/origin/main", first], cwd=tmp_path, check=True
+    )
+    assert trends.resolve_commit(tmp_path, "main") == second
+    with pytest.raises(RuntimeError, match="not found"):
+        trends.resolve_commit(tmp_path, "nope")
