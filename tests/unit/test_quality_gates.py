@@ -331,3 +331,18 @@ async def test_planted_problems_fail_their_gate(planted_repo, gate, expect):
 async def test_planted_secret_fails_gitleaks(planted_repo):
     passed, ev = await gates.gitleaks_layer(planted_repo, {})
     assert passed is False and ev["findings"][0].startswith("app/settings.py:1:")
+
+
+def test_read_change_handles_paths_git_quotes(tmp_path):
+    git = ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t"]
+    subprocess.run([*git, "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "café.py").write_text("x = 1\n")
+    (tmp_path / "plain.py").write_text("y = 1\n")
+    subprocess.run([*git, "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run([*git, "commit", "-qm", "c"], cwd=tmp_path, check=True)
+    (tmp_path / "café.py").write_text("x = 1\nz = 2\n")
+    (tmp_path / "naïve new.py").write_text("a = 1\n")
+    change = runner.read_change(tmp_path)
+    assert change.touched == ["café.py", "naïve new.py"]
+    assert change.added["café.py"] == {2}
+    assert change.at_base == {"café.py"}

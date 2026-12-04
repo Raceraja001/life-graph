@@ -59,7 +59,9 @@ Look for, in this order of importance:
 4. dead code (unused functions, unreachable branches, stale flags).
 
 Report only concrete problems you can point at; no style nits a linter would catch.
-Rank them by impact. End your answer with exactly one fenced ```json block:
+Rank them by impact. Your answer IS the report: start it with exactly one fenced ```json
+block and write nothing before it (only the first 8000 characters of an answer are kept,
+so keep each detail and fix under 300 characters):
 {{"findings": [{{"rank": 1, "severity": "critical|high|medium|low",
   "category": "security|design|inconsistency|dead_code|other", "file": "path",
   "line": 123, "title": "short title", "detail": "what is wrong and why it matters",
@@ -122,12 +124,50 @@ def build_instruction(project: str, branch: str, sample: dict[str, Any]) -> str:
     )
 
 
+#: The start of every parse failure's message: such an audit is read again
+#: (collect_audits), so a parser fix recovers it without a second claude_code run.
+PARSE_ERROR = "the audit's report could not be read"
+#: The same failure as #547 worded it.
+LEGACY_PARSE_ERROR = "the audit's answer has no ```json"
+
+
+def _salvage(text: str) -> dict[str, Any]:
+    """The complete findings of a ```json block cut off mid-way (the stored output
+    keeps only its first 8000 characters): each finding object is decoded on its
+    own until the cut. Raises ValueError when not even one survived."""
+    start = text.find("[", text.find('"findings"'))
+    if text.find('"findings"') < 0 or start < 0:
+        raise ValueError(f"{PARSE_ERROR}: no findings list")
+    decoder, findings, i = json.JSONDecoder(), [], start + 1
+    while True:
+        while i < len(text) and text[i] in " \t\r\n,":
+            i += 1
+        if i >= len(text) or text[i] != "{":
+            break
+        try:
+            obj, i = decoder.raw_decode(text, i)
+        except json.JSONDecodeError:
+            break  # the cut
+        findings.append(obj)
+    if not findings and "]" not in text[start:]:
+        raise ValueError(f"{PARSE_ERROR}: the report was cut off before its first finding")
+    return {"findings": findings, "summary": "(report cut off; complete findings kept)"}
+
+
 def parse_report(output: str | None) -> tuple[list[dict], str]:
-    """The ranked findings and summary from the audit's final ```json block."""
-    blocks = re.findall(r"```json\s*(\{.*?\})\s*```", output or "", re.DOTALL)
-    if not blocks:
-        raise ValueError("the audit's answer has no ```json report block")
-    data = json.loads(blocks[-1])
+    """The ranked findings and summary from the audit's ```json block (the last
+    complete one; else the complete findings of a block that was cut off)."""
+    text = output or ""
+    blocks = re.findall(r"```json\s*(\{.*?\})\s*```", text, re.DOTALL)
+    if blocks:
+        try:
+            data = json.loads(blocks[-1])
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{PARSE_ERROR}: {exc}") from exc
+    elif "```json" in text:
+        data = _salvage(text[text.rindex("```json") :])
+    else:
+        raise ValueError(f"{PARSE_ERROR}: no ```json report block")
     findings = []
     for f in data.get("findings") or []:
         if not isinstance(f, dict) or not f.get("title"):
@@ -283,7 +323,20 @@ async def collect_audits(session_factory, projects: dict[str, dict]) -> list[dic
     out = []
     async with session_factory() as session:
         rows = (
-            (await session.execute(select(QualityAudit).where(QualityAudit.status == "queued")))
+            (
+                await session.execute(
+                    select(QualityAudit).where(
+                        (QualityAudit.status == "queued")
+                        | (
+                            (QualityAudit.status == "failed")
+                            & (
+                                QualityAudit.error.startswith(PARSE_ERROR)
+                                | QualityAudit.error.startswith(LEGACY_PARSE_ERROR)
+                            )
+                        )
+                    )
+                )
+            )
             .scalars()
             .all()
         )

@@ -54,8 +54,28 @@ class Change:
     at_base: set[str] = field(default_factory=set)
 
 
+def _unquote(name: str) -> str:
+    """A diff header path as git wrote it, C-quoted when unusual (``"b/caf\\303\\251.py"``)."""
+    if len(name) < 2 or not (name.startswith('"') and name.endswith('"')):
+        return name
+    raw = name[1:-1].encode("latin-1", "backslashreplace").decode("unicode_escape")
+    path = raw.encode("latin-1").decode("utf-8", errors="replace")
+    return path[2:] if path.startswith(("a/", "b/")) else path
+
+
+def _names(workdir: Path, *args: str) -> list[str]:
+    """Exact paths from a ``-z`` git listing: NUL-separated, never quoted."""
+    command, *rest = args  # -z right after the subcommand: never into a pathspec
+    return [n for n in git_diff_query(workdir, command, "-z", *rest).split("\0") if n]
+
+
 def read_change(workdir: Path) -> Change:
     """The change in *workdir*: changed and untracked files, their added lines.
+
+    Paths come from NUL-separated listings: git quotes a path with non-ASCII or
+    special characters in its plain output, and a quoted name matched no file,
+    so the gates skipped it (weekly audit, 2026-12-04). A changed file whose
+    added lines the diff cannot be mapped to fails closed.
 
     Raises DiffUnavailableError (the chain fails it closed) when git cannot answer.
     """
@@ -65,25 +85,26 @@ def read_change(workdir: Path) -> Change:
     diff = git_diff_query(
         workdir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", base
     )
-    parsed = risk_report.parse_unified_diff(diff)
-    added: dict[str, set[int]] = {
-        path: {n for n, _ in info["added"]}
-        for path, info in parsed.items()
-        if not info.get("deleted")
-    }
-    for rel in git_diff_query(workdir, "ls-files", "--others", "--exclude-standard").splitlines():
-        rel = rel.strip()
-        if rel and (workdir / rel).is_file():
+    parsed = {_unquote(k): v for k, v in risk_report.parse_unified_diff(diff).items()}
+    added: dict[str, set[int]] = {}
+    for path in _names(workdir, "diff", "--name-only", base):
+        if not (workdir / path).is_file():
+            continue  # deleted
+        info = parsed.get(path)
+        if info is None:
+            raise DiffUnavailableError(f"could not map the diff of {path!r} (a quoted path?)")
+        added[path] = {n for n, _ in info["added"]}
+    for rel in _names(workdir, "ls-files", "--others", "--exclude-standard"):
+        if (workdir / rel).is_file():
             try:
                 n = len((workdir / rel).read_text(encoding="utf-8").splitlines())
             except (UnicodeDecodeError, OSError):
                 continue
             added[rel] = set(range(1, n + 1))
-    touched = sorted(p for p in added if (workdir / p).is_file())
+    touched = sorted(added)
     at_base: set[str] = set()
     if touched and base == "HEAD":
-        listed = git_diff_query(workdir, "ls-tree", "-r", "--name-only", base, "--", *touched)
-        at_base = {ln.strip() for ln in listed.splitlines() if ln.strip()}
+        at_base = set(_names(workdir, "ls-tree", "-r", "--name-only", base, "--", *touched))
     return Change(base=base, touched=touched, added=added, at_base=at_base)
 
 
