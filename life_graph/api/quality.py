@@ -31,7 +31,7 @@ async def _project(tenant_id: str, project_id: str) -> dict[str, Any]:
         uuid.UUID(project_id)
     except ValueError:
         raise HTTPException(status_code=422, detail="project_id must be a UUID") from None
-    project = await get_project_registry().get_by_id(tenant_id, project_id)
+    project: dict[str, Any] | None = await get_project_registry().get_by_id(tenant_id, project_id)
     if not project:
         raise HTTPException(status_code=404, detail=f"project {project_id} not found")
     return project
