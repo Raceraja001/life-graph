@@ -985,7 +985,7 @@ async def sync_dev_task_prs(ctx: dict) -> dict:
     happens on GitHub directly.
     """
     from life_graph.services.approvals import flag_stale_claims, retry_auto_merges
-    from life_graph.services.dev.outcomes import sync_all
+    from life_graph.services.dev.outcomes import settle_local_merges, sync_all
 
     # Approvals whose attempt died mid-way: marked "unknown", owner told.
     try:
@@ -999,7 +999,14 @@ async def sync_dev_task_prs(ctx: dict) -> dict:
     except Exception:  # never let a retry failure stop the sync itself
         logger.warning("Auto-merge retry failed", exc_info=True)
         retried = {"tried": 0, "merged": 0, "error": True}
+    # Local-mode merges whose outcome was never recorded (no GitHub involved).
+    try:
+        local = await settle_local_merges(async_session)
+    except Exception:
+        logger.warning("Local merge outcome sweep failed", exc_info=True)
+        local = [{"error": True}]
     result = await sync_all(async_session)
+    result["local_merges_settled"] = len([r for r in local if r.get("outcome")])
     result["auto_merge_retry"] = retried
     result["stale_claims_flagged"] = stale
     logger.info("Dev PR sync: %s", {k: v for k, v in result.items() if k != "reports"})

@@ -272,7 +272,8 @@ async def settle_local_merges(session_factory) -> list[dict[str, Any]]:
 
     Approvals resolved before the recorder knew about local mode (2026-12-04)
     kept their task at ``pr_open`` for good. Idempotent (record_outcome skips a
-    settled approval); run by :func:`sync_all`, which needs no GitHub login for it.
+    settled approval); run every 15 minutes beside :func:`sync_all`
+    (workers/tasks.sync_dev_task_prs), with or without a GitHub login.
     """
     async with session_factory() as session:
         rows = (
@@ -465,16 +466,11 @@ async def sync_pr(session: AsyncSession, pr_approval: Approval, viewer: str) -> 
 
 async def sync_all(session_factory) -> dict[str, Any]:
     """Sync every opened, not-yet-settled task PR across tenants."""
-    try:
-        local = await settle_local_merges(session_factory)
-    except Exception as exc:
-        logger.warning("local merge outcomes failed", exc_info=True)
-        local = [{"local_merges": "error", "error": str(exc)[:200]}]
     code, viewer = await _gh("api", "user", "-q", ".login")
     viewer = viewer.strip()
     if code != 0 or not viewer:
         logger.info("dev PR sync skipped: gh is not logged in")
-        return {"skipped": "gh not logged in", "local": local}
+        return {"skipped": "gh not logged in"}
 
     async with session_factory() as session:
         rows = (
@@ -491,7 +487,7 @@ async def sync_all(session_factory) -> dict[str, Any]:
             .all()
         )
 
-    reports: list[dict[str, Any]] = list(local)
+    reports: list[dict[str, Any]] = []
     for approval_id in rows:
         async with session_factory() as session:
             appr = await session.get(Approval, approval_id)
