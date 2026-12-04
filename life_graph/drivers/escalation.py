@@ -68,6 +68,51 @@ def local_coding_refused(driver_name: str | None, task_type: str | None) -> bool
     )
 
 
+STAGE1 = "stage1"
+
+
+def stage1_active() -> bool:
+    """Whether local coding is on and limited to the stage-1 scope."""
+    return bool(settings.driver_local_coding_enabled) and (
+        settings.driver_local_coding_scope == STAGE1
+    )
+
+
+def stage1_scope(
+    instruction: str | None,
+    task_type: str | None,
+    *,
+    is_test: bool,
+    declared_files: list[str] | None = None,
+    floor_trigger: str | None = None,
+) -> tuple[bool, str]:
+    """``(starts locally, why)`` for a code task under the stage-1 scope (pure).
+
+    In scope: a test-writing task, or a small change -- at least one and at
+    most ``driver_local_stage1_max_files`` named files, an instruction of at
+    most ``driver_local_stage1_max_chars`` (harness blocks stripped), no
+    protected path and no recent failure (*floor_trigger*). A plan, or a task
+    that names no file, is out of scope.
+    """
+    if floor_trigger:
+        return False, floor_trigger
+    if is_test:
+        return True, "test-writing task"
+    if (task_type or "") not in ("code", "code_change", "bugfix", "refactor", "feature"):
+        return False, f"{task_type or 'unknown'} task"
+    text = strip_harness_blocks(instruction)
+    files = list(dict.fromkeys([*(declared_files or []), *mentioned_paths(text)]))
+    max_files = int(settings.driver_local_stage1_max_files)
+    max_chars = int(settings.driver_local_stage1_max_chars)
+    if not files:
+        return False, "names no file"
+    if len(files) > max_files:
+        return False, f"{len(files)} files (stage 1: at most {max_files})"
+    if len(text) > max_chars:
+        return False, f"instruction {len(text)} chars (stage 1: at most {max_chars})"
+    return True, f"small change ({len(files)} file{'s' if len(files) != 1 else ''})"
+
+
 @dataclass(frozen=True)
 class Rung:
     """One step of the ladder: a driver, optionally with the model it runs."""

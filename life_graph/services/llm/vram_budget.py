@@ -212,7 +212,14 @@ def resident_model_id() -> str | None:
     """``resident/<local_resident_model>`` when a resident server is configured."""
     if not resident_configured():
         return None
-    return RESIDENT_PREFIX + bare_name(settings.local_resident_model)
+    # The server's own alias (e.g. "reap48"), not bare_name()'s "reap48:latest":
+    # llama-swap only answers the names it was configured with.
+    name = str(settings.local_resident_model).strip()
+    for prefix in (RESIDENT_PREFIX, *_RUNTIME_PREFIXES):
+        if name.lower().startswith(prefix):
+            name = name[len(prefix) :]
+            break
+    return RESIDENT_PREFIX + name
 
 
 def persona_run_model(agent_name: str, model: str | None, tools: list[str] | None) -> str | None:

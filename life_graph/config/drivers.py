@@ -195,6 +195,19 @@ class DriverSettings(BaseModel):
     # persona that pins it falls through to selection, and a local ladder rung
     # is refused. Research, analysis and general tasks may still run locally.
     driver_local_coding_enabled: bool = True
+    # How much coding starts on the local driver while it is on (owner,
+    # 2026-12-04: yes to reap48, in stages). "all": cheapest-first selection,
+    # as before. "stage1": only a test-writing task, or a small change (at most
+    # driver_local_stage1_max_files named files and an instruction of at most
+    # driver_local_stage1_max_chars, no protected path, no recent failure),
+    # starts locally; every other code task starts on the next rung (Claude),
+    # a local pin included. A local run that fails, or fails its checks,
+    # climbs to Claude without the top-rung cap (drivers/ladder_steps.py).
+    driver_local_coding_scope: Literal["all", "stage1"] = "all"
+    driver_local_stage1_max_files: int = Field(2, ge=1, le=50)
+    # No line count is planned before a run, so the instruction's length (harness
+    # and team blocks stripped) stands in for "<= ~150 lines planned".
+    driver_local_stage1_max_chars: int = Field(600, ge=50, le=20000)
     driver_escalation_allow_metered: bool = False
     # Of a tenant's dispatches today (UTC), the share the ladder or the floor
     # may send to the top rung; the first driver_escalation_top_daily_min a day

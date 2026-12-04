@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-04 05:39 UTC` from `master` @ `7a71dba`
+Generated `2026-12-04 05:59 UTC` from `HEAD` @ `82a609ff`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-12-04 05:39 UTC` from `master` @ `7a71dba`
 
 | | |
 |---|---|
-| HTTP operations | **478** across 415 paths, 51 tags |
-| Database tables | **106** |
-| Migrations | **75** (head: `075_skill_catalog`) |
+| HTTP operations | **484** across 421 paths, 52 tags |
+| Database tables | **108** |
+| Migrations | **76** (head: `076_quality_trends_audits`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
-| Scheduled jobs | **42** |
-| Config settings | **445** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8102** in 800 files |
+| Scheduled jobs | **44** |
+| Config settings | **462** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8159** in 803 files |
 | Dashboard pages | **23** |
-| Python | 676 files, 202,530 lines |
+| Python | 691 files, 205,903 lines |
 
 ---
 
 ## HTTP API
 
-478 operations, grouped by OpenAPI tag.
+484 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -514,6 +514,17 @@ Generated `2026-12-04 05:39 UTC` from `master` @ `7a71dba`
 | GET | `/api/v1/preferences/{preference_id}` | Get a preference by ID |
 | PATCH | `/api/v1/preferences/{preference_id}` | Update a preference |
 
+### `quality` — 6
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/quality/audits` | Quality Audits |
+| GET | `/api/v1/quality/audits/{audit_id}` | Quality Audit |
+| POST | `/api/v1/quality/projects/{project_id}/audit` | Quality Audit Now |
+| POST | `/api/v1/quality/projects/{project_id}/snapshot` | Quality Snapshot Now |
+| GET | `/api/v1/quality/projects/{project_id}/trend` | Quality Trend |
+| GET | `/api/v1/quality/summary` | Quality Summary |
+
 ### `(untagged)` — 5
 
 | Method | Path | Summary |
@@ -771,7 +782,7 @@ Generated `2026-12-04 05:39 UTC` from `master` @ `7a71dba`
 
 ## Database tables
 
-106 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
+108 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
 
 | Table | Columns | Tenant | Created by |
 |---|---:|:---:|---|
@@ -853,6 +864,8 @@ Generated `2026-12-04 05:39 UTC` from `master` @ `7a71dba`
 | `push_action_tokens` | 11 | ✓ | `072_push_action_tokens` |
 | `push_log` | 9 | ✓ | `074_push_log_success_checks` |
 | `push_subscriptions` | 8 | ✓ | `028_push_subscriptions` |
+| `quality_audits` | 13 | ✓ | `076_quality_trends_audits` |
+| `quality_snapshots` | 8 | ✓ | `076_quality_trends_audits` |
 | `research_runs` | 12 | ✓ | `014_personal_ai` |
 | `review_cards` | 19 | ✓ | `048_review_cards` |
 | `scheduled_jobs` | 19 | ✓ | `012_scheduled_jobs` |
@@ -1027,7 +1040,7 @@ Generated `2026-12-04 05:39 UTC` from `master` @ `7a71dba`
 
 ## Scheduled jobs
 
-42 ARQ cron jobs (times are UTC).
+44 ARQ cron jobs (times are UTC).
 
 | Job | Schedule | Function |
 |---|---|---|
@@ -1058,6 +1071,7 @@ Generated `2026-12-04 05:39 UTC` from `master` @ `7a71dba`
 | `run_nightly_calibration` | 04:15 | `life_graph.workers.tasks.run_nightly_calibration` |
 | `run_nightly_dev_suggestions` | 21:00 | `life_graph.workers.tasks.run_nightly_dev_suggestions` |
 | `run_nightly_self_heal` | 03:30 | `life_graph.workers.tasks.run_nightly_self_heal` |
+| `run_quality_trends` | daily at settings.quality_trends_hour_utc:10 | `life_graph.workers.quality.run_quality_trends` |
 | `run_skills_bench` | hourly at :07,:22,:37,:52 | `life_graph.workers.tasks.run_skills_bench` |
 | `run_tech_watch` | 22:00 | `life_graph.workers.web_research.run_tech_watch` |
 | `run_watchers` | hourly at :00 | `life_graph.workers.tasks.run_watchers` |
@@ -1070,6 +1084,7 @@ Generated `2026-12-04 05:39 UTC` from `master` @ `7a71dba`
 | `sync_connectors` | every 5 min | `life_graph.workers.tasks.sync_connectors` |
 | `sync_dev_task_prs` | every 15 min | `life_graph.workers.tasks.sync_dev_task_prs` |
 | `tick_dev_automation` | every minute | `life_graph.workers.dev_automation.tick_dev_automation` |
+| `tick_quality_audits` | hourly at :17 | `life_graph.workers.quality.tick_quality_audits` |
 | `tick_scheduled_jobs` | every minute | `life_graph.workers.tasks.tick_scheduled_jobs` |
 | `write_daily_episodes` | hourly at :41 | `life_graph.workers.episodes.write_daily_episodes` |
 | `write_due_notifications` | hourly at :04,:19,:34,:49 | `life_graph.workers.due_notifications.write_due_notifications` |
@@ -1161,9 +1176,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-75 revisions, head `075_skill_catalog`.
+76 revisions, head `076_quality_trends_audits`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks` · `075_skill_catalog`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks` · `075_skill_catalog` · `076_quality_trends_audits`
 
 ---
 
@@ -1173,16 +1188,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 630 | 7008 |
+| `tests/unit/` | 633 | 7065 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **800** | **8102** |
+| **total** | **803** | **8159** |
 
 ---
 
 ## Configuration
 
-445 settings, all overridable by environment variable.
+462 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1326,6 +1341,8 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_LOCAL_RESIDENT_API_BASE` | `''` |
 | `LIFE_GRAPH_LOCAL_RESIDENT_MODEL` | `'qwen2.5-coder:14b'` |
 | `LIFE_GRAPH_LOCAL_VRAM_BUDGET_GB` | `10.0` |
+| `LIFE_GRAPH_LOCAL_RESIDENT_SWAP_WAIT_SECONDS` | `240.0` |
+| `LIFE_GRAPH_LOCAL_RESIDENT_SWAP_LOG_SECONDS` | `30.0` |
 | `LIFE_GRAPH_DEV_LOCAL_HOURS` | `''` |
 | `LIFE_GRAPH_OPENCODE_MIN_FREE_GB` | `12.0` |
 | `LIFE_GRAPH_CLOUD_RATE_LIMIT_COOLDOWN_SECONDS` | `3600` |
@@ -1421,6 +1438,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_ESCALATION_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_LADDER` | `''` |
 | `LIFE_GRAPH_DRIVER_LOCAL_CODING_ENABLED` | `True` |
+| `LIFE_GRAPH_DRIVER_LOCAL_CODING_SCOPE` | `'all'` |
+| `LIFE_GRAPH_DRIVER_LOCAL_STAGE1_MAX_FILES` | `2` |
+| `LIFE_GRAPH_DRIVER_LOCAL_STAGE1_MAX_CHARS` | `600` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_ALLOW_METERED` | `False` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_TOP_SHARE` | `0.25` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_TOP_DAILY_MIN` | `2` |
@@ -1487,6 +1507,18 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_VERIFIER_SANDBOX_NODE_IMAGE` | `'life-graph-verifier:node22'` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_JVM_IMAGE` | `'life-graph-verifier:jvm17'` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_UI_IMAGE` | `'life-graph-verifier:ui'` |
+| `LIFE_GRAPH_VERIFIER_SANDBOX_QUALITY_IMAGE` | `'life-graph-verifier:quality'` |
+| `LIFE_GRAPH_VERIFIER_QUALITY_GATES_ENABLED` | `True` |
+| `LIFE_GRAPH_VERIFIER_QUALITY_TIMEOUT` | `300` |
+| `LIFE_GRAPH_QUALITY_TRENDS_ENABLED` | `True` |
+| `LIFE_GRAPH_QUALITY_TRENDS_HOUR_UTC` | `0` |
+| `LIFE_GRAPH_QUALITY_TRENDS_TIMEOUT` | `1200` |
+| `LIFE_GRAPH_QUALITY_AUDIT_ENABLED` | `True` |
+| `LIFE_GRAPH_QUALITY_AUDIT_WEEKDAY` | `5` |
+| `LIFE_GRAPH_QUALITY_AUDIT_HOUR_UTC` | `8` |
+| `LIFE_GRAPH_QUALITY_AUDIT_SAMPLE_FILES` | `12` |
+| `LIFE_GRAPH_QUALITY_AUDIT_TIMEOUT_SECONDS` | `2400` |
+| `LIFE_GRAPH_QUALITY_AUDIT_MAX_TASKS` | `3` |
 | `LIFE_GRAPH_VERIFIER_UI_TIMEOUT` | `600` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_JVM_MEMORY` | `'6g'` |
 | `LIFE_GRAPH_VERIFIER_SANDBOX_CACHE_DIR` | `''` |

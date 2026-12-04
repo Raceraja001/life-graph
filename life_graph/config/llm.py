@@ -158,6 +158,13 @@ class LLMSettings(BaseModel):
     # router) must fit in what is left, and a model missing from the registry
     # counts as over it.
     local_vram_budget_gb: float = 10.0
+    # The resident server (llama-swap) swaps the resident out when another of
+    # its models is asked for, ~80 s each way (services/llm/resident_swap.py).
+    # A resident call that fails like a swap is retried once with this long a
+    # wait; a streamed one slower than local_resident_swap_log_seconds to its
+    # first chunk is logged as a swap wait (0 = never).
+    local_resident_swap_wait_seconds: float = 240.0
+    local_resident_swap_log_seconds: float = 30.0
     # Local coding only in these hours of user_timezone, e.g. "23-7"; empty
     # means whenever the user is away.
     dev_local_hours: str = ""

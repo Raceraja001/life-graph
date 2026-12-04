@@ -526,6 +526,11 @@ class _DispatchRun:
     # The approved preview page put back as the build's reference (preview path):
     # removed before the change is verified and lands.
     mockup_reference: str | None = None
+    # Stage 1 of local coding (ladder_steps._stage1_floor) and the waits for
+    # the resident model to swap back in (services/llm/resident_swap.py).
+    local_scope: dict[str, Any] | None = None
+    swap_waits: list[dict[str, Any]] = field(default_factory=list)
+    swap_token: Any = None
 
 
 class TaskDispatcher(
@@ -1258,6 +1263,9 @@ class TaskDispatcher(
         # Book the actual spend into the Governor's ledger (a subscription
         # account's run books none: risk D4).
         await self._book_spend(run, result, governor_too=True)
+        # Stage 1: a local run that failed outright climbs to Claude once.
+        if resume is None and await self._retry_failed_local(run):
+            result = run.result
 
         # Secondary per-task guard (the Governor is the primary budget gate).
         if result.cost_usd > run.cost_cap_usd:

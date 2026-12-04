@@ -195,6 +195,22 @@ def _agent_prs(prs: dict[str, Any], lines: list[str], needs: list[dict]) -> None
         needs.append(_need("pr", label[:300], p.get("url") or None))
 
 
+def _local_coding(lc: dict[str, Any] | None, lines: list[str]) -> None:
+    """Code tasks that started locally: how many, landed, climbed to Claude."""
+    if not lc:
+        return
+    n = int(lc.get("started") or 0)
+    if not n:
+        lines.append("Local coding: no task started locally.")
+        return
+    text = (
+        f"Local coding: {_plural(n, 'task')} started locally, {lc.get('landed', 0)} landed "
+        f"({lc.get('landed_locally', 0)} without Claude), {lc.get('climbed', 0)} climbed to Claude"
+    )
+    waits = int(lc.get("swap_waits") or 0)
+    lines.append(text + (f", {_plural(waits, 'swap wait')}." if waits else "."))
+
+
 def compose(facts: dict[str, Any]) -> dict[str, Any]:
     """``{"summary", "lines", "needs_you", "needs_you_items"}`` for the facts collect() gathered."""
     lines: list[str] = []
@@ -211,6 +227,7 @@ def compose(facts: dict[str, Any]) -> dict[str, Any]:
     _agent_prs(facts.get("agent_prs") or {}, lines, needs)
     _skills(facts.get("skills") or {}, lines, needs)
     _quality(facts.get("quality") or [], lines)
+    _local_coding(facts.get("local_coding"), lines)
     if not needs:
         head = "Nothing needs you."
     elif len(needs) == 1:

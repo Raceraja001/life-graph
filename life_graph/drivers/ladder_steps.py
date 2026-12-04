@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from life_graph.autonomy.kill_switch import autonomy_stopped
@@ -31,7 +32,7 @@ from life_graph.drivers.registry import billing_of, driver_registry
 from life_graph.drivers.triage_step import log_record
 from life_graph.services.dev import outcome_log, task_events, test_target
 from life_graph.services.governor import governor
-from life_graph.services.llm import vram_budget
+from life_graph.services.llm import resident_swap, vram_budget
 
 if TYPE_CHECKING:
     from life_graph.drivers.dispatcher import _DispatchRun
@@ -179,9 +180,13 @@ class LadderMixin:
         )
 
     async def _rung_blocker(
-        self, run: _DispatchRun, rung: escalation.Rung, *, is_top: bool
+        self, run: _DispatchRun, rung: escalation.Rung, *, is_top: bool, uncapped: bool = False
     ) -> tuple[Any, str | None]:
-        """``(driver, None)`` when *rung* may run this task now, else ``(None, why)``."""
+        """``(driver, None)`` when *rung* may run this task now, else ``(None, why)``.
+
+        *uncapped*: the top-rung cap does not apply (stage 1: work that ran on
+        Claude anyway before local coding came back).
+        """
         driver = driver_registry.get(rung.driver)
         if driver is None or getattr(driver, "pin_required", False):
             return None, "not registered"
@@ -216,7 +221,7 @@ class LadderMixin:
             )
             if preview is not None and preview.get("state") in ("over_budget", "cooling", "error"):
                 return None, f"subscription accounts {preview.get('state')}"
-        if is_top and billing != "local":
+        if is_top and billing != "local" and not uncapped:
             # The cap protects the subscription (or the API budget); a ladder
             # whose top rung runs on this machine has nothing to protect.
             usage = await self._top_usage(run)
@@ -259,7 +264,20 @@ class LadderMixin:
         refusal in the start reason.
         """
         run.persona_model = run.packet.persona_model if run.packet is not None else None
+        # Resident swap waits from here on land in this dispatch's outcome row
+        # (released in _log_outcome).
+        if run.swap_token is None:
+            run.swap_token = resident_swap.bind(run.swap_waits)
         run.pinned, run.pin_allows_escalation = escalation.pin_state(run.persona, run.driver_pin)
+        if (
+            run.pinned
+            and not run.driver_pin
+            and escalation.stage1_active()
+            and getattr(run.driver, "name", "") == "local"
+            and run.task_type in escalation.CODE_TASK_TYPES
+        ):
+            # Stage 1: a local failure always climbs to Claude, a local pin too.
+            run.pin_allows_escalation = True
         run.start_reason = "pinned" if run.pinned else "selection"
         try:
             await self._floor(run)
@@ -269,6 +287,12 @@ class LadderMixin:
             await self._tests_floor(run)
         except Exception:
             logger.warning("Tests starting rung failed for task %s", run.task_id, exc_info=True)
+        try:
+            await self._stage1_floor(run)
+        except Exception:
+            logger.warning(
+                "Stage-1 local scope step failed for task %s", run.task_id, exc_info=True
+            )
         try:
             await self._vram_floor(run)
         except Exception:
@@ -376,6 +400,112 @@ class LadderMixin:
             source="dispatcher",
         )  # fmt: skip
 
+    async def _stage1_floor(self, run: _DispatchRun) -> None:
+        """Stage 1 of local coding: only tests and small changes start locally.
+
+        A code task on the local driver that is out of the stage-1 scope
+        (escalation.stage1_scope) starts on the first non-local rung that may
+        run it (Claude), without the top-rung cap: before local coding came
+        back, all of it started there. An arena racer is never moved. The
+        verdict is kept for the outcome log (``properties.local_scope``).
+        """
+        if not escalation.stage1_active() or run.driver_pin:
+            return
+        if getattr(run.driver, "name", "") != "local":
+            return
+        if run.task_type not in escalation.CODE_TASK_TYPES:
+            return
+        declared = [
+            str(f) for h in (run.seed or {}).get("handoffs") or [] for f in (h.get("files") or [])
+        ]
+        ok, why = escalation.stage1_scope(
+            run.instruction,
+            run.task_type,
+            is_test=test_target.is_test_task(run.instruction),
+            declared_files=declared,
+            floor_trigger=run.floor_trigger,
+        )
+        run.local_scope = {"stage": escalation.STAGE1, "local": ok, "why": why}
+        if ok:
+            run.start_reason = f"{run.start_reason}; stage 1: {why}"
+            return
+        ladder = self._ladder()
+        frm = escalation.Rung("local", self._current_model(run)).label
+        for i, rung in enumerate(ladder):
+            if rung.driver == "local":
+                continue
+            driver, blocked = await self._rung_blocker(
+                run, rung, is_top=i == len(ladder) - 1, uncapped=True
+            )
+            if driver is None:
+                logger.info("Task %s: stage-1 step skips %s (%s)", run.task_id, rung.label, blocked)
+                continue
+            self._switch_to(run, driver, rung)
+            run.start_reason = f"stage 1: out of local scope ({why})"
+            task_events.emit(
+                run.tenant_id, run.task_id, "escalation",
+                f"stage 1: {why}; starting on {rung.label} instead of {frm}",
+                data={"kind": "stage1_floor", "applied": True, "why": why, "from": frm,
+                      "to": rung.label},
+                source="dispatcher",
+            )  # fmt: skip
+            return
+        run.start_reason = f"{run.start_reason}; stage 1: out of scope ({why}), no other rung"
+        task_events.emit(
+            run.tenant_id, run.task_id, "escalation",
+            f"stage 1: {why}, but no non-local rung may run it; staying on {frm}",
+            data={"kind": "stage1_floor", "applied": False, "why": why, "from": frm},
+            source="dispatcher",
+        )  # fmt: skip
+
+    async def _retry_failed_local(self, run: _DispatchRun) -> bool:
+        """Stage 1: a local run that failed outright climbs and runs once more.
+
+        The verifier chain only sees a run that succeeded, so a local run that
+        failed (an error, no edit, a timeout, the resident swapped out) would
+        otherwise end the task. Under stage 1 it climbs one rung (Claude) and
+        that rung runs the task, with the local attempt's work left in the
+        tree. "No changes needed", a park, a budget denial and a person's
+        question are not failures. True when the re-run happened
+        (``run.result`` is then the new result).
+        """
+        result = run.result
+        if (
+            result is None
+            or result.success
+            or not escalation.stage1_active()
+            or getattr(run.driver, "name", "") != "local"
+            or run.task_type not in escalation.CODE_TASK_TYPES
+        ):
+            return False
+        md = result.metadata or {}
+        if md.get("outcome") == "no_changes" and not result.error:
+            return False
+        if md.get("park") or md.get("needs_human") or md.get("budget_throttled"):
+            return False
+        why = str(md.get("stop_reason") or result.error or "failed")[:120]
+        attempt = run.next_attempt
+        run.next_attempt += 1
+        await self._climb(run, attempt, None, reason=f"local run failed ({why})")
+        if getattr(run.driver, "name", "") == "local":
+            run.next_attempt -= 1
+            return False
+        packet = replace(
+            run.packet,
+            instruction=(
+                "A local model tried this task first and stopped without finishing"
+                f" ({why}). Any partial change it made is in the working tree: check"
+                " it, keep what is right, and finish the task.\n\n" + run.packet.instruction
+            ),
+        )
+        new, _ = await self._drive(
+            run, run.driver, packet, run.workdir, attempt=attempt, book_first=True
+        )
+        run.result = new
+        await self._emit_steps(run.tenant_id, run.task_id, run.driver.name, attempt, new)
+        await self._book_spend(run, new, governor_too=True)
+        return True
+
     async def _vram_floor(self, run: _DispatchRun) -> None:
         """A starting model over the local VRAM budget moves up the ladder.
 
@@ -437,7 +567,12 @@ class LadderMixin:
     # ── Before each bounce: the ladder ────────────────────────
 
     async def _climb(
-        self, run: _DispatchRun, attempt: int, failures: list[VerifierResult] | None = None
+        self,
+        run: _DispatchRun,
+        attempt: int,
+        failures: list[VerifierResult] | None = None,
+        *,
+        reason: str | None = None,
     ) -> None:
         """Move *run* one rung up for this bounce/round, or leave it where it is.
 
@@ -446,7 +581,11 @@ class LadderMixin:
         the bounce runs exactly as it would have.
         """
         failed = [r.verifier for r in failures or [] if not r.passed]
-        reason = f"verification failed ({', '.join(failed[:3]) or 'checks'})"
+        if reason is None:
+            reason = f"verification failed ({', '.join(failed[:3]) or 'checks'})"
+        # Stage 1: a climb off the local driver is not capped (it all ran on
+        # Claude before local coding came back).
+        uncapped = escalation.stage1_active() and getattr(run.driver, "name", "") == "local"
         frm = escalation.Rung(getattr(run.driver, "name", "?"), self._current_model(run)).label
         if not settings.driver_escalation_enabled:
             self._note_escalation(run, attempt, frm, None, reason, "escalation is off")
@@ -468,7 +607,9 @@ class LadderMixin:
             for idx in range(here + 1, len(ladder)):
                 rung = ladder[idx]
                 is_top = idx == len(ladder) - 1
-                driver, blocked = await self._rung_blocker(run, rung, is_top=is_top)
+                driver, blocked = await self._rung_blocker(
+                    run, rung, is_top=is_top, uncapped=uncapped
+                )
                 if driver is None:
                     refused.append(f"{rung.label}: {blocked}")
                     continue
@@ -607,6 +748,10 @@ class LadderMixin:
                     "team_retry": run.team_retry,
                     # The readiness / bug triage verdict (drivers/triage_step.py).
                     "triage": log_record(run.triage),
+                    # Stage 1 of local coding: whether it started locally, and why.
+                    "local_scope": run.local_scope,
+                    # Waits for the resident model to swap back in (resident_swap).
+                    "swap_waits": list(run.swap_waits) or None,
                 }.items()
                 if v is not None
             },
@@ -618,6 +763,9 @@ class LadderMixin:
         Also puts the start reason and escalations on the result's metadata,
         so the task row shows them.
         """
+        if run.swap_token is not None:
+            resident_swap.unbind(run.swap_token)
+            run.swap_token = None
         if run.outcome_logged:
             return
         run.outcome_logged = True

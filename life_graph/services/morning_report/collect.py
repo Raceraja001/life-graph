@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
 
+from life_graph.drivers import escalation
 from life_graph.models.db import Project
 from life_graph.models.dev_automation import DevScheduleRun
 from life_graph.models.dev_outcomes import DevOutcomeLog
@@ -273,3 +274,41 @@ async def skills_facts(session: AsyncSession, tenant_id: str, since: datetime) -
         "changes": await bench.recent_changes(session, tenant_id, since),
         "acks": await bench.waiting_acks(session, tenant_id),
     }
+
+
+def local_coding_summary(rows: list[tuple[Any, ...]]) -> dict[str, int]:
+    """``(final_driver, outcome, owner_decision, swap_waits)`` rows -> the counts (pure).
+
+    ``landed``: landed or merged, on any rung. ``climbed``: finished on another
+    driver than local (Claude). ``landed_locally``: landed without climbing.
+    """
+    out = {"started": 0, "landed": 0, "landed_locally": 0, "climbed": 0, "swap_waits": 0}
+    for final_driver, outcome, decision, waits in rows:
+        out["started"] += 1
+        landed = outcome == "landed" or decision == "merged"
+        climbed = bool(final_driver) and final_driver != "local"
+        out["landed"] += int(landed)
+        out["climbed"] += int(climbed)
+        out["landed_locally"] += int(landed and not climbed)
+        out["swap_waits"] += len(waits or [])
+    return out
+
+
+async def local_coding_facts(session: AsyncSession, tenant_id: str, since: datetime) -> dict:
+    """Code tasks that started on the local driver since *since*. Read-only."""
+    rows = (
+        await session.execute(
+            select(
+                DevOutcomeLog.final_driver,
+                DevOutcomeLog.outcome,
+                DevOutcomeLog.owner_decision,
+                DevOutcomeLog.properties["swap_waits"],
+            ).where(
+                DevOutcomeLog.tenant_id == tenant_id,
+                DevOutcomeLog.created_at >= since,
+                DevOutcomeLog.start_driver == "local",
+                DevOutcomeLog.task_type.in_(tuple(escalation.CODE_TASK_TYPES)),
+            )
+        )
+    ).all()
+    return local_coding_summary([tuple(r) for r in rows])
