@@ -41,7 +41,7 @@ def test_registration_is_valid_for_the_registry():
     assert clean_design_system(reg["design_system"])["tokens_json"] == "src/design/tokens.json"
     assert set(reg["required_checks"]) <= verifier_chain.names
     assert house_rules.clean(reg["house_rules"]) == house_rules.current().version
-    assert reg["mockup_first"] == "auto" and reg["pr_mode"] == "local"
+    assert reg["mockup_first"] == "auto" and reg["pr_mode"] == "local"  # no repo yet
     assert reg["ui_recipe"]["dev_command"].startswith("VITE_CACHE_DIR=/tmp/")
 
 
@@ -69,7 +69,7 @@ async def test_create_scaffolds_commits_and_skips_registration(tmp_path, monkeyp
     monkeypatch.setattr(new_app, "add_fonts", no_network)
     created = await new_app.create(
         "t", "Habit tracker", {"brand": ["#16a34a"], "feel": "calm"},
-        path=str(tmp_path / "habit-tracker"), item="habit", register=False,
+        path=str(tmp_path / "habit-tracker"), item="habit", register=False, github=False,
     )  # fmt: skip
     app = created.path
     assert created.project is None and "offline in tests" in created.notes[0]
@@ -93,3 +93,41 @@ async def test_create_scaffolds_commits_and_skips_registration(tmp_path, monkeyp
         await new_app.create(
             "t", "Habit tracker", {"brand": ["#16a34a"]}, path=str(app), register=False
         )
+
+
+@pytest.mark.skipif(bool(kit.availability()), reason=kit.availability() or "")
+async def test_create_with_a_repo_commits_ci_and_registers_pr_mode_github(tmp_path, monkeypatch):
+    from life_graph.services.design import new_app_github
+
+    async def no_network(dest, packages):
+        return ""
+
+    published = {}
+
+    async def fake_publish(dest, slug, description, run_in, notes):
+        published.update(dest=dest, slug=slug)
+        return f"https://github.com/octo/{slug}"
+
+    registered = {}
+
+    class Registry:
+        async def register(self, tenant_id, data, approved_by=None):
+            registered.update(data)
+            return data
+
+    monkeypatch.setattr(new_app, "add_fonts", no_network)
+    monkeypatch.setattr(new_app_github, "publish", fake_publish)
+    monkeypatch.setattr(new_app, "get_project_registry", Registry)
+    created = await new_app.create(
+        "t", "Habit tracker", {"brand": ["#16a34a"]}, path=str(tmp_path / "ht"), github=True
+    )
+    tracked = subprocess.run(
+        ["git", "ls-files", new_app_github.CI_PATH],
+        cwd=created.path,
+        capture_output=True,
+        text=True,
+    )
+    assert tracked.stdout.strip() == new_app_github.CI_PATH  # in the first commit
+    assert published["slug"] == "habit-tracker"
+    assert registered["pr_mode"] == "github"
+    assert registered["git_url"] == "https://github.com/octo/habit-tracker"
