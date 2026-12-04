@@ -1109,6 +1109,9 @@ class ProjectRegister(_ProjectOpsSettings):
     nightly_max_tasks: int | None = Field(None, ge=1, le=10)
     nightly_persona: str | None = Field(None, max_length=100)
     nightly_lint_paths: list[str] | None = None
+    nightly_lint_exclude: list[str] | None = Field(
+        None, description="More folders/globs the nightly lint scan never makes tasks for"
+    )
     nightly_untested: bool | None = Field(
         None,
         description="Also queue unit tests for short public Python functions no test names",
@@ -1158,6 +1161,9 @@ class ProjectUpdate(_ProjectOpsSettings):
     nightly_max_tasks: int | None = Field(None, ge=0, le=10)
     nightly_persona: str | None = Field(None, max_length=100)
     nightly_lint_paths: list[str] | None = None
+    nightly_lint_exclude: list[str] | None = Field(
+        None, description="More folders/globs the nightly lint scan never makes tasks for"
+    )
     nightly_untested: bool | None = Field(
         None,
         description="Also queue unit tests for short public Python functions no test names",

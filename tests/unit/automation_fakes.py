@@ -257,6 +257,7 @@ class FakeTasks:
         # Set to make a guarded create (skip_recent_duplicates=True) skip.
         self.duplicate_reason: str | None = None
         self.guarded: list[bool] = []
+        self.recurring: list[str | None] = []
 
     async def project(self, tenant_id, project_id):
         return self.projects.get(project_id)
@@ -275,10 +276,12 @@ class FakeTasks:
         start_now,
         properties,
         skip_recent_duplicates=False,
+        recurring_job_id=None,
     ):
         if self.fail_create:
             raise RuntimeError(self.fail_create)
         self.guarded.append(skip_recent_duplicates)
+        self.recurring.append(recurring_job_id)
         if skip_recent_duplicates and self.duplicate_reason:
             dup = str(uuid.UUID(int=99))
             return {

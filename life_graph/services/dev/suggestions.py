@@ -5,7 +5,8 @@ worker cron job looks for problems *without* an LLM, most valuable first:
 
 1. **failing tests** — the project's ``sandbox_test_command`` run in the
    verifier sandbox (only when the project configured one);
-2. **lint** — ``ruff check`` in the sandbox, one finding per file;
+2. **lint** — ``ruff check`` in the sandbox, one finding per file (never under
+   docs/, research or generated folders: ``nightly_lint_exclude``);
 3. **TODO / FIXME** comments — a plain file scan, no execution;
 4. **untested functions** (opt-in, ``nightly_untested``) — short public Python
    functions no test file names, found by parsing, no execution.
@@ -26,6 +27,7 @@ skipped for :data:`RESUGGEST_AFTER_DAYS`, whatever happened to that task.
 from __future__ import annotations
 
 import asyncio
+import fnmatch
 import hashlib
 import json
 import logging
@@ -145,19 +147,52 @@ def todo_findings(root: Path) -> list[Finding]:
     return found
 
 
-async def lint_findings(root: Path, paths: list[str] | None = None) -> list[Finding]:
+def lint_excludes(extra: list[str] | None = None) -> list[str]:
+    """The lint source's exclusions: the setting's globs plus a project's own."""
+    from life_graph.config import settings
+
+    globs = [*settings.nightly_lint_exclude_list, *(str(g) for g in (extra or []) if g)]
+    return list(dict.fromkeys(g.strip().strip("/") for g in globs if g.strip().strip("/")))
+
+
+def lint_excluded(rel: str, globs: list[str]) -> bool:
+    """Whether *rel* (repo-relative) is under an excluded folder or matches a glob."""
+    path = rel.strip().removeprefix("./").strip("/")
+    parts = path.split("/")
+    for glob in globs:
+        if "/" in glob:
+            if fnmatch.fnmatch(path, glob) or fnmatch.fnmatch(path, glob.rstrip("/*") + "/*"):
+                return True
+        elif any(fnmatch.fnmatch(part, glob) for part in parts):
+            return True
+    return False
+
+
+async def lint_findings(
+    root: Path, paths: list[str] | None = None, exclude: list[str] | None = None
+) -> list[Finding]:
     """ruff findings, one per file, run in the verifier sandbox.
 
     *paths* narrows the scan to what the project actually lints (its
     ``nightly_lint_paths``, e.g. ``["life_graph"]``). Migrations and vendored
     directories are always excluded: rewriting an applied migration to satisfy
-    a linter is exactly the change nobody wants to find in the morning.
+    a linter is exactly the change nobody wants to find in the morning. So are
+    docs, research and generated folders (``settings.nightly_lint_exclude`` plus
+    the project's ``nightly_lint_exclude``, *exclude*): a script kept beside a
+    research note is not product code.
     """
     from life_graph.services.dev import sandbox
 
     if not sandbox.enabled():
         return []
-    targets = [p for p in (paths or ["."]) if p and not p.startswith("-")]
+    globs = lint_excludes(exclude)
+    targets = [
+        p
+        for p in (paths or ["."])
+        if p and not p.startswith("-") and (p in (".", "./") or not lint_excluded(p, globs))
+    ]
+    if not targets:
+        return []
     try:
         res = await sandbox.run(
             [
@@ -167,7 +202,7 @@ async def lint_findings(root: Path, paths: list[str] | None = None) -> list[Find
                 "--output-format",
                 "json",
                 "--extend-exclude",
-                ",".join(sorted(_SKIP_DIRS)),
+                ",".join(sorted({*_SKIP_DIRS, *globs})),
                 "--",
                 *targets,
             ],
@@ -184,6 +219,8 @@ async def lint_findings(root: Path, paths: list[str] | None = None) -> list[Find
     found = []
     for filename, items in sorted(by_file.items()):
         rel = filename.removeprefix("/work/")
+        if lint_excluded(rel, globs):
+            continue  # ruff's own exclude missed it (an explicit path, a symlink)
         codes = sorted({i.get("code") or "?" for i in items})
         listing = "\n".join(
             f"- line {i.get('location', {}).get('row')}: {i.get('code')} {i.get('message')}"
@@ -429,7 +466,9 @@ async def collect_findings(repo_path: str, meta: dict[str, Any]) -> list[Finding
     try:
         return [
             *await test_findings(worktree, meta),
-            *await lint_findings(worktree, meta.get("nightly_lint_paths")),
+            *await lint_findings(
+                worktree, meta.get("nightly_lint_paths"), meta.get("nightly_lint_exclude")
+            ),
             *await asyncio.to_thread(todo_findings, worktree),
             # Last: missing tests are worth less than anything broken.
             *(

@@ -63,6 +63,8 @@ logger = logging.getLogger(__name__)
 #   nightly_max_tasks     cap on open nightly tasks per project (default 2)
 #   nightly_persona       persona that works them (default code-fixer-local)
 #   nightly_lint_paths    paths the nightly ruff scan covers (default: the whole repo)
+#   nightly_lint_exclude  more folders/globs that scan never makes tasks for (added to
+#                          settings.nightly_lint_exclude: docs, research, generated, ...)
 #   nightly_untested      also queue tests for short public Python functions no test
 #                          names (opt-in; services/dev/suggestions.py untested_findings)
 #   nightly_untested_paths  paths that scan covers (default: the whole repo)
@@ -113,6 +115,7 @@ _USER_META_KEYS = frozenset(
         "nightly_max_tasks",
         "nightly_persona",
         "nightly_lint_paths",
+        "nightly_lint_exclude",
         "nightly_untested",
         "nightly_untested_paths",
         "protected_paths",
@@ -302,7 +305,7 @@ def redact_commands(project: dict[str, Any]) -> dict[str, Any]:
 #       means. With auto_merge off a person reviews every merge.
 # (b) host shell commands, HOST_COMMAND_KEYS: owner-approved by exact text above.
 # (c) harmless (any key, either way): sandbox_test_timeout, sandbox_e2e_timeout,
-#     sandbox_app_port, nightly_lint_paths, nightly_untested_paths; plus the
+#     sandbox_app_port, nightly_lint_paths, nightly_lint_exclude, nightly_untested_paths; plus the
 #     project's description and git_url (display only).
 #
 # "Effective" means with the consumer's default filled in, because an empty

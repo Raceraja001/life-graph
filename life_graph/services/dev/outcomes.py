@@ -228,6 +228,16 @@ class DevOutcomeRecorder:
                 note=appr.resolution_note, decided_by=decided_by,
             )  # fmt: skip
             return "pr_rejected"
+        if appr.kind == "driver_pr" and appr.status == "approved" and merged_locally(appr):
+            # A local-mode project (no remote): approving the PR *is* the merge
+            # (services/approvals._apply_driver_pr -> local_merge.merge_locally).
+            # 2026-12-04: this was logged as "pr_opened" only, so the task stayed
+            # at pr_open and a recurring job's next runs were skipped as its duplicate.
+            await record_outcome(
+                session, appr, "merged", source="local_merge",
+                note=appr.resolution_note, decided_by=decided_by,
+            )  # fmt: skip
+            return "merged"
         if appr.kind == "driver_pr" and appr.status == "approved":
             # Not the change's fate (the merge is), but a decision: who opened it.
             await outcome_log.record_decision(
@@ -249,6 +259,56 @@ class DevOutcomeRecorder:
             )
             return "merge_declined"
         return None
+
+
+def merged_locally(appr: Approval) -> bool:
+    """Whether this approved ``driver_pr`` merged the branch into the local base branch."""
+    payload = appr.payload or {}
+    return bool(payload.get("merged_locally") and payload.get("merge_commit"))
+
+
+async def settle_local_merges(session_factory) -> list[dict[str, Any]]:
+    """Record ``merged`` for local merges whose outcome was never recorded.
+
+    Approvals resolved before the recorder knew about local mode (2026-12-04)
+    kept their task at ``pr_open`` for good. Idempotent (record_outcome skips a
+    settled approval); run by :func:`sync_all`, which needs no GitHub login for it.
+    """
+    async with session_factory() as session:
+        rows = (
+            (
+                await session.execute(
+                    select(Approval.id).where(
+                        Approval.kind == "driver_pr",
+                        Approval.status == "approved",
+                        Approval.payload["merged_locally"].astext == "true",
+                        Approval.payload["outcome"].astext.is_(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    reports: list[dict[str, Any]] = []
+    for approval_id in rows:
+        async with session_factory() as session:
+            appr = await session.get(Approval, approval_id)
+            if appr is None or not merged_locally(appr):
+                continue
+            try:
+                done = await record_outcome(
+                    session, appr, "merged", source="local_merge",
+                    note=appr.resolution_note, decided_by=approval_decided_by(appr),
+                )  # fmt: skip
+                await session.commit()
+            except Exception as exc:
+                await session.rollback()
+                logger.warning("local merge outcome failed for %s", approval_id, exc_info=True)
+                reports.append({"approval": str(approval_id), "error": str(exc)[:200]})
+                continue
+            if done:
+                reports.append({"approval": str(approval_id), "outcome": "merged", "local": True})
+    return reports
 
 
 def approval_decided_by(appr: Approval) -> str:
@@ -405,11 +465,16 @@ async def sync_pr(session: AsyncSession, pr_approval: Approval, viewer: str) -> 
 
 async def sync_all(session_factory) -> dict[str, Any]:
     """Sync every opened, not-yet-settled task PR across tenants."""
+    try:
+        local = await settle_local_merges(session_factory)
+    except Exception as exc:
+        logger.warning("local merge outcomes failed", exc_info=True)
+        local = [{"local_merges": "error", "error": str(exc)[:200]}]
     code, viewer = await _gh("api", "user", "-q", ".login")
     viewer = viewer.strip()
     if code != 0 or not viewer:
         logger.info("dev PR sync skipped: gh is not logged in")
-        return {"skipped": "gh not logged in"}
+        return {"skipped": "gh not logged in", "local": local}
 
     async with session_factory() as session:
         rows = (
@@ -426,7 +491,7 @@ async def sync_all(session_factory) -> dict[str, Any]:
             .all()
         )
 
-    reports = []
+    reports: list[dict[str, Any]] = list(local)
     for approval_id in rows:
         async with session_factory() as session:
             appr = await session.get(Approval, approval_id)

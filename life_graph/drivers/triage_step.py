@@ -17,6 +17,8 @@ Every verdict is a ``triage`` task event, ``properties.triage`` on the row and
 
 from __future__ import annotations
 
+import asyncio
+import functools
 import logging
 import uuid
 from pathlib import Path
@@ -28,7 +30,7 @@ from life_graph.autonomy.kill_switch import autonomy_stopped
 from life_graph.config import settings
 from life_graph.drivers.base import DriverResult
 from life_graph.models.db import AgentTask
-from life_graph.services.dev import task_events
+from life_graph.services.dev import task_events, triage_context
 from life_graph.services.dev import triage as tri
 
 if TYPE_CHECKING:
@@ -210,14 +212,22 @@ class TriageMixin:
             test_ctx = {k: v for k, v in ctx.items() if str(k).startswith("sandbox_")}
             # No transaction stays open across a model call and a test run.
             await self._end_transaction(run.session)  # type: ignore[attr-defined]
+            root = Path(run.worktree)
+            # The code the task is about, and the guard's lookup for code a
+            # question asks for (services/dev/triage_context.py, 2026-12-04).
+            context = await asyncio.to_thread(
+                triage_context.task_context, root, run.instruction, run.packet.instruction
+            )
             result = await tri.triage(
                 instruction=run.packet.instruction,
-                workdir=Path(run.worktree),
+                workdir=root,
                 bug=bug,
                 test_ctx=test_ctx,
                 model=settings.driver_triage_model,
                 timeout=float(settings.driver_triage_timeout_seconds),
                 load_timeout=float(settings.driver_triage_load_timeout_seconds),
+                context=context,
+                lookup=functools.partial(triage_context.lookup, root, run.instruction),
             )
         record = {**result.as_dict(), "why": why}
         run.triage = record

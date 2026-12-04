@@ -57,6 +57,9 @@ QUEUE_MODE = "queue"
 # its backlog on every run queued 979 copies on 2026-10-19.) A parked task
 # (waiting for a plan limit to reset, Phase 3b part 2) is still to run.
 OPEN_STATUSES = ("queued", "running", "parked")
+#: A recurring job's run is "already there" only while its task is still to run
+#: or running (create_dev_task ``recurring_job_id``).
+RECURRING_ACTIVE_STATUSES = ("queued", "running")
 PARKED = "parked"
 # The stage of a code task that finished normally and changed nothing because,
 # in its own words, nothing needed changing (drivers/dispatcher.NO_CHANGES_OUTCOME):
@@ -271,6 +274,7 @@ async def create_dev_task(
     depends_on: list[str] | None = None,
     dedupe_scope: str | None = None,
     skip_recent_duplicates: bool = False,
+    recurring_job_id: str | None = None,
 ) -> dict[str, Any]:
     """Record a dev task and hand it to the dev-task runner.
 
@@ -296,8 +300,18 @@ async def create_dev_task(
     for its PR, or one that failed or was rejected in the last
     :data:`DUPLICATE_WINDOW`. Nothing is created; the result is the matching
     task with ``duplicate_of``, ``skipped: True`` and ``skip_reason``.
+
+    ``recurring_job_id`` (a scheduled recurring job's run, 2026-12-04): the job
+    repeats on purpose, so neither the recent-duplicate guard nor an open task of
+    another origin with the same instruction holds it back. Only a task of *that
+    same schedule* still queued or running counts as "already there" (the
+    scheduler's own overlap check refuses that run before it gets here).
+    ``skip_recent_duplicates`` is ignored for it.
     """
     from life_graph.services.dev import dependencies
+
+    if recurring_job_id:
+        skip_recent_duplicates = False
 
     task_id = uuid.uuid4()
     title = task_title(instruction)
@@ -327,7 +341,15 @@ async def create_dev_task(
                     AgentTask.project_id == uuid.UUID(project["id"]),
                     _kind_filter(),
                     AgentTask.properties["instruction_key"].astext == key,
-                    AgentTask.status.in_(OPEN_STATUSES),
+                    *(
+                        (
+                            AgentTask.status.in_(RECURRING_ACTIVE_STATUSES),
+                            AgentTask.properties["automation"]["job_id"].astext
+                            == str(recurring_job_id),
+                        )
+                        if recurring_job_id
+                        else (AgentTask.status.in_(OPEN_STATUSES),)
+                    ),
                 )
                 .order_by(AgentTask.created_at.desc())
                 .limit(1)
@@ -1975,14 +1997,52 @@ async def release_parked(
     return [r[0] for r in released]
 
 
+def _retriage(task: AgentTask, *, now: datetime, decided_by: str) -> None:
+    """Put a task triage parked back on the queue to be triaged again.
+
+    Not the owner's waiver: no answer, no ``resumed_by_owner``. The earlier
+    verdict and its question move to ``triage.previous`` (still on the task's
+    record), so the gate (drivers/triage_step.py) runs from the start with
+    today's code context and lookup guard.
+    """
+    props = dict(task.properties or {})
+    prior = dict(props.get("triage") or {})
+    question = props.pop("question", None)
+    props.pop("park", None)
+    record = {k: v for k, v in prior.items() if k != "previous"}
+    if isinstance(question, dict):
+        record["question"] = question
+    props["triage"] = {
+        "previous": record,
+        "retriage": {"at": now.isoformat(), "decided_by": decided_by},
+    }
+    props["unparked"] = {"at": now.isoformat(), "note": "triage again"}
+    props["start_now"] = True
+    task.properties = props
+    task.status = "queued"
+    task.error = None
+    task.started_at = None
+    task.completed_at = None
+    task.status_history = _history(task, "queued", f"triage again ({decided_by})")
+
+
 async def resume_parked(
-    session_factory: async_sessionmaker[AsyncSession], tenant_id: str, task_id: str
+    session_factory: async_sessionmaker[AsyncSession],
+    tenant_id: str,
+    task_id: str,
+    *,
+    retriage: bool = False,
+    decided_by: str = "owner",
 ) -> dict[str, Any] | None:
     """The owner's "resume now": a parked task goes to the front of the queue.
 
     Ignores the reset time (the owner knows, e.g. after adding an account).
     Returns None for no such task of this tenant; ``resumed: False`` with its
     status when it is not parked.
+
+    *retriage* (only for a task the triage gate parked with a question): run
+    triage again instead of skipping it (:func:`_retriage`); ``resumed: False``
+    with a ``reason`` for any other park.
     """
     from life_graph.services.dev.runner import notify_runner
 
@@ -1999,14 +2059,27 @@ async def resume_parked(
             return None
         if task.status != PARKED:
             return {"id": task_id, "status": task.status, "resumed": False}
-        _unpark(task, "resumed by the owner", now=datetime.now(UTC), start_now=True)
+        park = (task.properties or {}).get("park") or {}
+        if retriage:
+            if park.get("reason") != "triage":
+                return {
+                    "id": task_id,
+                    "status": task.status,
+                    "resumed": False,
+                    "reason": "only a task the triage gate parked can be triaged again",
+                }
+            _retriage(task, now=datetime.now(UTC), decided_by=decided_by)
+        else:
+            _unpark(task, "resumed by the owner", now=datetime.now(UTC), start_now=True)
         await session.commit()
         data = serialize(task, [])
+    by = decided_by if retriage else "owner"
     task_events.emit(
-        tenant_id, task_id, "status", "queued", data={"unparked": True, "by": "owner"},
+        tenant_id, task_id, "status", "queued",
+        data={"unparked": True, "by": by, **({"retriage": True} if retriage else {})},
         source="api",
     )  # fmt: skip
-    await _emit_bus("TASK_UNPARKED", {"tenant_id": tenant_id, "task_id": task_id, "by": "owner"})
+    await _emit_bus("TASK_UNPARKED", {"tenant_id": tenant_id, "task_id": task_id, "by": by})
     await notify_runner()
     return {**data, "resumed": True}
 
@@ -2019,6 +2092,7 @@ async def dismiss_task(
     by: str,
     note: str | None = None,
     decided_by: str | None = None,
+    log_decision: bool = True,
 ) -> dict[str, Any] | None:
     """The owner's "dismiss": a finished task stuck in ``needs_review``,
     ``failed``, ``pr_rejected`` or ``landed`` is acknowledged and leaves the
@@ -2041,8 +2115,9 @@ async def dismiss_task(
     """
     async with session_factory() as session:
         state = await dismiss_in_session(
-            session, tenant_id, task_id, by=by, note=note, decided_by=decided_by
-        )
+            session, tenant_id, task_id, by=by, note=note, decided_by=decided_by,
+            log_decision=log_decision,
+        )  # fmt: skip
         if state is None or not state.get("dismissed"):
             return state
         await session.commit()
@@ -2065,8 +2140,12 @@ async def dismiss_in_session(
     by: str,
     note: str | None = None,
     decided_by: str | None = None,
+    log_decision: bool = True,
 ) -> dict[str, Any] | None:
     """:func:`dismiss_task`'s checks and writes in the caller's *session*, uncommitted.
+
+    *log_decision* False (a skills-benchmark run closed once graded) writes no
+    ``dismissed`` decision to the outcome log: nobody decided anything about it.
 
     Also used when the owner rejects a ``driver_objection`` approval
     (services/approvals.py), in the same transaction as that decision. Returns
@@ -2109,7 +2188,7 @@ async def dismiss_in_session(
         task.completed_at = now
         task.status_history = _history(task, "cancelled", note or "dismissed while parked")
     task.properties = props
-    if stage != "pr_rejected":
+    if stage != "pr_rejected" and log_decision:
         # A rejected PR already settled the outcome row (owner_decision
         # pr_rejected, and who rejected it): acknowledging it later must
         # not overwrite that decision or its decider.

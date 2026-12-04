@@ -98,6 +98,8 @@ _QUESTION_MAX = 400
 _OPTION_MAX = 80
 _TEST_MAX_CHARS = 12_000
 _PROMPT_INSTRUCTION_MAX = 9_000
+#: The CODE block (task context plus, on the code-lookup re-run, what the question asked for).
+_PROMPT_CODE_MAX = 10_000
 _EVIDENCE_MAX = 1_200
 #: Model calls per triage: the first, plus one repair when its test or reply was unusable.
 MAX_ATTEMPTS = 2
@@ -112,6 +114,9 @@ _JSON_BLOCK = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
 _JS_FAILED = re.compile(r"(?:Tests:?\s+(\d+) failed|^\s*(\d+) fail\s*$)", re.MULTILINE)
 
 ChatFn = Callable[[str, str], Awaitable[str]]
+#: Given what a parking verdict asked (question + reason), the repository code it
+#: names that exists ("" for none): services/dev/triage_context.lookup.
+LookupFn = Callable[[str], str]
 LoadFn = Callable[[str], Awaitable[None]]
 RunTestsFn = Callable[[Path, dict], Awaitable[tuple[bool | None, dict]]]
 
@@ -170,7 +175,9 @@ pass once the bug is fixed.
     "test_code": "<the whole file>"}}
 
 If you cannot, say why with one of these statuses and ask the owner ONE short question whose
-answer would unblock the work (offer 2-3 short answer options when they fit):
+answer would unblock the work (offer 2-3 short answer options when they fit). Never ask the owner
+for code, definitions, constants or file contents: they are in the repository, and the parts that
+matter are under CODE below. Ask only about what is wanted.
   "stale"          - the code it talks about no longer exists or has changed shape
   "already_fixed"  - the current code already behaves correctly
   "unreproducible" - you cannot see how to trigger it from the description
@@ -182,7 +189,7 @@ Existing test files (for naming and layout): {tests}
 {feedback}
 --- BUG REPORT ---
 {instruction}
-"""
+{code}"""
 
 _PROMPT_CHANGE = """You are checking whether a task is ready to be worked on. You do NOT do the
 work. Read the task and the code context, then reply with ONE JSON object and nothing else.
@@ -192,7 +199,9 @@ can check against the finished change (behaviour, not implementation steps).
   {{"status": "ready", "criteria": ["...", "..."]}}
 
 If it is not, say why with one of these statuses and ask the owner ONE short question whose
-answer would unblock the work (offer 2-3 short answer options when they fit):
+answer would unblock the work (offer 2-3 short answer options when they fit). Never ask the owner
+for code, definitions, constants or file contents: they are in the repository, and the parts that
+matter are under CODE below. Ask only about what is wanted.
   "stale"         - the code or item it talks about no longer exists
   "already_fixed" - the current code already does what is asked
   "unclear"       - it does not say what should change or what done looks like
@@ -201,22 +210,41 @@ answer would unblock the work (offer 2-3 short answer options when they fit):
 {feedback}
 --- TASK ---
 {instruction}
-"""
+{code}"""
+
+
+def code_section(context: str | None) -> str:
+    """The CODE block of the prompt: repository code read for this task ("" when none)."""
+    body = (context or "").strip()[:_PROMPT_CODE_MAX]
+    if not body:
+        return ""
+    return (
+        "\n--- CODE (from this repository, at the base commit; read it, do not ask for it) ---\n"
+        f"{body}\n"
+    )
 
 
 def build_prompt(
-    instruction: str, *, bug: bool, tests: list[str] | None = None, feedback: str | None = None
+    instruction: str,
+    *,
+    bug: bool,
+    tests: list[str] | None = None,
+    feedback: str | None = None,
+    context: str | None = None,
 ) -> str:
-    """The one prompt for this attempt (the instruction already carries the code context)."""
+    """The one prompt for this attempt: the instruction (with the dispatcher's code
+    context) and *context*, the code triage itself read (services/dev/triage_context.py)."""
     text = (instruction or "").strip()[:_PROMPT_INSTRUCTION_MAX]
     note = f"\n--- YOUR PREVIOUS ATTEMPT DID NOT WORK ---\n{feedback.strip()}\n" if feedback else ""
+    code = code_section(context)
     if not bug:
-        return _PROMPT_CHANGE.format(instruction=text, feedback=note)
+        return _PROMPT_CHANGE.format(instruction=text, feedback=note, code=code)
     listing = ", ".join((tests or [])[:40]) or "(none found)"
     js = bool(tests) and all(is_js_test_ref(t) for t in tests[:10])
     return _PROMPT_BUG.format(
         instruction=text,
         feedback=note,
+        code=code,
         tests=listing,
         lang="JavaScript/TypeScript (vitest)" if js else "pytest",
         example="src/foo.repro.test.ts" if js else "tests/unit/test_repro_<topic>.py",
@@ -417,6 +445,9 @@ class TriageResult:
     # {path, nodes, content, base: {returncode, output}} for a reproduced bug.
     repro: dict[str, Any] | None = None
     question: dict[str, Any] | None = None
+    # The guard: a question that asked for repository code got it attached and
+    # triage ran once more ({asked, attached_chars, then}); None when it did not.
+    code_lookup: dict[str, Any] | None = None
 
     @property
     def proceeds(self) -> bool:
@@ -434,6 +465,8 @@ class TriageResult:
     def summary(self) -> str:
         if self.verdict == REPRODUCED and self.repro:
             return f"reproduced: {self.repro['path']} fails on the base commit"
+        if self.verdict == READY and not self.criteria:
+            return f"ready: {self.reason}"
         if self.verdict == READY:
             return f"ready: {len(self.criteria)} acceptance criteria"
         if self.parks and self.question:
@@ -442,7 +475,9 @@ class TriageResult:
 
 
 def criteria_block(criteria: list[str]) -> str:
-    """The instruction addendum for a ready (non-bug) task."""
+    """The instruction addendum for a ready (non-bug) task ("" for no criteria)."""
+    if not criteria:
+        return ""
     lines = "\n".join(f"AC-{i}: {c}" for i, c in enumerate(criteria, 1))
     return "\n\n--- ACCEPTANCE CRITERIA (from triage; the change must meet each one) ---\n" + lines
 
@@ -593,7 +628,7 @@ async def _judge(
     return f"Give {MIN_CRITERIA} to {MAX_CRITERIA} distinct acceptance criteria."
 
 
-async def _decide(
+async def _ask(
     *,
     instruction: str,
     workdir: Path,
@@ -604,25 +639,16 @@ async def _decide(
     chat: ChatFn,
     run_tests: RunTestsFn,
     result: TriageResult,
-    load: LoadFn | None = None,
-    load_timeout: float | None = None,
+    tests: list[str],
+    context: str | None,
+    attempts: int,
+    feedback: str | None = None,
 ) -> _Verdict:
-    if load is not None:
-        limit = load_timeout or timeout
-        try:
-            await asyncio.wait_for(load(model), limit)
-        except TimeoutError:
-            return _Verdict(UNVERIFIED, f"the triage model did not load within {limit:g}s")
-        except Exception as exc:  # noqa: BLE001 - any load failure: triage could not run
-            return _Verdict(
-                UNVERIFIED, f"the triage model could not be loaded ({type(exc).__name__})"
-            )
-    tests = list_tests(workdir) if bug else []
-    feedback: str | None = None
+    """Up to *attempts* model calls until one gives a final verdict."""
     unreadable = False
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        result.attempts = attempt
-        prompt = build_prompt(instruction, bug=bug, tests=tests, feedback=feedback)
+    for _ in range(attempts):
+        result.attempts += 1
+        prompt = build_prompt(instruction, bug=bug, tests=tests, feedback=feedback, context=context)
         try:
             reply = await asyncio.wait_for(chat(model, prompt), timeout)
         except TimeoutError:
@@ -641,14 +667,103 @@ async def _decide(
             return outcome
         feedback = outcome
     if unreadable:
-        return _Verdict(
-            UNVERIFIED, f"no readable reply from the triage model in {MAX_ATTEMPTS} tries"
-        )
+        return _Verdict(UNVERIFIED, f"no readable reply from the triage model in {attempts} tries")
     verdict = UNREPRODUCIBLE if bug else UNCLEAR
     return _Verdict(
         verdict,
-        f"after {MAX_ATTEMPTS} attempts: {feedback or 'no usable reply'}",
+        f"after {attempts} attempts: {feedback or 'no usable reply'}",
         {"question": question_for(verdict, {})},
+    )
+
+
+def _asked(outcome: _Verdict) -> str:
+    """What a parking verdict asked the owner: its question and its reason."""
+    question = (outcome.extra.get("question") or {}).get("text") or ""
+    return f"{question}\n{outcome.reason}".strip()
+
+
+def asks_owner_for_code(outcome: _Verdict) -> bool:
+    """A parking verdict whose question asks for code, definitions or files."""
+    from life_graph.services.dev.triage_context import asks_for_code
+
+    return outcome.verdict in PARK_VERDICTS and asks_for_code(_asked(outcome))
+
+
+async def _decide(
+    *,
+    instruction: str,
+    workdir: Path,
+    bug: bool,
+    test_ctx: Mapping[str, Any],
+    model: str,
+    timeout: float,
+    chat: ChatFn,
+    run_tests: RunTestsFn,
+    result: TriageResult,
+    load: LoadFn | None = None,
+    load_timeout: float | None = None,
+    context: str | None = None,
+    lookup: LookupFn | None = None,
+) -> _Verdict:
+    if load is not None:
+        limit = load_timeout or timeout
+        try:
+            await asyncio.wait_for(load(model), limit)
+        except TimeoutError:
+            return _Verdict(UNVERIFIED, f"the triage model did not load within {limit:g}s")
+        except Exception as exc:  # noqa: BLE001 - any load failure: triage could not run
+            return _Verdict(
+                UNVERIFIED, f"the triage model could not be loaded ({type(exc).__name__})"
+            )
+    common = {
+        "instruction": instruction,
+        "workdir": workdir,
+        "bug": bug,
+        "test_ctx": test_ctx,
+        "model": model,
+        "timeout": timeout,
+        "chat": chat,
+        "run_tests": run_tests,
+        "result": result,
+        "tests": list_tests(workdir) if bug else [],
+    }
+    outcome = await _ask(**common, context=context, attempts=MAX_ATTEMPTS)
+    if lookup is None or not asks_owner_for_code(outcome):
+        return outcome
+    # The guard (2026-12-04): the question asks for code that may be in the repo.
+    asked = _asked(outcome)
+    try:
+        found = await asyncio.to_thread(lookup, asked)
+    except Exception:  # noqa: BLE001 - best-effort: the question then stands
+        logger.warning("triage: code lookup failed", exc_info=True)
+        found = ""
+    if not found.strip():
+        return outcome  # nothing it named exists here: the question stands
+    record: dict[str, Any] = {
+        "asked": _clean(asked, _QUESTION_MAX),
+        "attached_chars": len(found),
+        "first": outcome.verdict,
+    }
+    result.code_lookup = record
+    feedback = (
+        "You asked the owner for code that is in this repository. It is now under CODE, "
+        "after what you saw before. Never ask the owner for code, definitions or files; read "
+        "them. Decide again; ask the owner only if what is WANTED is still unclear."
+    )
+    code = "\n\n".join(p for p in ((context or "").strip(), found.strip()) if p)
+    again = await _ask(**common, context=code, attempts=1, feedback=feedback)
+    record["then"] = again.verdict
+    if not asks_owner_for_code(again):
+        return again
+    # Still asking for code it was given: not a question for the owner.
+    if bug:
+        return _Verdict(
+            UNVERIFIED,
+            "triage kept asking for repository code it was given; a person decides",
+        )
+    return _Verdict(
+        READY,
+        "no acceptance criteria: triage asked only for repository code, which the agent reads",
     )
 
 
@@ -664,8 +779,13 @@ async def triage(
     run_tests: RunTestsFn | None = None,
     load: LoadFn | None = None,
     load_timeout: float | None = None,
+    context: str | None = None,
+    lookup: LookupFn | None = None,
 ) -> TriageResult:
     """Triage one task in its fresh worktree (at the base commit). Never raises.
+
+    *context* is repository code for the first prompt; *lookup* finds the code a
+    parking question asked for, which is attached for one more call (the guard).
 
     A reproduced bug leaves its test file in *workdir*; every other outcome removes it.
     The model is loaded first (*load*, within *load_timeout*; the real Ollama load when
@@ -692,6 +812,8 @@ async def triage(
             result=result,
             load=load or (load_local if chat is None else None),
             load_timeout=load_timeout,
+            context=context,
+            lookup=lookup,
         )
     result.verdict, result.reason = outcome.verdict, outcome.reason[:500]
     for key, value in outcome.extra.items():

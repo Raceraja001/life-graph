@@ -265,6 +265,50 @@ async def auto_gate(
     return True, label, record
 
 
+#: Notes of a second opinion that did not run: not stored, so a later pass retries.
+_NOT_RUN_PREFIXES = ("second-opinion review unavailable", "second-opinion review gave no")
+
+
+async def review_if_unreviewed(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """The payload with a second opinion added, when no reviewer looked yet.
+
+    A verified change waiting to land unattended whose payload records no
+    review: the landing-time second opinion runs for ``code`` changes only, and
+    payloads filed before the dispatcher's own review was recorded carry none
+    (2026-12-04: task 52d0b65e, a tests change, sat at awaiting_merge with "no
+    reviewer looked at this change"). Runs the same :func:`second_opinion` on
+    the landed diff, once: the note is stored, an objection is a review reason
+    (a person decides). A review that could not run is not stored, so the next
+    pass tries again. None when nothing was added.
+    """
+    from life_graph.services.dev.autonomy_policy import reviewer_looked
+    from life_graph.services.dev.github_pr import landed_diff
+
+    change = dict(payload.get("change") or {})
+    if (
+        payload.get("verified") is not True
+        or not change
+        or "second_opinion" in change
+        or reviewer_looked(payload)
+    ):
+        return None
+    diff = await landed_diff(
+        str(payload.get("repo_path") or ""),
+        str(payload.get("base_commit") or ""),
+        str(payload.get("head_commit") or ""),
+    )
+    if not diff.strip():
+        return None
+    ok, note = await second_opinion(str(payload.get("instruction") or ""), diff)
+    if not ok and note.startswith(_NOT_RUN_PREFIXES):
+        logger.info("Late second opinion did not run: %s", note)
+        return None
+    change["second_opinion"] = note
+    if not ok:
+        change["review_reasons"] = [*(change.get("review_reasons") or []), note]
+    return {**payload, "change": change}
+
+
 _REVIEW_PROMPT = """You review a code change an AI agent made, before it may be merged \
 without a person looking at it. You can stop it; you cannot approve it on your own.
 

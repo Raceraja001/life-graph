@@ -775,16 +775,33 @@ async def continue_dev_task(
     "/tasks/{task_id}/resume",
     summary="Resume a parked dev task now, without waiting for its reset (owner)",
 )
-async def resume_parked_dev_task(task_id: str, request: Request) -> dict[str, Any]:
+async def resume_parked_dev_task(
+    task_id: str,
+    request: Request,
+    retriage: bool = Query(
+        False,
+        description="For a task the triage gate parked with a question: triage it again "
+        "(fresh code context) instead of running it as the owner's waiver",
+    ),
+) -> dict[str, Any]:
     """A parked task goes to the front of the queue at once (e.g. after the
-    owner added an account). 409 when it is not parked."""
+    owner added an account). 409 when it is not parked. ``?retriage=true``
+    re-runs the triage gate on a task it parked (X-Decided-By: delegate for an
+    agent acting under the owner's delegation)."""
     owner_only(request, "Resuming a parked dev task")
     _task_uuid(task_id)
-    state = await _dev_tasks.resume_parked(async_session, get_current_tenant_id(), task_id)
+    state = await _dev_tasks.resume_parked(
+        async_session,
+        get_current_tenant_id(),
+        task_id,
+        retriage=retriage,
+        decided_by=decided_by(request),
+    )
     if state is None:
         raise HTTPException(status_code=404, detail="Dev task not found")
     if not state.get("resumed"):
-        raise HTTPException(status_code=409, detail=f"Dev task is {state['status']}, not parked")
+        detail = state.get("reason") or f"Dev task is {state['status']}, not parked"
+        raise HTTPException(status_code=409, detail=detail)
     return success_response(data=state)
 
 

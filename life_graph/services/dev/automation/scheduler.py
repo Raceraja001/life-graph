@@ -39,7 +39,7 @@ from life_graph.services.dev.automation.clock import (
 )
 from life_graph.services.dev.automation.intake import DEFAULT_PERSONA
 from life_graph.services.dev.automation.settings import tenant_zone
-from life_graph.services.dev.automation.status import active, finished
+from life_graph.services.dev.automation.status import finished, running
 
 if TYPE_CHECKING:
     from life_graph.services.dev.automation.ports import (
@@ -157,7 +157,7 @@ class Scheduler:
                 detail="Paused by the circuit breaker after repeated identical failures.",
             )
         _, view = await self._latest_view(job)
-        if active(view):
+        if running(view):
             return StartResult(
                 "skipped_overlap", detail="The previous run of this job is still going."
             )
@@ -192,9 +192,12 @@ class Scheduler:
                         **({"after_task_id": after_task} if after_task else {}),
                     },
                 },
-                # An automatic run skips a copy of open or just-failed work;
-                # "Run now" always starts.
-                skip_recent_duplicates=automatic,
+                # A recurring job repeats on purpose (2026-12-04: the nightly
+                # health check was skipped two nights as a "duplicate" of its own
+                # earlier run still listed as an open PR). Only this same schedule's
+                # task still queued or running holds a run back: the overlap check
+                # in _refusal, and create_dev_task's recurring_job_id.
+                recurring_job_id=job.id,
             )
         except Exception as exc:  # noqa: BLE001
             detail = str(exc)[:500] or type(exc).__name__

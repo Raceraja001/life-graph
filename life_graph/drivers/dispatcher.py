@@ -1831,6 +1831,10 @@ class TaskDispatcher(
         verdict = await self._reviewer.review(run.task_type, run.instruction, diff_text)
         run.second_opinion = _review_entry("second_opinion", verdict)
         status = run.second_opinion["verdict"]
+        # Carried to the PR/merge approval payload ("autonomy"), where the owner's
+        # "a reviewer looked without objecting" condition reads it
+        # (services/dev/autonomy_policy._reviewed).
+        run.autonomy["second_opinion"] = dict(run.second_opinion)
         if status in ("approved", "skipped"):
             # services/dev/second_opinion.ReviewVerdict.may_auto_land: only an
             # approval, or a review that is off / had nothing to read, lands.

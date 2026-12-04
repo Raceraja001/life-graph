@@ -29,7 +29,7 @@ from life_graph.services.dev.automation.breaker import (
     should_auto_pause,
 )
 from life_graph.services.dev.automation.intake import Intake
-from life_graph.services.dev.automation.scheduler import SKIPPED_DUPLICATE, Scheduler
+from life_graph.services.dev.automation.scheduler import ScheduleError, Scheduler
 from life_graph.services.dev.automation.settings import (
     AutomationSettings,
     BreakerSettings,
@@ -323,17 +323,40 @@ async def _scheduler(store, tasks, now):
     )
 
 
-async def test_an_automatic_schedule_run_skips_a_duplicate_and_run_now_does_not():
+async def test_a_recurring_schedule_run_is_never_skipped_as_a_duplicate():
+    """2026-12-04: the nightly health check was skipped two nights as a duplicate
+    of its own earlier task still listed as an open PR. A schedule repeats on
+    purpose: neither an automatic run nor "Run now" passes the recent-duplicate
+    guard, and both say which schedule they run for."""
     doc = AutomationSettings(timezone="UTC")
     doc.schedules = [_job()]
     store, tasks = MemStore(doc), FakeTasks()
-    tasks.duplicate_reason = "duplicate of task 00000000, still waiting for its PR approval"
+    tasks.duplicate_reason = "duplicate of task 00000000, still open as a PR"
     results = await (await _scheduler(store, tasks, at("2026-11-29T02:00"))).tick()
-    assert [r["outcome"] for r in results] == [SKIPPED_DUPLICATE]
-    assert "waiting for its PR approval" in results[0]["detail"]
-    assert results[0]["taskId"] is None and tasks.created == []
-    out = await (await _scheduler(store, tasks, at("2026-11-29T09:00"))).run_now(_job().id)
-    assert out["taskId"] == tasks.created[0]["id"] and tasks.guarded == [True, False]
+    assert [r["outcome"] for r in results] == ["started"]
+    assert results[0]["taskId"] == tasks.created[0]["id"]
+    with pytest.raises(ScheduleError):  # the first run's task is still queued
+        await (await _scheduler(store, tasks, at("2026-11-30T09:00"))).run_now(_job().id)
+    tasks.set(tasks.created[0]["id"], "completed", "pr_open")
+    out = await (await _scheduler(store, tasks, at("2026-11-30T09:05"))).run_now(_job().id)
+    assert out["taskId"] == tasks.created[1]["id"]
+    assert tasks.guarded == [False, False]
+    assert tasks.recurring == [_job().id, _job().id]
+
+
+async def test_a_schedule_run_waits_only_while_its_own_task_is_queued_or_running():
+    doc = AutomationSettings(timezone="UTC")
+    doc.schedules = [_job()]
+    store, tasks = MemStore(doc), FakeTasks()
+    await (await _scheduler(store, tasks, at("2026-11-29T02:00"))).tick()
+    first = tasks.created[0]["id"]
+    tasks.set(first, "running")
+    nxt = await (await _scheduler(store, tasks, at("2026-11-30T02:00"))).tick()
+    assert [r["outcome"] for r in nxt] == ["skipped_overlap"]
+    # Parked (waiting for a plan-limit reset) is not "queued or running".
+    tasks.set(first, "parked")
+    out = await (await _scheduler(store, tasks, at("2026-11-30T09:00"))).run_now(_job().id)
+    assert out["taskId"] == tasks.created[1]["id"]
 
 
 # ── Auto-pause: the pure rules ───────────────────────────────

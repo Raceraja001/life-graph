@@ -672,8 +672,18 @@ class ApprovalService:
         if (merge_appr.payload or {}).get("verified") is False:
             logger.info("Auto-merge skipped: branch was landed off an unverified diff")
             return
-        from life_graph.services.dev.change_policy import auto_gate
+        from life_graph.services.dev.change_policy import auto_gate, review_if_unreviewed
 
+        # No reviewer has looked yet (a tests change, or filed before the
+        # dispatcher's review was recorded): the second opinion runs now, once,
+        # so the owner's "a reviewer looked" condition is met or refuses for real.
+        try:
+            reviewed = await review_if_unreviewed(merge_appr.payload or {})
+        except Exception:  # noqa: BLE001 - the gate below refuses as before
+            logger.warning("Late second opinion failed for %s", merge_appr.id, exc_info=True)
+            reviewed = None
+        if reviewed is not None:
+            merge_appr.payload = reviewed
         # Trust per kind of change, protected paths and size: change_policy.
         gate_payload = {
             "driver": driver_name,

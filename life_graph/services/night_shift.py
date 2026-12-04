@@ -25,6 +25,11 @@ WAITING = ("awaiting_pr", "awaiting_merge", "needs_review", "landed")
 NO_CHANGES = "no_changes"
 #: A failed task the owner dismissed (services/dev/tasks.DISMISSED): not listed.
 DISMISSED = "dismissed"
+#: Task origins that are not the night shift's work and never wait for the owner:
+#: a skills-benchmark run (services/skills/bench.py) is graded, never landed;
+#: its result lives in the skills catalog (2026-12-04: three showed as
+#: "checks failed twice -- needs your review").
+HIDDEN_ORIGINS = frozenset({"skill_bench"})
 _MAX_LINES = 8
 _SUMMARY_MAX = 160
 _TEST_TITLE = re.compile(r"for `([\w.]+)` in ([\w/.]+)")
@@ -44,6 +49,11 @@ def summary_of(output: str | None) -> str:
     """The agent's final message, one line, short: why nothing needed changing."""
     text = " ".join(str(output or "").split())
     return text if len(text) <= _SUMMARY_MAX else text[: _SUMMARY_MAX - 1] + "…"
+
+
+def hidden(task: dict) -> bool:
+    """Whether *task* is left out of the night shift, its counts and "needs you"."""
+    return str(task.get("origin") or "") in HIDDEN_ORIGINS
 
 
 def _settled_at(task: dict) -> datetime | None:
@@ -87,6 +97,8 @@ async def report(
     merged, waiting, failed, no_changes = [], [], [], []
     queued = 0
     for t in tasks:
+        if hidden(t):
+            continue
         settled = _settled_at(t)
         item = {
             "id": t["id"],

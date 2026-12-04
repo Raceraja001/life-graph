@@ -85,6 +85,7 @@ class DevTasks:
         start_now: bool,
         properties: dict[str, Any],
         skip_recent_duplicates: bool = False,
+        recurring_job_id: str | None = None,
     ) -> dict[str, Any]:
         if not await self.persona_driver(tenant_id, persona):
             raise ValueError(f"Persona {persona!r} not found or has no driver")
@@ -101,6 +102,7 @@ class DevTasks:
             start=start_now,
             properties=properties,
             skip_recent_duplicates=skip_recent_duplicates,
+            recurring_job_id=recurring_job_id,
         )
 
     async def cancel(self, tenant_id: str, task_id: str) -> dict[str, Any] | None:
