@@ -127,6 +127,8 @@ def build_instruction(project: str, branch: str, sample: dict[str, Any]) -> str:
 #: The start of every parse failure's message: such an audit is read again
 #: (collect_audits), so a parser fix recovers it without a second claude_code run.
 PARSE_ERROR = "the audit's report could not be read"
+#: The same failure as #547 worded it.
+LEGACY_PARSE_ERROR = "the audit's answer has no ```json"
 
 
 def _salvage(text: str) -> dict[str, Any]:
@@ -327,7 +329,10 @@ async def collect_audits(session_factory, projects: dict[str, dict]) -> list[dic
                         (QualityAudit.status == "queued")
                         | (
                             (QualityAudit.status == "failed")
-                            & QualityAudit.error.startswith(PARSE_ERROR)
+                            & (
+                                QualityAudit.error.startswith(PARSE_ERROR)
+                                | QualityAudit.error.startswith(LEGACY_PARSE_ERROR)
+                            )
                         )
                     )
                 )
