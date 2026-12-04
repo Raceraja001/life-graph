@@ -324,3 +324,13 @@ def _no_speech_on_the_gpu(monkeypatch):
         return None
 
     monkeypatch.setattr(compute_router, "speech_in_use", none)
+
+
+@pytest.fixture(autouse=True)
+def _no_write_guard(monkeypatch):
+    """The suite writes hundreds of memories as one non-owner "source", so the
+    per-source write cap (services/memory/write_guard.py) would hold them part-way
+    through. Its behaviour is covered by tests/unit/test_write_guard.py."""
+    from life_graph.config import settings
+
+    monkeypatch.setattr(settings, "write_guard_enabled", False)

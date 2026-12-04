@@ -201,6 +201,25 @@ class MemorySettings(BaseModel):
     # the producer queues them as merge approvals for the user to confirm.
     merge_review_low: float = 0.85
     merge_suggest_scan_limit: int = 200  # max active memories scanned per tenant per run
+    merge_suggest_nightly_max: int = 25
+    """Most merge approvals one nightly run may queue per tenant (top by similarity).
+
+    Over it, only the closest pairs are queued and one notice says how many were
+    left for later nights, so a burst of near-duplicates cannot flood the
+    approvals queue (2026-11-21: one writer's burst became 290 approvals). 0 = no cap."""
+
+    # ── Write guard (services/memory/write_guard.py) ──────
+    # Writes the owner did not author (trust tier other than "self") are capped
+    # per source and folded into a recent near-duplicate from the same source.
+    write_guard_enabled: bool = True
+    write_cap_per_hour: int = 10  # per source; 0 = no hourly cap
+    write_cap_per_day: int = 60  # per source; 0 = no daily cap
+    # Per-source caps as JSON, e.g. '{"developer_activity": {"hour": 20, "day": 80}}'.
+    # A bad value means no overrides.
+    write_cap_overrides: str = '{"bulk_import": {"hour": 0, "day": 0}}'
+    write_fold_enabled: bool = True
+    write_fold_threshold: float | None = None  # None = dedup_threshold
+    write_fold_window_hours: int = 24  # how far back "a recent memory" reaches
     micro_consolidation_dedup: bool = False
     """Let the post-session micro-consolidation supersede near-duplicates.
 
@@ -278,3 +297,19 @@ class MemorySettings(BaseModel):
     def capture_saved_by_tool_surfaces_list(self) -> list[str]:
         """Surfaces whose explicit-save facts are left to the assistant's own tool."""
         return [s.strip() for s in self.capture_saved_by_tool_surfaces.split(",") if s.strip()]
+
+    @property
+    def write_cap_overrides_map(self) -> dict[str, dict[str, int]]:
+        """Parse the per-source write caps: ``{source: {"hour": n, "day": n}}``."""
+        import json
+
+        try:
+            raw = json.loads(self.write_cap_overrides or "{}")
+            return {
+                str(src).strip().lower(): {
+                    k: int(v) for k, v in dict(caps).items() if k in ("hour", "day")
+                }
+                for src, caps in raw.items()
+            }
+        except (ValueError, TypeError, AttributeError):
+            return {}

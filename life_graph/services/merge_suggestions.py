@@ -7,17 +7,25 @@ approval for each. Changes nothing existing: it only surfaces pairs that
 currently coexist. Approving merges them (see ApprovalService._apply_merge);
 rejecting leaves both, and the resolved row keeps the pair from re-surfacing.
 
+One run queues at most ``merge_suggest_nightly_max`` pairs (the closest first);
+the rest wait for a later night and one notice says so (2026-11-21: a single
+writer's burst became 290 merge approvals in one night).
+
 See docs/specs/approvals-feed.md.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import logging
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
 from life_graph.config import settings
 from life_graph.models.db import Approval
+from life_graph.services.dev.automation.wiring import EventNotifier
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +36,32 @@ if TYPE_CHECKING:
 def _pair_key(id_a: str, id_b: str) -> str:
     """Stable, order-independent key for a memory pair (fits source_ref/128)."""
     return "|".join(sorted((id_a, id_b)))
+
+
+def top_candidates(candidates: list[tuple], cap: int) -> tuple[list[tuple], int]:
+    """The *cap* most similar candidates (``(score, ...)`` tuples) and how many were left.
+
+    ``cap`` <= 0 means no cap."""
+    ordered = sorted(candidates, key=lambda c: c[0], reverse=True)
+    if cap <= 0 or len(ordered) <= cap:
+        return ordered, 0
+    return ordered[:cap], len(ordered) - cap
+
+
+async def _notify_capped(tenant_id: str, queued: int, left: int) -> None:
+    """One notice per capped run; never breaks the job."""
+    logger.warning("Merge suggestions for %s capped: queued %d, left %d", tenant_id, queued, left)
+    await EventNotifier().publish(
+        tenant_id,
+        kind="merge_suggestions_capped",
+        title=f"Merge suggestions capped at {queued} tonight",
+        body=(
+            f"{queued + left} near-duplicate pairs were found; the {queued} closest are in "
+            f"the approvals queue and {left} wait for a later night. A burst from one "
+            "writer is the usual cause."
+        ),
+        data={"queued": queued, "left": left},
+    )
 
 
 class MergeSuggestionService:
@@ -67,7 +101,7 @@ class MergeSuggestionService:
             filters={"status": "active"}, limit=settings.merge_suggest_scan_limit
         )
 
-        queued = 0
+        candidates: list[tuple[float, str, Any, Any]] = []
         for mem in memories:
             if mem.embedding is None:
                 continue
@@ -85,25 +119,31 @@ class MergeSuggestionService:
                 if ref in seen:
                     continue
                 seen.add(ref)
-                self.session.add(
-                    Approval(
-                        tenant_id=tenant_id,
-                        kind="merge",
-                        source="curator",
-                        source_ref=ref,
-                        title="Merge 2 near-duplicate memories",
-                        detail=(
-                            f"curator · {round(score * 100)}% similar · "
-                            f"“{(mem.content or '')[:60]}” ~ “{(other.content or '')[:60]}”"
-                        ),
-                        payload={
-                            "memory_id_a": str(mem.id),
-                            "memory_id_b": str(other.id),
-                            "similarity": round(float(score), 4),
-                        },
-                    )
+                candidates.append((float(score), ref, mem, other))
+
+        chosen, left = top_candidates(candidates, int(settings.merge_suggest_nightly_max))
+        for score, ref, mem, other in chosen:
+            self.session.add(
+                Approval(
+                    tenant_id=tenant_id,
+                    kind="merge",
+                    source="curator",
+                    source_ref=ref,
+                    title="Merge 2 near-duplicate memories",
+                    detail=(
+                        f"curator · {round(score * 100)}% similar · "
+                        f"“{(mem.content or '')[:60]}” ~ “{(other.content or '')[:60]}”"
+                    ),
+                    payload={
+                        "memory_id_a": str(mem.id),
+                        "memory_id_b": str(other.id),
+                        "similarity": round(float(score), 4),
+                    },
                 )
-                queued += 1
+            )
+        queued = len(chosen)
+        if left:
+            await _notify_capped(tenant_id, queued, left)
 
         if queued:
             await self.session.flush()
