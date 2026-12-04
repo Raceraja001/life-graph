@@ -68,10 +68,26 @@ def base_branch(project: dict[str, Any]) -> str:
 
 
 def resolve_commit(repo: Path, branch: str) -> str:
-    """The branch's head: the local branch, else origin's."""
+    """The branch's head: the newer of the local branch and ``origin/<branch>``.
+
+    A developer checkout's local branch can lag far behind origin (life-graph's
+    did, 2026-12-04: the first snapshot measured a commit 45 behind), while a
+    local-merge project's origin lags behind the local branch. When one contains
+    the other the descendant wins; when they diverged, the local branch.
+    """
+    found: dict[str, str] = {}
     for ref in (branch, f"origin/{branch}"):
         with contextlib.suppress(RuntimeError):
-            return git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").strip()
+            found[ref] = git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").strip()
+    local, remote = found.get(branch), found.get(f"origin/{branch}")
+    if local and remote and local != remote:
+        with contextlib.suppress(RuntimeError):
+            git(repo, "merge-base", "--is-ancestor", local, remote)
+            return remote
+        return local
+    head = local or remote
+    if head:
+        return head
     raise RuntimeError(f"branch {branch!r} not found in {repo}")
 
 
