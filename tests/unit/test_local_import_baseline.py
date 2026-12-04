@@ -85,7 +85,10 @@ BASELINE = {
     # services.skills.graders lazily (graders imports verifiers), like _proof.
     # 628 -> 629: services/dev/verifiers.py _design_check imports services/design/contrast
     # lazily, like _proof and _skill_grader: contrast imports verifiers' git helpers.
-    "services": 629,
+    # 629 -> 632: services/dev/verifiers.py imports services/dev/quality/gates lazily
+    # in _quality and in the secrets/dependency checks' gitleaks and osv-scanner
+    # layers: gates -> runner -> verifiers is a real cycle (2026-12-04).
+    "services": 632,
     "storage": 7,
     "tools": 101,
     "watchers": 28,

@@ -222,6 +222,16 @@ class VerifierChain:
         # pairs meet WCAG AA, and no change adds a colour literal.
         self.register("token_contrast", _design_check("verify_token_contrast"))
         self.register("no_raw_colors", _design_check("verify_no_raw_colors"))
+        # Quality gates, layer 1 (services/dev/quality/gates.py, 2026-12-04): only what a
+        # change introduces fails; existing debt is report-only.
+        for name in (
+            "security_patterns_diff",
+            "complexity_ratchet",
+            "duplication_ratchet",
+            "size_limits_diff",
+            "architecture_rules_diff",
+        ):
+            self.register(name, _quality(name))
 
 
 # ── 9 Built-in Verifiers ─────────────────────────────────────
@@ -1048,7 +1058,21 @@ async def _verify_no_secrets_in_diff(workdir: Path, ctx: dict) -> tuple[bool, di
             for name, pattern in _SECRET_RE:
                 if pattern.search(line):
                     findings.append({"file": rel, "line": lineno, "pattern": name})
-    return not findings, {"findings": findings[:20], "checked": len(changed)}
+    evidence: dict = {"findings": findings[:20], "checked": len(changed)}
+    # Second layer: gitleaks' rule set on the added lines (services/dev/quality/gates.py).
+    # Skipped without the verifier sandbox; inconclusive when it cannot run there.
+    from life_graph.services.dev.quality import gates
+
+    leaks_passed, leaks = await gates.gitleaks_layer(workdir, ctx)
+    if leaks.get("findings") or leaks_passed is not True or leaks.get("report_only"):
+        evidence["gitleaks"] = leaks
+    if leaks_passed is False:
+        evidence["findings"] = [*findings[:20], *leaks.get("findings", [])]
+        evidence["hint"] = (
+            "Remove the secret: read it from the environment or a secret store. Test data "
+            "that only looks like a key belongs in a tests/ or fixtures/ file."
+        )
+    return _both(not findings, leaks_passed), evidence
 
 
 async def _verify_no_high_entropy_in_diff(workdir: Path, ctx: dict) -> tuple[bool, dict]:
@@ -1114,6 +1138,31 @@ _DEPENDENCY_MANIFESTS = frozenset(
 
 
 async def _verify_no_vulnerable_deps_in_diff(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
+    """Refuse a change that adds a dependency with a known vulnerability or a
+    licence outside the project's allow list.
+
+    Two layers: pip-audit for Python manifests (:func:`_pip_audit_layer`) and
+    osv-scanner for every ecosystem's manifests and lockfiles, which also checks
+    licences and judges only what the change added (services/dev/quality/gates.py,
+    ``osv_layer``; skipped without the verifier sandbox).
+    """
+    passed, evidence = await _pip_audit_layer(workdir, ctx)
+    from life_graph.services.dev.quality import gates
+
+    osv_passed, osv = await gates.osv_layer(workdir, ctx)
+    if osv_passed is True and "note" in osv:
+        return passed, evidence  # the layer had nothing to do
+    evidence = {**evidence, "osv": osv}
+    if osv_passed is False:
+        evidence["findings"] = osv.get("findings", [])
+        evidence["hint"] = (
+            "Pick a version without the vulnerability, or a dependency under an allowed "
+            "licence; do not add the package to an ignore list."
+        )
+    return _both(passed, osv_passed), evidence
+
+
+async def _pip_audit_layer(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
     """Refuse to land a change that adds a dependency with a known CVE.
 
     Skipped entirely (a real pass, not inconclusive) unless the diff touches
@@ -1560,6 +1609,27 @@ def _design_check(name: str):
 
     run.__name__ = f"_verify_{name}"
     return run
+
+
+def _quality(name: str):
+    """A verifier that runs ``quality.gates.<name>``, imported lazily (it imports this module)."""
+
+    async def run(workdir: Path, ctx: dict):
+        from life_graph.services.dev.quality import gates
+
+        return await getattr(gates, name)(workdir, ctx)
+
+    run.__name__ = f"_verify_{name}"
+    return run
+
+
+def _both(first: bool | None, second: bool | None) -> bool | None:
+    """Two layers of one check: a failure wins, then could-not-run, then pass."""
+    if first is False or second is False:
+        return False
+    if first is None or second is None:
+        return None
+    return True
 
 
 def _proof(name: str, module: str = "proof_checks"):

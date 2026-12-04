@@ -104,6 +104,7 @@ from life_graph.services.dev import (
 )
 from life_graph.services.dev.autonomy_policy import NEUTRAL, EffectivePolicy
 from life_graph.services.dev.change_policy import policy_from_project
+from life_graph.services.dev.quality import standards as quality_standards
 from life_graph.services.dev.second_opinion import ReviewVerdict
 from life_graph.services.dev.verifiers import (  # noqa: F401  (failure_text: re-exported)
     BOUNCE_TASK_MARKER,
@@ -295,6 +296,8 @@ SANDBOX_SETTINGS: tuple[str, ...] = (
     "mutation_min_kill",
     # How ui_geometry starts the app and which pages it renders (services/dev/ui_recipe.py).
     "ui_recipe",
+    # Modes, limits and exclusions of the quality gates (services/dev/quality/config.py).
+    "quality_gates",
 )
 
 
@@ -517,6 +520,9 @@ class _DispatchRun:
     # approved mockup's phone landmarks for ui_geometry to compare the result with.
     mockup_halted: bool = False
     mockup_landmarks: list[dict[str, Any]] | None = None
+    # The project's STANDARDS.md as the base branch has it (services/dev/quality/standards.py):
+    # sent with the task and given to the review stages and panel.
+    standards: str = ""
     # The approved preview page put back as the build's reference (preview path):
     # removed before the change is verified and lands.
     mockup_reference: str | None = None
@@ -1328,6 +1334,12 @@ class TaskDispatcher(
             rules_block = _house_rules_block(packet.project_context, run.instruction)
             if rules_block:
                 packet.instruction += f"\n\n{rules_block}"
+            # Step 4a (every task, every driver): the project's STANDARDS.md, read before
+            # the driver touches the worktree, so it is the base branch's version.
+            run.standards = quality_standards.read(run.workdir)
+            standards_block = quality_standards.instruction_block(run.standards)
+            if standards_block:
+                packet.instruction += f"\n\n{standards_block}"
             # Step 4a (UI tasks, claude_code in the task runtime): the in-run `ui-check`
             # (services/dev/ui_inrun.py), which the driver mounts on the same condition.
             if (

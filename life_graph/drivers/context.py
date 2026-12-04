@@ -345,6 +345,8 @@ class ContextPacketBuilder:
                         # whether large UI changes start from a mockup.
                         "house_rules",
                         "mockup_first",
+                        # The quality gates' settings (services/dev/quality/config.py).
+                        "quality_gates",
                     )
                 },
             }

@@ -72,6 +72,7 @@ GATED = {
     "sandbox_js_test_runner",
     "ui_recipe",  # once set
     "mockup_first",  # "off" drops the owner's mockup approval
+    "quality_gates",  # modes, limits and exclusions of the quality gates
 }
 HARMLESS = {
     "sandbox_test_timeout",
@@ -126,6 +127,8 @@ LOOSENS = [
     ({}, {"fix_persona": "paid-cloud-coder"}),
     ({"fix_persona": "a"}, {"fix_persona": "b"}),
     ({}, {"health_url": "http://10.0.0.5:6379/"}),
+    ({}, {"quality_gates": {"modes": {"complexity_ratchet": "off"}}}),
+    ({"quality_gates": {"ccn_limit": 15}}, {"quality_gates": {"ccn_limit": 40}}),
     ({"health_url": "https://shop.example"}, {"health_url": "https://other.example"}),
     # merge target and verifier commands, while auto_merge is on
     (AM, {"base_branch": "release"}),

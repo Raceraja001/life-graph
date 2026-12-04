@@ -1127,8 +1127,14 @@ async def run(
     writable: bool = False,
     image: str | None = None,
     memory: str | None = None,
+    network: str = "none",
 ) -> SandboxResult:
     """Run *argv* in the check-phase sandbox with *workdir* mounted at ``/work``.
+
+    *network* is ``none`` for every check that runs code. The one exception is
+    the quality image's osv-scanner (services/dev/quality/runner.py), which
+    reads copies of the lockfiles (never the worktree) and asks osv.dev and
+    deps.dev about their packages: ``bridge`` there.
 
     *image* replaces the image the dependency arguments chose (the UI check
     runs the Bun/Node layout in ``verifier_sandbox_ui_image``, which carries
@@ -1231,7 +1237,7 @@ async def run(
         "--name",
         container,
         "--network",
-        "none",
+        network if network in ("none", "bridge") else "none",
         "--read-only",
         "--tmpfs",
         f"/tmp:rw,exec,size={tmp_size}",

@@ -88,7 +88,8 @@ LOCAL_PREFIXES = ("ollama/", "ollama_chat/", "resident/")
 SKIP_VRAM = "vram"
 
 _DIFF_MAX = 30_000
-_INSTRUCTION_MAX = 4_000
+# Room for the task plus the project's STANDARDS.md excerpt (services/dev/quality/standards.py).
+_INSTRUCTION_MAX = 7_000
 _REASON_MAX = 1_000
 # Shadow panels in flight at once; more are recorded as skipped (one GPU).
 MAX_SHADOW_IN_FLIGHT = 2

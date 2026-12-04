@@ -86,7 +86,8 @@ class ModelStageReviewer:
 
         prompt = _PROMPT.format(
             name=self._name,
-            focus=(focus or "general correctness").strip()[:2000],
+            # 5000: room for the project's STANDARDS.md (services/dev/quality/standards.py).
+            focus=(focus or "general correctness").strip()[:5000],
             instruction=(instruction or "")[:4000],
             diff=diff_text[:_DIFF_MAX],
         )

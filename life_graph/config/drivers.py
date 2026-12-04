@@ -422,6 +422,31 @@ class DriverSettings(BaseModel):
     # (docker build -t life-graph-verifier:ui docker/verifier-ui). Used only for
     # projects with a ui_recipe, on diffs that touch UI files.
     verifier_sandbox_ui_image: str = "life-graph-verifier:ui"
+    # The quality gates (services/dev/quality, race-app PRODUCT_AUTOMATION_PLAN layer 1):
+    # Semgrep, gitleaks, osv-scanner, lizard, jscpd, import-linter and
+    # dependency-cruiser at pinned versions (docker build --label life-graph.keep=true
+    # -t life-graph-verifier:quality-<sha> docker/verifier-quality).
+    verifier_sandbox_quality_image: str = "life-graph-verifier:quality"
+    # Off removes the five quality gates from every chain (the gitleaks and osv layers
+    # of the secrets/dependency checks stay, per project via quality_gates.modes).
+    verifier_quality_gates_enabled: bool = True
+    # Wall-clock cap for one quality-gate container (jscpd reads the whole tree twice).
+    verifier_quality_timeout: int = Field(300, ge=30, le=1800)
+    # Layer 3: the nightly whole-repo snapshot per project (services/dev/quality/trends.py),
+    # at this UTC hour, before the morning report.
+    quality_trends_enabled: bool = True
+    quality_trends_hour_utc: int = Field(0, ge=0, le=23)
+    quality_trends_timeout: int = Field(1200, ge=60, le=7200)
+    # Layer 4: the weekly deep audit (services/dev/quality/audit.py): one claude_code
+    # task per project per ISO week, queued on this UTC weekday (0 = Monday) from
+    # this hour, outside the night shift and only when no other task is waiting.
+    quality_audit_enabled: bool = True
+    quality_audit_weekday: int = Field(5, ge=0, le=6)
+    quality_audit_hour_utc: int = Field(8, ge=0, le=23)
+    quality_audit_sample_files: int = Field(12, ge=1, le=60)
+    quality_audit_timeout_seconds: int = Field(2400, ge=300, le=7200)
+    # How many of an audit's top findings become tasks (through the duplicate guard).
+    quality_audit_max_tasks: int = Field(3, ge=0, le=10)
     # Wall-clock cap for one ui_geometry pass (dev server start + every render).
     verifier_ui_timeout: int = Field(600, ge=60, le=3600)
     verifier_sandbox_jvm_memory: str = "6g"

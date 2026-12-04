@@ -218,6 +218,8 @@ class WorkerSettings:
         "life_graph.workers.capture_sweep.sweep_stuck_captures",
         "life_graph.workers.runtime_health.check_runtime_health",
         "life_graph.workers.sandbox_images.check_sandbox_images",
+        "life_graph.workers.quality.run_quality_trends",
+        "life_graph.workers.quality.tick_quality_audits",
         "life_graph.workers.morning_report.send_morning_reports",
         "life_graph.workers.review_lessons.draft_review_lessons",
         "life_graph.workers.episodes.write_daily_episodes",
@@ -302,6 +304,23 @@ class WorkerSettings:
             minute={7, 22, 37, 52},
             run_at_startup=True,
             timeout=3600,
+        ),
+        # Quality layer 3 (services/dev/quality/trends.py): one whole-repo snapshot
+        # per project, before the morning report reads what got worse.
+        cron(
+            "life_graph.workers.quality.run_quality_trends",
+            hour=settings.quality_trends_hour_utc,
+            minute=10,
+            run_at_startup=False,
+            timeout=7200,
+        ),
+        # Quality layer 4 (services/dev/quality/audit.py): collect finished weekly
+        # audits; on the audit day, queue one per project (low priority).
+        cron(
+            "life_graph.workers.quality.tick_quality_audits",
+            minute=17,
+            run_at_startup=False,
+            timeout=600,
         ),
         # The morning report (services/morning_report): due at
         # morning_report_time owner-local; checked every 5 minutes, once a day.

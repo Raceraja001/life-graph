@@ -7,6 +7,7 @@ from __future__ import annotations
 from life_graph.config import settings
 from life_graph.services.dev import ui_recipe
 from life_graph.services.dev.change_policy import classify
+from life_graph.services.dev.quality.config import GATES, from_registry
 from life_graph.services.dev.verifiers import DiffUnavailableError, _changed_files
 
 # Diff-scoped on purpose: the whole-repo variants lint every file in the
@@ -57,6 +58,21 @@ TESTS_PROOF_CHECKS = ("tests_reliable", "tests_catch_mutants")
 _ALWAYS_ON_CHECKS = ("no_secrets_in_diff", "no_vulnerable_deps_in_diff", "no_test_weakening")
 
 
+def quality_checks(project_context: dict) -> list[str]:
+    """The quality gates (services/dev/quality, layer 1) this project runs: every
+    gate whose mode is not ``off`` (``report`` still runs, it just never fails).
+    Read from the registry via the packet's project context, like required_checks.
+    They pass at once on a change with no code file, so a plan costs nothing.
+
+    Only with the verifier sandbox on: the tools exist only in its image, as the
+    UI check exists only with a recipe. A host without the sandbox runs no agent
+    code in its checks at all (verifiers.host_execution_allowed)."""
+    if not settings.verifier_quality_gates_enabled or settings.verifier_sandbox != "docker":
+        return []
+    cfg = from_registry(project_context.get("quality_gates"))
+    return [g for g in GATES if cfg.mode(g) != "off"]
+
+
 _LOCAL_MODEL_PREFIXES = ("ollama/", "ollama_chat/")
 
 
@@ -102,7 +118,11 @@ def _with_required_checks(chain: list[str], project_context: dict) -> list[str]:
     caller or persona asked for. Read from the registry via the packet's
     project context, never from the worktree the agent controls.
     """
-    required = [*(project_context.get("required_checks") or []), *_ALWAYS_ON_CHECKS]
+    required = [
+        *(project_context.get("required_checks") or []),
+        *_ALWAYS_ON_CHECKS,
+        *quality_checks(project_context),
+    ]
     return [*chain, *(c for c in dict.fromkeys(required) if c not in chain)]
 
 
