@@ -93,7 +93,7 @@ export class LifeGraphError extends Error {
  *
  * const lg = new LifeGraph({
  *   apiUrl: 'https://api.lifegraph.app',
- *   apiKey: 'lg_live_abc123',
+ *   apiKey: 'lg_live_xxxxxxxx',
  *   tenantId: 'tenant-42',
  * })
  *

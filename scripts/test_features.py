@@ -6,13 +6,16 @@ Tests real behavior, not just API round-trips:
 - F8: Creates 4 memories → links them with typed relationships → traverses graph
 """
 
-import time
+import os
 import sys
+import time
 
 from life_graph_sdk import LifeGraph
 from life_graph_sdk.errors import LifeGraphError
 
-API_KEY = "N1ujwaq7lD4SPxT60CGrctAsbKHh3oUp"
+API_KEY = os.environ.get("LIFE_GRAPH_API_KEY", "")
+if not API_KEY:
+    sys.exit("LIFE_GRAPH_API_KEY is not set: export a life-graph API key for the local deployment first.")
 brain = LifeGraph("http://localhost", api_key=API_KEY, tenant_id="personal")
 
 passed = 0

@@ -2343,7 +2343,7 @@ Authorization: Bearer <admin_token>
     "id": "dom_001",
     "domain": "invoicesimple.in",
     "verificationStatus": "pending",
-    "verificationToken": "uzv_verify_a1b2c3d4e5f6",
+    "verificationToken": "uzv_verify_xxxxxxxxxxxx",
     "dnsInstructions": {
       "type": "CNAME",
       "host": "invoicesimple.in",
