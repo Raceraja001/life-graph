@@ -31,7 +31,7 @@ from life_graph.core.memory_manager import MemoryManager
 from life_graph.core.trust import classify_ingress
 from life_graph.models.db import Memory
 from life_graph.models.schemas import MemoryCreate, MemoryResponse, MemoryUpdate
-from life_graph.services.memory import transitions, world_time
+from life_graph.services.memory import transitions, world_time, write_guard
 from life_graph.services.memory.recall import RecallEngine
 from life_graph.storage.postgres import PostgresMemoryStore
 
@@ -108,6 +108,18 @@ async def create_memory(
     # alone let any caller that could reach this endpoint label a web page as
     # the owner's own word and have it loaded in front of every answer.
     tier = classify_ingress(body.source_type, ingress_for(request)).value
+
+    # Automated / agent writers (anything not the owner's own word): fold a
+    # near-duplicate of the same source's recent memory, hold a source that is
+    # over its cap (services/memory/write_guard.py). The owner is never screened.
+    screen = await write_guard.screen(body, tier, manager.generate_embedding)
+    if screen.action == "fold":
+        folded = await write_guard.fold(screen, body, store)
+        if folded is not None:
+            return success_response(data=[MemoryResponse.model_validate(folded)])
+    elif screen.action == "hold":
+        held = await write_guard.hold(screen, body, store, tier)
+        return success_response(data=[MemoryResponse.model_validate(held)])
 
     # Heuristic: if tags/properties already provided and content is short,
     # treat as structured input and store directly.

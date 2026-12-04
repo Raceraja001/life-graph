@@ -73,6 +73,16 @@ def _questions(questions: list[dict[str, Any]], needs: list[dict]) -> None:
         needs.append(_need("night_shift", f"{_plural(more, 'more task')} asking you a question."))
 
 
+def _write_caps(held: list[dict[str, Any]], lines: list[str]) -> None:
+    """One line per automated source whose writes the cap held (services/memory/write_guard)."""
+    for h in held:
+        n = int(h.get("held") or 0)
+        lines.append(
+            f"Write cap: held {n} {'memory' if n == 1 else 'memories'} from "
+            f"{h.get('source')} (cap {h.get('hour')}/hour, {h.get('day')}/day)."
+        )
+
+
 def _breakers(br: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
     if br["tripped"]:
         lines.append(f"Breakers: {_plural(br['tripped'], 'breaker')} tripped.")
@@ -202,6 +212,7 @@ def compose(facts: dict[str, Any]) -> dict[str, Any]:
     _night_shift(facts, lines, needs)
     _questions(facts.get("questions") or [], needs)
     _breakers(facts["breakers"], lines, needs)
+    _write_caps(facts.get("write_caps") or [], lines)
     _health_checks(facts["health_checks"], lines, needs)
     rel = facts["releases"]
     lines.append(f"Releases: {_titles([r['tag'] for r in rel])}." if rel else "Releases: none.")

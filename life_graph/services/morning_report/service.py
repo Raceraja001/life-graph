@@ -12,6 +12,7 @@ from life_graph.services.dev.automation.clock import local_parts
 from life_graph.services.dev.automation.settings import parse_hhmm, tenant_zone
 from life_graph.services.dev.automation.store import SqlStore
 from life_graph.services.dev.automation.wiring import EventNotifier
+from life_graph.services.memory import write_guard
 from life_graph.services.morning_report import collect, external, stale_prs, store
 from life_graph.services.morning_report.compose import compose
 from life_graph.storage.database import async_session
@@ -75,6 +76,9 @@ async def build(
             collect.keep_sample_facts(session, tenant_id, now),
             {"due": False, "unanswered": 0},
         )
+        write_caps = await _safe(
+            "write caps", write_guard.held_facts(session, tenant_id, since), []
+        )
         paths = await _safe("projects", collect.project_paths(session, tenant_id), [])
         skills = await _safe(
             "skills", collect.skills_facts(session, tenant_id, since), {"changes": [], "acks": []}
@@ -107,6 +111,7 @@ async def build(
         "failed_tasks": failed_tasks,
         "questions": collect.question_facts(tasks),
         "breakers": breakers,
+        "write_caps": write_caps,
         "health_checks": checks,
         "releases": releases,
         "images": {
@@ -129,6 +134,7 @@ async def build(
         **words,
         "night_shift": counts,
         "breakers": breakers,
+        "write_caps": write_caps,
         "health_checks": [{k: v for k, v in c.items() if k != "bad"} for c in checks],
         "releases": releases,
         "images": facts["images"],
