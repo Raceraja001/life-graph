@@ -78,6 +78,7 @@ HARMLESS = {
     "sandbox_e2e_timeout",
     "sandbox_app_port",
     "nightly_lint_paths",
+    "nightly_lint_exclude",  # only narrows what the nightly scan makes tasks for
     "nightly_untested_paths",
     "design_system",  # text for the agent, never run
     "house_rules",  # text for the agent, never run

@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
 
+from life_graph.config import settings
 from life_graph.models.db import AgentTask, Project
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.automation import service as automation_service
@@ -149,8 +150,6 @@ def todo_findings(root: Path) -> list[Finding]:
 
 def lint_excludes(extra: list[str] | None = None) -> list[str]:
     """The lint source's exclusions: the setting's globs plus a project's own."""
-    from life_graph.config import settings
-
     globs = [*settings.nightly_lint_exclude_list, *(str(g) for g in (extra or []) if g)]
     return list(dict.fromkeys(g.strip().strip("/") for g in globs if g.strip().strip("/")))
 

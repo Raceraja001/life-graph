@@ -34,7 +34,8 @@ import logging
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from life_graph.services.dev.autonomy_policy import owner_policy_reasons
+from life_graph.services.dev import github_pr
+from life_graph.services.dev.autonomy_policy import owner_policy_reasons, reviewer_looked
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -281,9 +282,6 @@ async def review_if_unreviewed(payload: dict[str, Any]) -> dict[str, Any] | None
     (a person decides). A review that could not run is not stored, so the next
     pass tries again. None when nothing was added.
     """
-    from life_graph.services.dev.autonomy_policy import reviewer_looked
-    from life_graph.services.dev.github_pr import landed_diff
-
     change = dict(payload.get("change") or {})
     if (
         payload.get("verified") is not True
@@ -292,7 +290,7 @@ async def review_if_unreviewed(payload: dict[str, Any]) -> dict[str, Any] | None
         or reviewer_looked(payload)
     ):
         return None
-    diff = await landed_diff(
+    diff = await github_pr.landed_diff(
         str(payload.get("repo_path") or ""),
         str(payload.get("base_commit") or ""),
         str(payload.get("head_commit") or ""),

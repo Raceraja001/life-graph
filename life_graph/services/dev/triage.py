@@ -52,6 +52,7 @@ from typing import Any
 import httpx
 
 from life_graph.config import settings
+from life_graph.services.dev import triage_context
 from life_graph.services.dev.acceptance import is_js_test_ref, is_safe_test_ref
 from life_graph.services.dev.review_panel import is_local_model
 from life_graph.services.dev.verifiers import _verify_acceptance_tests_pass
@@ -684,9 +685,7 @@ def _asked(outcome: _Verdict) -> str:
 
 def asks_owner_for_code(outcome: _Verdict) -> bool:
     """A parking verdict whose question asks for code, definitions or files."""
-    from life_graph.services.dev.triage_context import asks_for_code
-
-    return outcome.verdict in PARK_VERDICTS and asks_for_code(_asked(outcome))
+    return outcome.verdict in PARK_VERDICTS and triage_context.asks_for_code(_asked(outcome))
 
 
 async def _decide(

@@ -13,14 +13,17 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
 
 from life_graph.services.dev import triage as tri
 from life_graph.services.dev import triage_context as tc
 from tests.unit.fakes import FakeSession, session_factory, sql
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # ── A. Recurring schedules and local merges ──────────────────
 
