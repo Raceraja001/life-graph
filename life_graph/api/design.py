@@ -111,6 +111,11 @@ class CreateAppBody(SeedOrStyle):
     path: str | None = Field(
         None, max_length=500, description="Absolute folder to create (default: new-app root / slug)"
     )
+    github: bool | None = Field(
+        None,
+        description="Give the app a private GitHub repository with CI and pr_mode github "
+        "(default: the design_new_app_github setting). Never public.",
+    )
 
 
 def _kit_error(exc: Exception) -> HTTPException:
@@ -207,6 +212,7 @@ async def create_app(body: CreateAppBody, request: Request) -> dict[str, Any]:
             description=body.description,
             item=body.item,
             approved_by=ingress.actor,
+            github=body.github,
         )
     except new_app.NewAppError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
