@@ -11,7 +11,7 @@
  * ```ts
  * const config: LifeGraphConfig = {
  *   apiUrl: 'https://api.lifegraph.app',
- *   apiKey: 'lg_live_abc123',
+ *   apiKey: 'lg_live_xxxxxxxx',
  *   tenantId: 'tenant-42',
  *   timeout: 15_000,
  * }

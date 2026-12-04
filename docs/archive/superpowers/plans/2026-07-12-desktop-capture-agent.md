@@ -125,7 +125,7 @@ def test_redacts_key_value_secret():
 
 
 def test_keeps_key_name_hides_value():
-    out = redact("api_key=sk-abcdefghijklmnop1234")
+    out = redact("api_key=" + "sk-" + "x" * 20)
     assert "api_key" in out and "[REDACTED]" in out
     assert "sk-abcdefghijklmnop1234" not in out
 

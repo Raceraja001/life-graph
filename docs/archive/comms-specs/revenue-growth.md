@@ -1208,7 +1208,7 @@ Authorization: Bearer <token>
     "id": "key_001",
     "name": "Production Key",
     "keyPrefix": "uzv_live",
-    "fullKey": "uzv_live_sk_a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6",
+    "fullKey": "uzv_live_sk_xxxxxxxxxxxxxxxxxxxxxxxx",
     "permissions": "read_write",
     "rateLimitTier": "standard",
     "expiresAt": "2027-01-01T00:00:00Z",
@@ -1278,7 +1278,7 @@ Authorization: Bearer <token>
   "data": {
     "id": "wh_001",
     "url": "https://example.com/webhooks/uzhavu",
-    "secret": "whsec_a1b2c3d4e5f6g7h8i9j0",
+    "secret": "whsec_xxxxxxxxxxxxxxxxxxxx",
     "events": ["contact.created", "contact.updated", "invoice.created", "invoice.paid", "payment.received"],
     "isActive": true
   },

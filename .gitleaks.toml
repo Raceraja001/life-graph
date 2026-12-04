@@ -1,0 +1,11 @@
+# gitleaks config: default rules plus one narrow allowlist.
+# Everything under tests/ (and clients/*/tests/) holds deliberately fake key-shaped fixtures
+# (redaction, secret-shape and auth tests). Real or real-looking values belong in env vars, never in files.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake key-shaped test fixtures"
+paths = [
+  '''(^|/)tests/''',
+]

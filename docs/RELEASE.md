@@ -29,12 +29,12 @@ confirmed unclaimed on PyPI on 2026-08-26.
 
    [pypi]
    username = __token__
-   password = pypi-AgEIcHlwaS5vcmc...      # the full token, including the pypi- prefix
+   password = pypi-xxxxxxxx...      # the full token, including the pypi- prefix
 
    [testpypi]
    repository = https://test.pypi.org/legacy/
    username = __token__
-   password = pypi-AgENdGVzdC5weXBp...
+   password = pypi-xxxxxxxx...
    ```
 
    ```bash
@@ -45,7 +45,7 @@ confirmed unclaimed on PyPI on 2026-08-26.
 
    ```bash
    export TWINE_USERNAME=__token__
-   export TWINE_PASSWORD='pypi-AgEIcHlwaS5vcmc...'
+   export TWINE_PASSWORD='pypi-xxxxxxxx...'
    ```
 
 4. Build tooling in the venv:

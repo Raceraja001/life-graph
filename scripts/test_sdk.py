@@ -2,13 +2,16 @@
 
 Tests the Python SDK against the running local deployment.
 """
+import os
 import sys
 import time
 
 from life_graph_sdk import LifeGraph, LifeGraphError, NotFoundError
 
 BASE_URL = "http://localhost"
-API_KEY = "N1ujwaq7lD4SPxT60CGrctAsbKHh3oUp"
+API_KEY = os.environ.get("LIFE_GRAPH_API_KEY", "")
+if not API_KEY:
+    sys.exit("LIFE_GRAPH_API_KEY is not set: export a life-graph API key for the local deployment first.")
 TENANT = "personal"
 
 passed = 0
