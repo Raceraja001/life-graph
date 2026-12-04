@@ -231,3 +231,27 @@ def test_resolve_commit_prefers_the_newer_of_local_and_origin(tmp_path):
     assert trends.resolve_commit(tmp_path, "main") == second
     with pytest.raises(RuntimeError, match="not found"):
         trends.resolve_commit(tmp_path, "nope")
+
+
+def test_parse_report_keeps_the_complete_findings_of_a_cut_off_block():
+    # The stored output keeps only the first 8000 characters (live run, 2026-12-04).
+    out = (
+        '```json\n{"findings": [\n'
+        '{"rank": 1, "severity": "high", "category": "security", "file": "a.py", "line": 3,'
+        ' "title": "first", "detail": "d", "fix": "f"},\n'
+        '{"rank": 2, "severity": "medium", "category": "design", "file": "b.py",'
+        ' "title": "second", "detail": "d", "fix": "f"},\n'
+        '{"rank": 3, "severity": "low", "title": "cut he'
+    )
+    findings, summary = audit.parse_report(out)
+    assert [f["title"] for f in findings] == ["first", "second"]
+    assert "cut off" in summary
+    with pytest.raises(ValueError, match=audit.PARSE_ERROR):
+        audit.parse_report('```json\n{"summary": "x", "findings": [{"rank": 1, "ti')
+    assert audit.parse_report('```json\n{"findings": [], "summary": "clean"}\n```')[1] == "clean"
+
+
+def test_audit_instruction_asks_for_the_report_first():
+    sample = {"files": ["a.py"], "commits": 1}
+    text = audit.build_instruction("p", "main", sample)
+    assert "start it with exactly one fenced ```json" in text
