@@ -55,7 +55,7 @@ def calls(monkeypatch):
             raise ContinueError("busy", "Dev task is running; continue it once it has finished")
         return {"id": task_id, "status": "queued"}
 
-    async def _resume(sf, tenant_id, task_id):
+    async def _resume(sf, tenant_id, task_id, **_kw):
         seen.append(("resume", tenant_id, task_id))
         return (
             {"id": task_id, "status": "completed", "resumed": False}

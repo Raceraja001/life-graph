@@ -373,6 +373,15 @@ class DriverSettings(BaseModel):
     driver_triage_load_timeout_seconds: float = Field(600.0, gt=0)
     driver_triage_timeout_seconds: float = Field(240.0, gt=0)
     driver_pr_description_model: str | None = None  # None = agent_llm_model
+    # The nightly lint source (services/dev/suggestions.lint_findings) never turns
+    # these into tasks: comma-separated globs, matched against each path part and
+    # the whole relative path. A project's ``nightly_lint_exclude`` adds to them.
+    # 2026-12-04: task 107d88ef asked an agent to fix ruff findings in a research
+    # script under docs/research/.
+    nightly_lint_exclude: str = (
+        "docs,research,generated,_generated,*_generated,*.generated.*,"
+        "vendor,vendored,third_party,examples,fixtures,snapshots,__snapshots__"
+    )
     # GitHub CLI used to push approved task branches and open PRs; it must be
     # logged in (`gh auth login`) as the user this process runs as.
     driver_gh_bin: str = "gh"
@@ -544,6 +553,10 @@ class DriverSettings(BaseModel):
     def driver_codex_runtime_egress_allowlist_list(self) -> list[str]:
         raw = self.driver_codex_runtime_egress_allowlist
         return [h.strip() for h in raw.split(",") if h.strip()]
+
+    @property
+    def nightly_lint_exclude_list(self) -> list[str]:
+        return [g.strip() for g in self.nightly_lint_exclude.split(",") if g.strip()]
 
     @property
     def driver_host_env_passthrough_list(self) -> list[str]:

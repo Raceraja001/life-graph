@@ -404,6 +404,11 @@ async def auto_approvals_today(
 # ── Evaluation (pure) ────────────────────────────────────────
 
 
+def reviewer_looked(payload: dict[str, Any]) -> bool:
+    """Whether some reviewer looked at this change without objecting."""
+    return _reviewed(payload, dict(payload.get("change") or {}))[0]
+
+
 def _reviewed(payload: dict[str, Any], change: dict[str, Any]) -> tuple[bool, list[str]]:
     """Whether some reviewer looked; and every objection/unavailable stage."""
     stages = ((payload.get("autonomy") or {}).get("review_stages")) or []
@@ -421,6 +426,11 @@ def _reviewed(payload: dict[str, Any], change: dict[str, Any]) -> tuple[bool, li
             problems.append(f"review stage '{s.get('name')}' asks a person to review")
     note = str(change.get("second_opinion") or "")
     if note.startswith("second opinion: ok"):
+        looked = True
+    # The dispatcher's own second opinion (Step 6) on the verified diff, recorded
+    # since 2026-12-04: it approved task 52d0b65e, but only the landing-time note
+    # above was read, which runs for "code" changes only (a tests change has none).
+    if ((payload.get("autonomy") or {}).get("second_opinion") or {}).get("verdict") == "approved":
         looked = True
     return looked, problems
 

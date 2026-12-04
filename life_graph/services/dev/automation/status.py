@@ -52,6 +52,16 @@ def active(view: dict[str, Any] | None) -> bool:
     return bool(view) and view.get("status") in ACTIVE_STATUSES
 
 
+#: Still to run or running right now (not parked): what holds back a schedule's
+#: next run (services/dev/automation/scheduler.py, 2026-12-04).
+RUNNING_STATUSES = frozenset({"queued", "running"})
+
+
+def running(view: dict[str, Any] | None) -> bool:
+    """Whether the task is queued or running (a parked one is not)."""
+    return bool(view) and view.get("status") in RUNNING_STATUSES
+
+
 def failure_reason(view: dict[str, Any] | None) -> str | None:
     """The reason when the task failed (a breaker failure), else None.
 

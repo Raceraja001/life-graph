@@ -674,13 +674,89 @@ async def _notify(tenant_id: str, changes: list[dict]) -> None:
             logger.warning("Skills bench: notice for %s failed", c["skill"], exc_info=True)
 
 
+#: Who closes a graded run's dev task (properties.dismissed.by).
+CLOSED_BY = "system: skills benchmark"
+CLOSE_NOTE = "skills benchmark run graded; its grades are in the skills catalog"
+#: Graded runs whose dev task is still open are looked for this far back.
+CLOSE_WINDOW = timedelta(days=30)
+_CLOSABLE = ("failed", "completed")
+
+
+async def close_graded(
+    session_factory: async_sessionmaker[AsyncSession], tenant_id: str
+) -> list[str]:
+    """Dismiss the dev task of every graded run that is still open for review.
+
+    A benchmark run is never landed and nobody reviews it (its grades stay on
+    its ``skill_bench_runs`` row, i.e. in the catalog), but a failed one showed as
+    ``needs_review`` "checks failed twice" in the owner's lists (2026-12-04).
+    No outcome-log decision is written. Returns the task ids closed.
+    """
+    since = datetime.now(UTC) - CLOSE_WINDOW
+    async with session_factory() as session:
+        ids = [
+            str(t)
+            for t in (
+                await session.execute(
+                    select(SkillBenchRun.task_id).where(
+                        SkillBenchRun.tenant_id == tenant_id,
+                        SkillBenchRun.status.in_(("done", "failed", "cancelled")),
+                        SkillBenchRun.task_id.isnot(None),
+                        SkillBenchRun.created_at >= since,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        ]
+        pks = []
+        for raw in ids:
+            try:
+                pks.append(uuid.UUID(raw))
+            except ValueError:
+                continue
+        rows = (
+            (
+                await session.execute(
+                    select(AgentTask.id, AgentTask.status, AgentTask.properties).where(
+                        AgentTask.tenant_id == tenant_id,
+                        AgentTask.id.in_(pks),
+                        AgentTask.status.in_(_CLOSABLE),
+                    )
+                )
+            ).all()
+            if pks
+            else []
+        )
+    closed: list[str] = []
+    for task_id, _status, props in rows:
+        props = props or {}
+        if props.get("dismissed") or props.get("origin") != ORIGIN:
+            continue
+        try:
+            state = await dev_tasks.dismiss_task(
+                session_factory, tenant_id, str(task_id), by=CLOSED_BY, note=CLOSE_NOTE,
+                decided_by="delegate", log_decision=False,
+            )  # fmt: skip
+        except Exception:  # noqa: BLE001 - the next tick tries again
+            logger.warning("Could not close benchmark task %s", task_id, exc_info=True)
+            continue
+        if state and state.get("dismissed"):
+            closed.append(str(task_id))
+    if closed:
+        logger.info("Skills benchmark: closed %d graded run task(s)", len(closed))
+    return closed
+
+
 async def tick(session_factory: async_sessionmaker[AsyncSession], tenant_id: str) -> dict:
-    """One pass: grade finished runs, apply admission and decisions, queue the next run."""
+    """One pass: grade finished runs, close their tasks, apply admission and
+    decisions, queue the next run."""
     now = datetime.now(UTC)
     async with session_factory() as session:
         graded = await collect(session, tenant_id)
         changes = await decide_all(session, tenant_id)
         await session.commit()
+    await close_graded(session_factory, tenant_id)
     if changes:
         await _notify(tenant_id, changes)
     queued = None

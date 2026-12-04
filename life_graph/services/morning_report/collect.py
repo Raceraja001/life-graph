@@ -51,7 +51,11 @@ async def night_shift_facts(
 ) -> tuple[dict[str, int], list[dict[str, str]], dict[str, dict]]:
     """Counts, the failed tasks (``{id, title}``), and the scanned tasks by id."""
     rep = await night_shift.report(session, tenant_id, since)
-    tasks = await list_dev_tasks(session, tenant_id, limit=TASK_SCAN)
+    tasks = [
+        t
+        for t in await list_dev_tasks(session, tenant_id, limit=TASK_SCAN)
+        if not night_shift.hidden(t)
+    ]
     dismissed = 0
     for t in tasks:
         settled = night_shift._settled_at(t)

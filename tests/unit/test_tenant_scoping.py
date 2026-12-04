@@ -96,6 +96,10 @@ _INTENTIONAL_GLOBAL: dict[tuple[str, str], str] = {
         "cron discovery of opened agent PRs across tenants; each approval row "
         "carries its own tenant_id and is processed under it"
     ),
+    ("services/dev/outcomes.py", "settle_local_merges"): (
+        "same cron as sync_all: approved local-merge PR approvals across tenants; "
+        "record_outcome reads each row's own tenant_id"
+    ),
     ("services/approvals.py", "retry_auto_merges"): (
         "same cron as sync_all: pending driver_merge approvals across tenants; "
         "maybe_auto_merge reads each row's own tenant_id for the trust record"
