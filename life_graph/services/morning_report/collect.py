@@ -19,8 +19,8 @@ from life_graph.models.db import Project
 from life_graph.models.dev_automation import DevScheduleRun
 from life_graph.models.dev_outcomes import DevOutcomeLog
 from life_graph.services import night_shift
-from life_graph.services.dev.quality import trends
 from life_graph.services.dev import keep_sample
+from life_graph.services.dev.quality import trends
 from life_graph.services.dev.tasks import get_dev_task, list_dev_tasks
 from life_graph.services.skills import bench
 
