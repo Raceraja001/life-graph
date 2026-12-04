@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-04 07:50 UTC` from `master` @ `477efba`
+Generated `2026-12-04 08:03 UTC` from `master` @ `e77bd14`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-04 07:50 UTC` from `master` @ `477efba`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **44** |
-| Config settings | **462** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8166** in 804 files |
+| Config settings | **470** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8188** in 805 files |
 | Dashboard pages | **23** |
-| Python | 691 files, 205,919 lines |
+| Python | 692 files, 206,429 lines |
 
 ---
 
@@ -1188,16 +1188,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 634 | 7072 |
+| `tests/unit/` | 635 | 7094 |
 | `tests/integration/` | 169 | 1082 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **804** | **8166** |
+| **total** | **805** | **8188** |
 
 ---
 
 ## Configuration
 
-462 settings, all overridable by environment variable.
+470 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1277,6 +1277,14 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_CONTRADICTION_SIMILARITY_THRESHOLD` | `0.75` |
 | `LIFE_GRAPH_MERGE_REVIEW_LOW` | `0.85` |
 | `LIFE_GRAPH_MERGE_SUGGEST_SCAN_LIMIT` | `200` |
+| `LIFE_GRAPH_MERGE_SUGGEST_NIGHTLY_MAX` | `25` |
+| `LIFE_GRAPH_WRITE_GUARD_ENABLED` | `True` |
+| `LIFE_GRAPH_WRITE_CAP_PER_HOUR` | `10` |
+| `LIFE_GRAPH_WRITE_CAP_PER_DAY` | `60` |
+| `LIFE_GRAPH_WRITE_CAP_OVERRIDES` | `'{"bulk_import": {"hour": 0, "day": 0}}'` |
+| `LIFE_GRAPH_WRITE_FOLD_ENABLED` | `True` |
+| `LIFE_GRAPH_WRITE_FOLD_THRESHOLD` | `—` |
+| `LIFE_GRAPH_WRITE_FOLD_WINDOW_HOURS` | `24` |
 | `LIFE_GRAPH_MICRO_CONSOLIDATION_DEDUP` | `False` |
 | `LIFE_GRAPH_CAPTURE_LLM_CLEAN` | `True` |
 | `LIFE_GRAPH_EXTRACTION_LANGUAGE_GUARD` | `True` |
