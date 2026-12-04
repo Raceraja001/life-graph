@@ -160,6 +160,14 @@ def _skills(sk: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
         )
 
 
+def _quality(items: list[dict[str, Any]], lines: list[str]) -> None:
+    """One line per project whose nightly quality snapshot got worse; nothing when none did."""
+    for q in items[:5]:
+        worse = q.get("worse") or []
+        shown = "; ".join(worse[:3]) + (f" and {len(worse) - 3} more" if len(worse) > 3 else "")
+        lines.append(f"Quality: {q.get('project')} got worse: {shown}.")
+
+
 def _agent_prs(prs: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
     """Stale agent PRs (morning_report/stale_prs.py): a warning, never a close."""
     days = int(prs.get("days") or 0)
@@ -202,6 +210,7 @@ def compose(facts: dict[str, Any]) -> dict[str, Any]:
     _external(facts.get("external_checks") or [], lines, needs)
     _agent_prs(facts.get("agent_prs") or {}, lines, needs)
     _skills(facts.get("skills") or {}, lines, needs)
+    _quality(facts.get("quality") or [], lines)
     if not needs:
         head = "Nothing needs you."
     elif len(needs) == 1:

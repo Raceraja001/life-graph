@@ -148,6 +148,14 @@ def configured() -> list[ImageSpec]:
         out.append(
             ImageSpec("verifier_ui", settings.verifier_sandbox_ui_image, "docker/verifier-ui")
         )
+        # The quality gates' tools (docker/verifier-quality, services/dev/quality).
+        out.append(
+            ImageSpec(
+                "verifier_quality",
+                settings.verifier_sandbox_quality_image,
+                "docker/verifier-quality",
+            )
+        )
     return out
 
 

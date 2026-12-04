@@ -72,6 +72,7 @@ from life_graph.models.memory import (
     Procedure,
     Session,
 )
+from life_graph.models.quality import QualityAudit, QualitySnapshot
 from life_graph.models.skills import SkillBenchRun, SkillCatalogEntry
 from life_graph.models.tenancy import (
     BudgetSpend,
@@ -137,6 +138,8 @@ __all__ = [
     "DevTaskArtifact",
     "SkillCatalogEntry",
     "SkillBenchRun",
+    "QualityAudit",
+    "QualitySnapshot",
     "DevTaskEvent",
     "AutonomyPolicy",
     "AgentRunStep",

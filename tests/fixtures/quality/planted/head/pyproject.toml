@@ -1,0 +1,12 @@
+[project]
+name = "planted"
+version = "0.0.0"
+
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "core does not import api"
+type = "forbidden"
+source_modules = ["app.core"]
+forbidden_modules = ["app.api"]

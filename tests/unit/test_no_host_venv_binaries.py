@@ -142,6 +142,13 @@ async def test_the_audit_reads_the_sandbox_venv_as_data_and_runs_nothing_from_it
     monkeypatch.setattr(verifiers_mod.sandbox, "enabled", lambda: True)
     monkeypatch.setattr(verifiers_mod.sandbox, "prepare_env", prepare_env)
     monkeypatch.setenv("LIFE_GRAPH_SECRET_PROBE", "must-not-leak")
+    # The osv-scanner layer runs in its own container (tests/unit/test_quality_gates.py).
+    from life_graph.services.dev.quality import gates
+
+    async def osv_skipped(*_a, **_k):
+        return True, {"note": "osv-scanner layer not run"}
+
+    monkeypatch.setattr(gates, "osv_layer", osv_skipped)
     seen = _trusted_audit(monkeypatch, {"dependencies": [{"name": "requests", "vulns": []}]})
 
     results = await verifier_chain.run_chain(["no_vulnerable_deps_in_diff"], tmp_path, {})

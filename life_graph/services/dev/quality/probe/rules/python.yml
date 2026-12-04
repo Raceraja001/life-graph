@@ -1,0 +1,83 @@
+# Life Graph's own Semgrep rules (security patterns), written for the quality
+# gates (services/dev/quality). Same licence as the rest of this repository.
+# Not the Semgrep registry's rules: those are under the Semgrep Rules License,
+# which is not an open-source licence (race-app docs/research/2026-12-04-code-quality-layers.md).
+rules:
+  - id: lg-py-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: eval()/exec() of a value that is not a literal runs arbitrary code
+    patterns:
+      - pattern-either:
+          - pattern: eval($X, ...)
+          - pattern: exec($X, ...)
+      - pattern-not: eval("...", ...)
+      - pattern-not: exec("...", ...)
+  - id: lg-py-shell-true
+    languages: [python]
+    severity: ERROR
+    message: subprocess with shell=True runs its command through a shell; pass an argv list
+    pattern-either:
+      - pattern: subprocess.$F(..., shell=True, ...)
+      - pattern: asyncio.create_subprocess_shell(...)
+  - id: lg-py-os-system
+    languages: [python]
+    severity: ERROR
+    message: os.system/os.popen run a shell; use subprocess with an argv list
+    pattern-either:
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+  - id: lg-py-pickle-load
+    languages: [python]
+    severity: ERROR
+    message: unpickling data runs code chosen by whoever wrote it; use JSON
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+      - pattern: cPickle.loads(...)
+  - id: lg-py-yaml-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: yaml.load without SafeLoader can build arbitrary objects; use yaml.safe_load
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+      - pattern-not: yaml.load(..., Loader=SafeLoader, ...)
+      - pattern-not: yaml.load(..., Loader=yaml.CSafeLoader, ...)
+  - id: lg-py-tls-verify-off
+    languages: [python]
+    severity: ERROR
+    message: TLS certificate verification turned off
+    pattern-either:
+      - pattern: $C.$M(..., verify=False, ...)
+      - pattern: httpx.$C(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+  - id: lg-py-sql-fstring
+    languages: [python]
+    severity: ERROR
+    message: SQL built with an f-string or format(); bind parameters instead
+    pattern-either:
+      - pattern: $S.execute(f"...", ...)
+      - pattern: $S.execute("..." % $X, ...)
+      - pattern: $S.execute("...".format(...), ...)
+      - pattern: sqlalchemy.text(f"...")
+      - pattern: text(f"...")
+  - id: lg-py-mktemp
+    languages: [python]
+    severity: WARNING
+    message: tempfile.mktemp is racy; use mkstemp or TemporaryDirectory
+    pattern: tempfile.mktemp(...)
+  - id: lg-py-jwt-no-verify
+    languages: [python]
+    severity: ERROR
+    message: JWT decoded without verifying its signature
+    pattern-either:
+      - pattern: jwt.decode(..., verify=False, ...)
+      - pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+  - id: lg-py-bind-all-interfaces
+    languages: [python]
+    severity: WARNING
+    message: binding to 0.0.0.0 exposes the service on every network interface
+    pattern-either:
+      - pattern: uvicorn.run(..., host="0.0.0.0", ...)
+      - pattern: $S.bind(("0.0.0.0", $P))

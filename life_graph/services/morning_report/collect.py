@@ -20,6 +20,7 @@ from life_graph.models.dev_automation import DevScheduleRun
 from life_graph.models.dev_outcomes import DevOutcomeLog
 from life_graph.services import night_shift
 from life_graph.services.dev import keep_sample
+from life_graph.services.dev.quality import trends
 from life_graph.services.dev.tasks import get_dev_task, list_dev_tasks
 from life_graph.services.skills import bench
 
@@ -258,6 +259,11 @@ async def keep_sample_facts(session: AsyncSession, tenant_id: str, now: datetime
     ).scalar_one()
     fresh = now - latest < timedelta(hours=24)
     return {"due": bool(fresh and unanswered), "unanswered": int(unanswered or 0)}
+
+
+async def quality_facts(session: AsyncSession, tenant_id: str) -> list[dict[str, Any]]:
+    """Projects whose last nightly quality snapshot got worse (services/dev/quality/trends.py)."""
+    return await trends.project_regressions(session, tenant_id)
 
 
 async def skills_facts(session: AsyncSession, tenant_id: str, since: datetime) -> dict:

@@ -55,6 +55,9 @@ logger = logging.getLogger(__name__)
 #   house_rules           the version of the owner's house rules the project follows
 #                          (services/design/house_rules.py): sent with every UI task
 #   mockup_first          "auto" (default: large UI changes start from a mockup) or "off"
+#   quality_gates         the quality gates' settings: per-gate mode (enforce/report/off),
+#                          complexity/size limits, excluded paths, allowed licences
+#                          (services/dev/quality/config.py)
 #   required_checks       verifiers every dev task in this project must pass
 #   auto_open_pr          open PRs without approval for drivers proven on this project
 #   auto_merge            merge those PRs without approval too, same trust bar — a
@@ -108,6 +111,7 @@ _USER_META_KEYS = frozenset(
         "design_system",
         "house_rules",
         "mockup_first",
+        "quality_gates",
         "required_checks",
         "auto_open_pr",
         "auto_merge",
@@ -436,6 +440,10 @@ def loosened_settings(meta: dict[str, Any] | None, data: dict[str, Any]) -> list
     if after.get("mockup_first") == "off" and before.get("mockup_first") != "off":
         # The owner's approval of a large UI change's mockup is a review step.
         out.append("mockup_first (turning it off)")
+    if (after.get("quality_gates") or {}) != (before.get("quality_gates") or {}):
+        # Modes, limits, exclusions and licences decide what the quality gates let
+        # through (services/dev/quality/config.py): the owner's call either way.
+        out.append("quality_gates (changing the quality gates)")
     if after.get("health_url") and after.get("health_url") != before.get("health_url"):
         out.append("health_url (setting it)")
     if after.get("auto_merge"):

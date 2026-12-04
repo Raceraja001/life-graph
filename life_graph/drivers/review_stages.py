@@ -39,6 +39,7 @@ from life_graph.drivers.verify_chain import runs_on_local_model
 from life_graph.models.db import AgentTask
 from life_graph.services.dev import outcome_log, review_panel, task_events
 from life_graph.services.dev.autonomy_policy import NEUTRAL, EffectivePolicy, load_effective
+from life_graph.services.dev.quality import standards as quality_standards
 from life_graph.services.dev.review_stages import latest_per_stage, reviewer_for, stage_record
 from life_graph.services.dev.risk_report import build_report, summary
 from life_graph.services.dev.verifiers import VerifierResult
@@ -52,6 +53,20 @@ logger = logging.getLogger(__name__)
 # Task properties written by this mixin (cleared when a new dispatch starts).
 REVIEW_STAGES_KEY = "review_stages"
 RISK_REPORT_KEY = "risk_report"
+
+
+def _with_standards(focus: str | None, run: _DispatchRun) -> str | None:
+    """A review stage's focus plus the project's STANDARDS.md (services/dev/quality/standards.py)."""
+    block = quality_standards.review_block(getattr(run, "standards", ""))
+    if not block:
+        return focus
+    return f"{focus or 'general correctness'}\n\n{block}"
+
+
+def _panel_instruction(run: _DispatchRun) -> str:
+    """The task as the review panel reads it, with the project's standards."""
+    block = quality_standards.review_block(getattr(run, "standards", ""))
+    return f"{run.instruction}\n\n{block}" if block else run.instruction
 
 
 class AutonomyRoundsMixin:
@@ -166,7 +181,10 @@ class AutonomyRoundsMixin:
             while True:
                 diff_text = await self._worktree_diff(run.workdir)
                 verdict = await reviewer.review(
-                    run.task_type, run.instruction, diff_text, focus=stage.focus
+                    run.task_type,
+                    run.instruction,
+                    diff_text,
+                    focus=_with_standards(stage.focus, run),
                 )
                 if getattr(verdict, "status", None) == "needs_person":
                     # Attention asked, no defect named: a person decides, no fix
@@ -403,9 +421,11 @@ class AutonomyRoundsMixin:
                     busy = review_panel.record(mode, None, risky=risky, skipped="panel busy")
                     await self._store_panel(run, busy)
                     return
-                review_panel.spawn(self._shadow_panel(run, run.instruction, diff_text, risky))
+                review_panel.spawn(
+                    self._shadow_panel(run, _panel_instruction(run), diff_text, risky)
+                )
                 return
-            verdict = await review_panel.run_panel(run.instruction, diff_text)
+            verdict = await review_panel.run_panel(_panel_instruction(run), diff_text)
             await self._panel_done(run, mode, risky, verdict)
         except Exception:
             logger.warning("Review panel failed for task %s", run.task_id, exc_info=True)

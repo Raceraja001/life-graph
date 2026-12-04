@@ -8,6 +8,7 @@ import pytest
 from life_graph.drivers.dispatcher import _with_required_checks
 from life_graph.services.dev import sandbox
 from life_graph.services.dev import verifiers as v
+from life_graph.services.dev.quality.config import GATES as QUALITY
 
 
 @pytest.fixture
@@ -67,7 +68,15 @@ async def test_unparseable_command_is_inconclusive(captured, tmp_path):
     assert "argv" not in captured  # nothing ran
 
 
-def test_required_checks_are_appended_once_in_order():
+@pytest.fixture
+def quality_on(monkeypatch):
+    from life_graph.config import settings
+
+    monkeypatch.setattr(settings, "verifier_sandbox", "docker")
+    monkeypatch.setattr(settings, "verifier_quality_gates_enabled", True)
+
+
+def test_required_checks_are_appended_once_in_order(quality_on):
     chain = _with_required_checks(
         ["build_ok_diff", "lint_clean_diff"],
         {"required_checks": ["tests_pass", "lint_clean_diff", "tests_pass"]},
@@ -79,22 +88,41 @@ def test_required_checks_are_appended_once_in_order():
         "no_secrets_in_diff",
         "no_vulnerable_deps_in_diff",
         "no_test_weakening",
+        *QUALITY,
     ]
 
 
-def test_always_on_checks_are_appended_even_with_no_required_checks():
+def test_always_on_checks_are_appended_even_with_no_required_checks(quality_on):
     """Not project-configurable — every dispatch gets these, opt-out is not offered."""
     assert _with_required_checks(["build_ok_diff"], {}) == [
         "build_ok_diff",
         "no_secrets_in_diff",
         "no_vulnerable_deps_in_diff",
         "no_test_weakening",
+        *QUALITY,
     ]
     assert _with_required_checks(["no_secrets_in_diff", "no_vulnerable_deps_in_diff"], {}) == [
         "no_secrets_in_diff",
         "no_vulnerable_deps_in_diff",
         "no_test_weakening",
+        *QUALITY,
     ]
+
+
+def test_quality_gates_follow_the_project_modes(quality_on, monkeypatch):
+    from life_graph.config import settings
+
+    off = {"quality_gates": {"modes": {g: "off" for g in QUALITY}}}
+    assert _with_required_checks([], off) == [
+        "no_secrets_in_diff",
+        "no_vulnerable_deps_in_diff",
+        "no_test_weakening",
+    ]
+    monkeypatch.setattr(settings, "verifier_quality_gates_enabled", False)
+    assert not set(QUALITY) & set(_with_required_checks([], {}))
+    monkeypatch.setattr(settings, "verifier_quality_gates_enabled", True)
+    monkeypatch.setattr(settings, "verifier_sandbox", "none")
+    assert not set(QUALITY) & set(_with_required_checks([], {}))
 
 
 def test_api_rejects_unknown_required_checks():

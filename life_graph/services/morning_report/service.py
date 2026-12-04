@@ -79,6 +79,7 @@ async def build(
         skills = await _safe(
             "skills", collect.skills_facts(session, tenant_id, since), {"changes": [], "acks": []}
         )
+        quality = await _safe("quality trends", collect.quality_facts(session, tenant_id), [])
     breakers = collect.breaker_facts(
         await _safe("breakers", auto.list_breakers(tenant_id), []), since
     )
@@ -117,6 +118,7 @@ async def build(
         "external_checks": outside,
         "agent_prs": agent_prs,
         "skills": skills,
+        "quality": quality,
     }
     words = compose(facts)
     return {
@@ -134,6 +136,7 @@ async def build(
         "external_checks": outside,
         "agent_prs": agent_prs,
         "skills": skills,
+        "quality": quality,
         "delivered": False,
     }
 

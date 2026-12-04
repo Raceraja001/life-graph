@@ -40,6 +40,7 @@ from life_graph.services.chat_turn import (
 )
 from life_graph.services.delegation import CapabilityRevokeError
 from life_graph.services.design.house_rules import clean as clean_house_rules
+from life_graph.services.dev.quality.config import validate as validate_quality_gates
 from life_graph.services.dev.ui_recipe import validate as validate_ui_recipe
 from life_graph.services.dev.ui_target import clean_design_system
 from life_graph.services.llm.model_catalog import get_model_catalog
@@ -1034,6 +1035,15 @@ class _ProjectOpsSettings(BaseModel):
     house_rules: str | None = Field(None, max_length=10)
     # "auto": large UI changes start from a mockup (services/dev/ui_mockup.py); "off": never.
     mockup_first: Literal["auto", "off", ""] | None = None
+    # The quality gates' per-project settings (services/dev/quality/config.py). {} clears it.
+    quality_gates: dict[str, Any] | None = None
+
+    @field_validator("quality_gates")
+    @classmethod
+    def _valid_quality_gates(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        if v:
+            validate_quality_gates(v)  # a ValueError: a 422 naming the problem
+        return v
 
     @field_validator("house_rules")
     @classmethod

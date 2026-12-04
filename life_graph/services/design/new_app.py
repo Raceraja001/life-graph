@@ -42,6 +42,7 @@ from life_graph.config import settings
 from life_graph.runtime import get_project_registry
 from life_graph.services.design import house_rules, kit, new_app_github
 from life_graph.services.design.gallery import fontsource_package
+from life_graph.services.dev.quality import standards as quality_standards
 
 logger = logging.getLogger(__name__)
 
@@ -279,6 +280,8 @@ async def create(
             notes.append(why_no_fonts)
         write_files(dest, kit_files(generated, css))
         write_files(dest, house_rules.repo_files(house_rules.current(), name))
+        # The code standards every agent and reviewer reads (services/dev/quality/standards.py).
+        write_files(dest, {quality_standards.FILENAME: quality_standards.template(name)})
         if with_repo:
             new_app_github.write_ci(dest)
         await _commit(dest, name)

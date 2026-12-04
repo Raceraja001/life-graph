@@ -1,0 +1,65 @@
+# Life Graph's own Semgrep rules for JavaScript/TypeScript (see python.yml).
+rules:
+  - id: lg-js-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval()/new Function() of a value that is not a literal runs arbitrary code
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: new Function(...)
+      - pattern-not: eval("...")
+  - id: lg-js-child-process-shell
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: a shell command built from a variable; use execFile/spawn with an argv array
+    patterns:
+      - pattern-either:
+          - pattern: exec(`...${$X}...`, ...)
+          - pattern: execSync(`...${$X}...`, ...)
+          - pattern: $CP.exec(`...${$X}...`, ...)
+          - pattern: $CP.execSync(`...${$X}...`, ...)
+          - pattern: exec($A + $B, ...)
+          - pattern: execSync($A + $B, ...)
+  - id: lg-js-inner-html
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: HTML from a variable written into the page (XSS); use textContent or sanitize
+    patterns:
+      - pattern-either:
+          - pattern: $E.innerHTML = $X
+          - pattern: $E.outerHTML = $X
+          - pattern: document.write($X)
+          - pattern: $E.insertAdjacentHTML($P, $X)
+      - pattern-not: $E.innerHTML = "..."
+      - pattern-not: $E.innerHTML = ""
+  - id: lg-js-dangerously-set-inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: dangerouslySetInnerHTML renders raw HTML; make sure it is sanitized
+    pattern: <$T dangerouslySetInnerHTML={...} />
+  - id: lg-js-tls-verify-off
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: TLS certificate verification turned off
+    pattern-either:
+      - pattern: |
+          { ..., rejectUnauthorized: false, ... }
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+  - id: lg-js-sql-template
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: SQL built with a template string; bind parameters instead
+    patterns:
+      - pattern-either:
+          - pattern: $DB.query(`...${$X}...`, ...)
+          - pattern: $DB.exec(`...${$X}...`, ...)
+          - pattern: $DB.prepare(`...${$X}...`, ...)
+          - pattern: $DB.run(`...${$X}...`, ...)
+      - metavariable-regex:
+          metavariable: $DB
+          regex: (?i).*(db|sql|conn|client|pool|database|sqlite).*
+      # Constants and column lists are not user input.
+      - metavariable-regex:
+          metavariable: $X
+          regex: ^(?![A-Z][A-Z0-9_]*$)(?!.*[Cc]ols$)(?!.*COLUMNS$).*
