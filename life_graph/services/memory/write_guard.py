@@ -30,15 +30,18 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from life_graph.config import settings
 from life_graph.core.tenant import get_current_tenant_id
 from life_graph.core.trust import TrustTier
+from life_graph.models.db import Memory
+from life_graph.services.dev.automation.wiring import EventNotifier
 from life_graph.storage.database import async_session
 
 if TYPE_CHECKING:
@@ -46,7 +49,6 @@ if TYPE_CHECKING:
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from life_graph.models.db import Memory
     from life_graph.models.schemas import MemoryCreate
     from life_graph.storage.postgres import PostgresMemoryStore
 
@@ -154,10 +156,6 @@ async def nearest_same_source(
     since: datetime,
 ) -> tuple[str, float] | None:
     """The closest active/pending memory *source* wrote since *since*, with its similarity."""
-    from sqlalchemy import select
-
-    from life_graph.models.db import Memory
-
     distance = Memory.embedding.cosine_distance(embedding)
     row = (
         await session.execute(
@@ -229,8 +227,6 @@ async def screen(
 
 async def fold(decision: Screen, body: MemoryCreate, store: PostgresMemoryStore) -> Memory | None:
     """Reinforce the target and append a reference to this write; returns the target row."""
-    import uuid
-
     tenant_id = decision.tenant_id
     now = datetime.now(UTC)
     ref = {
@@ -300,8 +296,6 @@ async def hold(
 
 
 async def _notify(tenant_id: str, decision: Screen) -> None:
-    from life_graph.services.dev.automation.wiring import EventNotifier
-
     hour, day = limits_for(decision.source)
     await EventNotifier().publish(
         tenant_id,

@@ -23,6 +23,7 @@ from sqlalchemy import select
 
 from life_graph.config import settings
 from life_graph.models.db import Approval
+from life_graph.services.dev.automation.wiring import EventNotifier
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +50,6 @@ def top_candidates(candidates: list[tuple], cap: int) -> tuple[list[tuple], int]
 
 async def _notify_capped(tenant_id: str, queued: int, left: int) -> None:
     """One notice per capped run; never breaks the job."""
-    from life_graph.services.dev.automation.wiring import EventNotifier
-
     logger.warning("Merge suggestions for %s capped: queued %d, left %d", tenant_id, queued, left)
     await EventNotifier().publish(
         tenant_id,
