@@ -17,8 +17,11 @@ are otherwise registered by pointing the registry at an existing folder
    needs from its first run: ``design_system`` (with ``tokens_json``, the
    token_contrast hook), a ``ui_recipe`` for ui_geometry and ``ui-check``,
    ``mockup_first: auto``, ``house_rules``, and ``required_checks`` token_contrast,
-   no_raw_colors and ui_geometry. ``pr_mode`` is local: the app has no GitHub
-   remote yet.
+   no_raw_colors and ui_geometry;
+7. with ``design_new_app_github`` on (the default), give it a private GitHub
+   repository with a CI workflow (services/design/new_app_github.py) and register
+   it with ``pr_mode: github`` and that ``git_url``. Off, or when any GitHub step
+   fails (the note says why), ``pr_mode`` is local.
 
 Creating an app writes a repository on the host and registers it, so the API
 allows it to the owner only (api/design.py).
@@ -37,7 +40,7 @@ from typing import Any
 
 from life_graph.config import settings
 from life_graph.runtime import get_project_registry
-from life_graph.services.design import house_rules, kit
+from life_graph.services.design import house_rules, kit, new_app_github
 from life_graph.services.design.gallery import fontsource_package
 from life_graph.services.dev.quality import standards as quality_standards
 
@@ -112,8 +115,10 @@ def design_system() -> dict[str, str]:
     }
 
 
-def registration(name: str, path: Path, description: str | None) -> dict[str, Any]:
-    """The project registry fields for a new app."""
+def registration(
+    name: str, path: Path, description: str | None, git_url: str | None = None
+) -> dict[str, Any]:
+    """The project registry fields for a new app (``pr_mode: github`` once it has a repo)."""
     return {
         "name": name,
         "path": str(path),
@@ -126,7 +131,8 @@ def registration(name: str, path: Path, description: str | None) -> dict[str, An
         "sandbox_toolchain": "node",
         "sandbox_test_command": "npm run check",
         "base_branch": "main",
-        "pr_mode": "local",
+        "pr_mode": "github" if git_url else "local",
+        **({"git_url": git_url} if git_url else {}),
     }
 
 
@@ -166,10 +172,13 @@ def fonts_css(packages: list[str]) -> str:
     return head + "".join(f'@import "{p}/{w}.css";\n' for p in packages for w in weights)
 
 
-async def _run(cmd: list[str], cwd: Path, timeout: int) -> tuple[int, str]:
+async def _run(
+    cmd: list[str], cwd: Path, timeout: int, env: dict[str, str] | None = None
+) -> tuple[int, str]:
     proc = await asyncio.create_subprocess_exec(
         *cmd,
         cwd=str(cwd),
+        env=env,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
     )
@@ -201,6 +210,17 @@ async def add_fonts(dest: Path, packages: list[str]) -> str:
     return ""
 
 
+async def _commit(dest: Path, name: str) -> None:
+    for cmd in (
+        ["git", "init", "-q", "-b", "main"],
+        ["git", "add", "-A"],
+        ["git", *_GIT_ID, "commit", "-q", "-m", f"Create {name} from the design-kit starter"],
+    ):
+        code, out = await _run(cmd, dest, timeout=120)
+        if code != 0:
+            raise NewAppError(f"{' '.join(cmd[:2])} failed: {out.strip()[-300:]}")
+
+
 async def create(
     tenant_id: str,
     name: str,
@@ -211,8 +231,11 @@ async def create(
     item: str = "item",
     approved_by: str | None = None,
     register: bool = True,
+    github: bool | None = None,
 ) -> Created:
     """Create the app folder, commit it and (with *register*) register the project.
+
+    *github*: give the app a private GitHub repository; None = ``design_new_app_github``.
 
     Raises:
         NewAppError: bad name or path, the folder exists, or a step failed.
@@ -240,6 +263,7 @@ async def create(
         if n.get("kind") == "font_replaced"
     ]
 
+    with_repo = new_app_github.wanted(github)
     shutil.copytree(template_dir(), dest, ignore=shutil.ignore_patterns(*_SKIP))
     try:
         values = {"APP_NAME": name, "APP_SLUG": slug, "ITEM": item}
@@ -258,23 +282,24 @@ async def create(
         write_files(dest, house_rules.repo_files(house_rules.current(), name))
         # The code standards every agent and reviewer reads (services/dev/quality/standards.py).
         write_files(dest, {quality_standards.FILENAME: quality_standards.template(name)})
-        for cmd in (
-            ["git", "init", "-q", "-b", "main"],
-            ["git", "add", "-A"],
-            ["git", *_GIT_ID, "commit", "-q", "-m", f"Create {name} from the design-kit starter"],
-        ):
-            code, out = await _run(cmd, dest, timeout=120)
-            if code != 0:
-                raise NewAppError(f"{' '.join(cmd[:2])} failed: {out.strip()[-300:]}")
+        if with_repo:
+            new_app_github.write_ci(dest)
+        await _commit(dest, name)
     except Exception:
         shutil.rmtree(dest, ignore_errors=True)
         raise
+
+    git_url = (
+        await new_app_github.publish(dest, slug, description or name, _run, notes)
+        if with_repo
+        else None
+    )
 
     project = None
     if register:
         try:
             project = await get_project_registry().register(
-                tenant_id, registration(name, dest, description), approved_by=approved_by
+                tenant_id, registration(name, dest, description, git_url), approved_by=approved_by
             )
         except Exception as exc:
             # The folder stays (it is a valid app); only the registration failed.
