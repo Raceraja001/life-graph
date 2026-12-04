@@ -570,6 +570,9 @@ def _row_dict(r: DevOutcomeLog) -> dict[str, Any]:
         "billing": (r.properties or {}).get("billing"),
         "team_retry": (r.properties or {}).get("team_retry"),
         "undispatched": bool((r.properties or {}).get("undispatched")),
+        # Stage 1 of local coding and resident model swap waits (ladder_steps).
+        "local_scope": (r.properties or {}).get("local_scope"),
+        "swap_waits": list((r.properties or {}).get("swap_waits") or []),
         "duration_ms": r.duration_ms,
         "cost_usd": r.cost_usd,
         "shadow": {"tier": r.shadow_tier, "reasons": list(r.shadow_reasons or [])},

@@ -13,7 +13,8 @@ measurement only", items 4 and 6, and 02-study-c-analysis.md:
   (Horvitz-Thompson), and the interval uses the Kish effective n.
 * :func:`measures` -- what the "Model routing" card shows over outcome rows:
   top-tier share, escalation rate, blocked-climb rate, shadow agreement and
-  cost per kept change (notional $ and GPU-minutes, kept apart).
+  cost per kept change (notional $ and GPU-minutes, kept apart), and
+  :func:`local_vs_claude` (local starts against Claude starts).
 
 Standard statistics, our own code. Nothing here routes.
 """
@@ -111,6 +112,52 @@ def owner_keep_rate(rows: list[dict[str, Any]]) -> dict[str, Any]:
     )
 
 
+#: Start drivers grouped for the local-versus-Claude split.
+_START_GROUPS = {"local": "local", "claude_code": "claude"}
+
+
+def _landed(row: dict[str, Any]) -> bool:
+    return row.get("outcome") == "landed" or row.get("owner_decision") == "merged"
+
+
+def local_vs_claude(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Runs that started on the local driver against those that started on Claude.
+
+    Per group: success (landed or merged) as a rate with its n, how many of
+    the local starts climbed to Claude, average rounds, notional cost,
+    minutes, and the swap waits seen (race-app reap48 stage 1, 2026-12-04).
+    """
+    out: dict[str, Any] = {}
+    for group in ("local", "claude"):
+        mine = [
+            r
+            for r in rows
+            if _START_GROUPS.get((r.get("start") or {}).get("driver") or "") == group
+            and not r.get("undispatched")
+        ]
+        n = len(mine)
+        rounds = [int(r.get("rounds_used") or 0) for r in mine]
+        entry: dict[str, Any] = {
+            "dispatched": n,
+            "success": rate(sum(1 for r in mine if _landed(r)), n),
+            "avg_rounds": round(sum(rounds) / n, 2) if n else None,
+            "cost_usd": round(sum(float(r.get("cost_usd") or 0.0) for r in mine), 4),
+            "minutes": round(sum(float(r.get("duration_ms") or 0) for r in mine) / 60000, 1),
+        }
+        if group == "local":
+            climbed = [
+                r for r in mine if ((r.get("final") or {}).get("driver") or "local") != "local"
+            ]
+            entry["climbed"] = len(climbed)
+            entry["climbed_landed"] = sum(1 for r in climbed if _landed(r))
+            entry["landed_locally"] = sum(
+                1 for r in mine if _landed(r) and (r.get("final") or {}).get("driver") == "local"
+            )
+            entry["swap_waits"] = sum(len(r.get("swap_waits") or []) for r in mine)
+        out[group] = entry
+    return out
+
+
 def measures(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """The routing card's numbers over outcome rows (``outcome_log._row_dict``)."""
     ran = [r for r in rows if (r.get("start") or {}).get("driver") and not r.get("undispatched")]
@@ -148,6 +195,7 @@ def measures(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "pinned_share": rate(sum(1 for r in ran if r.get("pin_override")), n),
         "reverted": rate(sum(1 for r in ran if r.get("reverted")), landed),
         "keep_rate": keep,
+        "local_vs_claude": local_vs_claude(ran),
         "cost_per_kept": {
             "notional_usd": usd,
             "gpu_minutes": gpu,

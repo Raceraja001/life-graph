@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterator
 
 from life_graph.config import settings
-from life_graph.services.llm import local_runtime, vram_budget
+from life_graph.services.llm import local_runtime, resident_swap, vram_budget
 from life_graph.services.llm.fallback_pin import _allowed_fallbacks
 from life_graph.services.llm.health import LLMHealth
 
@@ -445,12 +445,68 @@ class ResilientLLM:
         call_model, target = vram_budget.litellm_target(model)
         if target:
             kwargs = {**kwargs, **target}
+            return await self._attempt_resident(model, call_model, messages, kwargs, t0)
+        return await self._call_once(model, call_model, messages, kwargs, t0)
+
+    async def _call_once(
+        self, model: str, call_model: str, messages: list[dict], kwargs: dict, t0: float
+    ) -> Any:
         resp = await litellm.acompletion(model=call_model, messages=messages, **kwargs)
         if kwargs.get("stream"):
             first_chunk = await resp.__anext__()
             await self._health.record_success(model, (time.monotonic() - t0) * 1000)
             return _rechain(first_chunk, resp)
         await self._health.record_success(model, (time.monotonic() - t0) * 1000)
+        return resp
+
+    async def _attempt_resident(
+        self, model: str, call_model: str, messages: list[dict], kwargs: dict, t0: float
+    ) -> Any:
+        """A call to the shared resident that rides out one model swap.
+
+        llama-swap swaps the resident out for another model it serves (about
+        80 s each way). A call that fails like a swap (services/llm/
+        resident_swap.is_swap_error) is retried once with
+        ``local_resident_swap_wait_seconds``; a call that only took long is
+        recorded. A failed retry raises, so a local run fails and the ladder
+        climbs to Claude.
+        """
+        slow = float(settings.local_resident_swap_log_seconds)
+        try:
+            resp = await self._call_once(model, call_model, messages, kwargs, t0)
+        except Exception as exc:  # noqa: BLE001 - re-raised unless it is a swap
+            if not resident_swap.is_swap_error(exc):
+                raise
+            first_error = f"{type(exc).__name__}: {exc}"
+            wait = float(settings.local_resident_swap_wait_seconds)
+            logger.warning(
+                "Resident %s failed like a model swap (%s); retrying once, up to %.0fs",
+                model,
+                first_error[:200],
+                wait,
+            )
+            retry_kwargs = {**kwargs, "timeout": max(wait, float(kwargs.get("timeout") or 0))}
+            try:
+                resp = await self._call_once(
+                    model, call_model, messages, retry_kwargs, time.monotonic()
+                )
+            except Exception as again:
+                resident_swap.note(
+                    model,
+                    waited_s=time.monotonic() - t0,
+                    outcome="failed",
+                    error=f"{type(again).__name__}: {again}",
+                )
+                raise
+            resident_swap.note(
+                model, waited_s=time.monotonic() - t0, outcome="retried_ok", error=first_error
+            )
+            return resp
+        took = time.monotonic() - t0
+        # Time to the first chunk only means "waited" on a stream; a whole
+        # non-streamed answer can take that long by itself.
+        if kwargs.get("stream") and slow > 0 and took >= slow:
+            resident_swap.note(model, waited_s=took, outcome="slow")
         return resp
 
     async def acompletion(

@@ -80,6 +80,11 @@ async def build(
             "skills", collect.skills_facts(session, tenant_id, since), {"changes": [], "acks": []}
         )
         quality = await _safe("quality trends", collect.quality_facts(session, tenant_id), [])
+        local_coding = (
+            await _safe("local coding", collect.local_coding_facts(session, tenant_id, since), None)
+            if settings.driver_local_coding_enabled
+            else None
+        )
     breakers = collect.breaker_facts(
         await _safe("breakers", auto.list_breakers(tenant_id), []), since
     )
@@ -119,6 +124,7 @@ async def build(
         "agent_prs": agent_prs,
         "skills": skills,
         "quality": quality,
+        "local_coding": local_coding,
     }
     words = compose(facts)
     return {
@@ -137,6 +143,7 @@ async def build(
         "agent_prs": agent_prs,
         "skills": skills,
         "quality": quality,
+        "local_coding": local_coding,
         "delivered": False,
     }
 

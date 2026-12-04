@@ -108,6 +108,20 @@ LOCAL_MODEL_REGISTRY: dict[str, LocalModelSpec] = {
         context_window=16384,
         notes="qwen2.5-coder:14b's weights with a tool-call template (a second copy in Ollama).",
     ),
+    # The shared resident since 2026-12-04 (owner said yes to reap48 for local
+    # coding): Qwen3.6-35B-A3B REAP-48 on llama-swap (:11435), 3B active, native
+    # tool calls 20/20. Measured 13.5 GB beside bge-m3 (15.2 of 16.3 GB total).
+    # Keyed "reap48:latest" because vram_budget.bare_name() adds ":latest";
+    # the server alias is plain "reap48". 2 slots share the 262k KV cache.
+    # race-app docs/research/2026-12-04-reap48-local-model-test.md.
+    "reap48:latest": LocalModelSpec(
+        model_id="reap48",
+        capabilities=frozenset({"coding", "tools", "reasoning"}),
+        vram_gb=13.5,
+        disk_gb=13.0,
+        context_window=131072,
+        notes="Shared resident on llama-swap; a qwen35-* request swaps it out (~80 s each way).",
+    ),
     "gpt-oss:20b": LocalModelSpec(
         model_id="gpt-oss:20b",
         capabilities=frozenset({"coding", "reasoning"}),

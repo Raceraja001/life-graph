@@ -2163,3 +2163,43 @@ coding. All code goes to claude_code. Non-coding local uses stay on the resident
 ### Settings
 
 `driver_local_coding_enabled` (default true; prod false).
+
+## Local coding on reap48, stage 1 (owner decision 2026-12-04)
+
+The owner said yes to reap48 (Qwen3.6-35B-A3B REAP-48 on llama-swap, :11435) for
+local coding. It made 20/20 native tool calls and passed the real driver loop end
+to end (race-app docs/research/2026-12-04-reap48-local-model-test.md). Prod:
+resident `resident/reap48` (registry key `reap48:latest`, 13.5 GB, coding + tools),
+`local_vram_budget_gb` 14 (nothing else local fits beside it), ladder
+`local:resident/reap48, claude_code`, tests start rung `local:resident/reap48`.
+
+- **Stage-1 scope** (`driver_local_coding_scope=stage1`,
+  `drivers/escalation.stage1_scope`, `ladder_steps._stage1_floor`). On the local
+  driver a code task starts locally only when it is a test-writing task, or a small
+  change: 1 to `driver_local_stage1_max_files` (2) named files and an instruction of at
+  most `driver_local_stage1_max_chars` (600; no line count is planned before a run),
+  no protected path and no recent failure. Everything else, a local pin included,
+  starts on the next non-local rung (Claude), without the top-rung cap. An arena
+  racer is never moved. The verdict is `properties.local_scope` in the outcome log.
+- **Any local failure climbs.** A local run that fails its checks climbs one rung as
+  before; under stage 1 the top-rung cap does not hold a climb off the local driver,
+  and a local pin may climb. A local run that fails outright (error, no edit,
+  timeout, the resident swapped out) is not left to fail: `_retry_failed_local`
+  climbs and runs the task once more on Claude, with the local attempt's work left
+  in the tree. Every gate still applies to the result.
+- **Swap safety** (`services/llm/resident_swap.py`). llama-swap unloads reap48 for a
+  `qwen35-*` request, ~80 s each way. A resident call that fails like a swap (timeout,
+  502/503/504, connection error) is retried once with
+  `local_resident_swap_wait_seconds` (240); a streamed call slower than
+  `local_resident_swap_log_seconds` (30) to its first chunk is recorded. Waits land
+  in the outcome row as `properties.swap_waits`.
+- **Measuring.** `summary.measures.local_vs_claude` (routing card): per start driver,
+  success with its n and interval, climbed, average rounds, cost, minutes, swap
+  waits. The morning report adds "Local coding: N tasks started locally, X landed
+  (Y without Claude), Z climbed to Claude".
+
+### Settings
+
+`driver_local_coding_scope` (`all` | `stage1`, default `all`; prod `stage1`),
+`driver_local_stage1_max_files` (2), `driver_local_stage1_max_chars` (600),
+`local_resident_swap_wait_seconds` (240), `local_resident_swap_log_seconds` (30).
