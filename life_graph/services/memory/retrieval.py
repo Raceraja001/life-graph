@@ -65,10 +65,53 @@ SCHEMA = {
 }
 
 
+async def _rerank_candidates(question: str, contents: list[str]) -> list[tuple[int, float]] | None:
+    """Score *contents* via local cross-encoder HTTP reranker; None if disabled or unreachable."""
+    from life_graph.config import settings
+
+    url = (getattr(settings, "memory_reranker_url", "") or "").strip()
+    if not url or not contents:
+        return None
+    try:
+        import httpx
+
+        docs = [" ".join(c.split())[:400] for c in contents]
+        async with httpx.AsyncClient(timeout=2.5) as client:
+            resp = await client.post(url, json={"query": question, "documents": docs})
+            if resp.status_code != 200:
+                return None
+            results = resp.json().get("results") or []
+            return [
+                (int(item["index"]), float(item["relevance_score"]))
+                for item in results
+                if isinstance(item.get("index"), int) and 0 <= int(item["index"]) < len(contents)
+            ]
+    except Exception:
+        logger.debug("Cross-encoder reranker unavailable; falling back to LLM judge", exc_info=True)
+        return None
+
+
 async def judge(question: str, contents: list[str]) -> list[int] | None:
     """Indexes (0-based) of the contents that help answer, best first; None if the model failed."""
     from life_graph.config import settings
     from life_graph.runtime import get_lm_client
+
+    # Stage 1: fast local multilingual cross-encoder (bge-reranker-v2-m3 INT8 ONNX, ~60-250ms, 0 VRAM).
+    index_map: list[int] | None = None
+    ranked = await _rerank_candidates(question, contents)
+    if ranked:
+        accept = float(getattr(settings, "memory_reranker_accept", 0.05))
+        reject = float(getattr(settings, "memory_reranker_reject", 0.0005))
+        top_k = max(1, int(getattr(settings, "memory_reranker_top_k", 6)))
+        max_score = ranked[0][1]
+        if max_score < reject:
+            return []
+        strong = [idx for idx, score in ranked if score >= accept]
+        if strong:
+            return strong
+        # Ambiguous band: hand only the top-K BGE-ranked candidates to the LLM judge.
+        index_map = [idx for idx, _ in ranked[:top_k]]
+        contents = [contents[i] for i in index_map]
 
     listing = "\n".join(f"{i + 1}. {' '.join(c.split())[:300]}" for i, c in enumerate(contents))
     reply = await get_lm_client().chat_local_only(
@@ -87,8 +130,10 @@ async def judge(question: str, contents: list[str]) -> list[int] | None:
         return None
     out: list[int] = []
     for n in picked:
-        if isinstance(n, int) and 1 <= n <= len(contents) and n - 1 not in out:
-            out.append(n - 1)
+        if isinstance(n, int) and 1 <= n <= len(contents):
+            mapped = index_map[n - 1] if index_map is not None else n - 1
+            if mapped not in out:
+                out.append(mapped)
     return out
 
 

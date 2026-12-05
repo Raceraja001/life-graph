@@ -79,6 +79,12 @@ class MemorySettings(BaseModel):
     # reloaded one (~15 s, measured 2026-10-22). The same model, already
     # loaded, judges in ~0.3 s.
     memory_judge_model: str = ""
+    # Local cross-encoder HTTP reranker (e.g. vector-engine bge-reranker-v2-m3 INT8 ONNX).
+    # Empty disables HTTP reranking and uses the LLM judge directly.
+    memory_reranker_url: str = ""
+    memory_reranker_accept: float = 0.05
+    memory_reranker_reject: float = 0.0005
+    memory_reranker_top_k: int = 6
     # Nothing is forgotten, only further away (services/memory/tiers.py): when
     # no active memory answers, or the question is about the past, archived and
     # replaced memories are searched too, and say so.

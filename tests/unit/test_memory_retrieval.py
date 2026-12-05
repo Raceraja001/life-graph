@@ -158,3 +158,56 @@ async def test_an_about_question_gets_the_entitys_memories_unjudged(monkeypatch)
     client = _wire(monkeypatch, '{"relevant": []}', hits=[])
     assert await retrieve("tell me everything you know about Dify") == [decision]
     assert client.calls == []  # the judge was not asked
+
+
+# --- Stage 1: the optional local cross-encoder reranker (memory_reranker_url) ---
+
+
+def _rerank(monkeypatch, ranked):
+    import life_graph.services.memory.retrieval as r
+
+    async def fake(question, contents):
+        return ranked
+
+    monkeypatch.setattr(r, "_rerank_candidates", fake)
+
+
+async def test_without_a_reranker_the_judge_decides_alone(monkeypatch):
+    client = _wire(monkeypatch, '{"relevant": [2]}')
+    assert await judge("q?", ["a", "b"]) == [1]
+    assert len(client.calls) == 1
+
+
+async def test_strong_reranker_scores_skip_the_llm_judge(monkeypatch):
+    client = _wire(monkeypatch, '{"relevant": [1]}')
+    _rerank(monkeypatch, [(2, 0.9), (0, 0.2), (1, 0.01)])
+    assert await judge("q?", ["a", "b", "c"]) == [2, 0]
+    assert client.calls == []
+
+
+async def test_all_scores_under_reject_means_nothing_helps(monkeypatch):
+    client = _wire(monkeypatch, '{"relevant": [1]}')
+    _rerank(monkeypatch, [(0, 0.0001), (1, 0.00001)])
+    assert await judge("q?", ["a", "b"]) == []
+    assert client.calls == []
+
+
+async def test_ambiguous_scores_send_the_top_k_to_the_judge_and_map_back(monkeypatch):
+    from life_graph.config import settings
+
+    monkeypatch.setattr(settings, "memory_reranker_top_k", 2, raising=False)
+    client = _wire(monkeypatch, '{"relevant": [2, 1]}')
+    _rerank(monkeypatch, [(3, 0.01), (1, 0.005), (0, 0.001)])
+    assert await judge("q?", ["a", "b", "c", "d"]) == [1, 3]
+    listing = client.calls[0][0][-1]["content"]
+    assert "1. d" in listing and "2. b" in listing and "3." not in listing
+
+
+async def test_an_unset_or_unreachable_reranker_url_returns_none(monkeypatch):
+    from life_graph.config import settings
+    from life_graph.services.memory.retrieval import _rerank_candidates
+
+    monkeypatch.setattr(settings, "memory_reranker_url", "", raising=False)
+    assert await _rerank_candidates("q", ["a"]) is None
+    monkeypatch.setattr(settings, "memory_reranker_url", "http://127.0.0.1:9/rerank", raising=False)
+    assert await _rerank_candidates("q", ["a"]) is None
