@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-05 06:27 UTC` from `master` @ `34a0dd2`
+Generated `2026-12-05 08:26 UTC` from `master` @ `d92412d`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-05 06:27 UTC` from `master` @ `34a0dd2`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **44** |
-| Config settings | **470** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8198** in 807 files |
+| Config settings | **474** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8203** in 807 files |
 | Dashboard pages | **23** |
-| Python | 695 files, 206,840 lines |
+| Python | 695 files, 206,893 lines |
 
 ---
 
@@ -1189,16 +1189,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 636 | 7103 |
+| `tests/unit/` | 636 | 7108 |
 | `tests/integration/` | 170 | 1083 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **807** | **8198** |
+| **total** | **807** | **8203** |
 
 ---
 
 ## Configuration
 
-470 settings, all overridable by environment variable.
+474 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1257,6 +1257,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_PENDING_MEMORY_EXPIRY_DAYS` | `14` |
 | `LIFE_GRAPH_MEMORY_START_AT` | `''` |
 | `LIFE_GRAPH_MEMORY_JUDGE_MODEL` | `''` |
+| `LIFE_GRAPH_MEMORY_RERANKER_URL` | `''` |
+| `LIFE_GRAPH_MEMORY_RERANKER_ACCEPT` | `0.05` |
+| `LIFE_GRAPH_MEMORY_RERANKER_REJECT` | `0.0005` |
+| `LIFE_GRAPH_MEMORY_RERANKER_TOP_K` | `6` |
 | `LIFE_GRAPH_MEMORY_COLD_TIER` | `True` |
 | `LIFE_GRAPH_MEMORY_LINKS` | `True` |
 | `LIFE_GRAPH_MEMORY_STRENGTH_RANK` | `False` |
