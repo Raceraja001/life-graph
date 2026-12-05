@@ -99,6 +99,16 @@ def test_a_resident_id_must_name_the_resident_model_on_a_configured_server(resid
     assert not verdict.allowed and "local_resident_api_base" in verdict.reason
 
 
+def test_the_think_alias_of_the_resident_is_the_same_loaded_model(resident, monkeypatch):
+    """llama-swap serves ``<resident>-think`` from the same weights (thinking mode)."""
+    monkeypatch.setattr(settings, "local_resident_model", "reap48")
+    monkeypatch.setattr(settings, "local_vram_budget_gb", 14.0)
+    assert vb.check("resident/reap48").allowed
+    assert vb.check("resident/reap48-think").allowed
+    assert not vb.check("resident/reap48-fast").allowed
+    assert not vb.check("resident/qwen35-256k").allowed
+
+
 def test_panel_room_leaves_space_for_the_embedder(resident, monkeypatch):
     assert vb.room_gb() == pytest.approx(0.5)  # 10 - 9.5
     assert vb.panel_room_gb() == pytest.approx(-0.9)  # minus bge-m3 1.4
