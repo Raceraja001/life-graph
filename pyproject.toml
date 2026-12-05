@@ -88,7 +88,7 @@ dependencies = [
     # LM Studio and OpenRouter), lazily but with no ImportError guard. It only
     # ever arrived transitively through litellm; declared so a change in
     # litellm's own requirements cannot remove it from under us.
-    "openai>=1.40,<3",
+    "openai>=1.40,<4",
     # Powers the diff-reading second-opinion reviewer (services/dev/pr_agent_review.py)
     # -- a real driver dispatch, not a dev-only tool, so this is a runtime
     # dependency like litellm above, not the `dev` extra pip-audit lives in.
