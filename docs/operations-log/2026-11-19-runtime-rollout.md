@@ -1047,3 +1047,31 @@ Zero-tolerance counts are all 0.
 **Rollback:** delete the line, run `./dev.sh restart`, then restart `life-graph-dev-runner.service`.
 
 **Measure:** around 2026-12-06, run `scripts/shadow_context_structure.py --tenant raja --since 7`: timeout rate, dropped share, recall-mode vs default item counts.
+
+## D41 — 2026-12-05: third ingestion flag on in prod, `ingest_typed_links`
+
+**Owner:** "proceed", on the plan that the date-flag counts decide the next flag. The classifier was updated by the owner to allow the `.env` edit.
+
+**Measured first.** `scripts/shadow_context_structure.py --tenant raja --since 2026-11-28`:
+- 30 memories created since `ingest_world_time` and `ingest_world_end` went on.
+- 1 has `properties.world_time` (day precision, from the source text).
+- 0 have a supersession end.
+- 0 errors.
+
+The rules are conservative and rarely fire. Nothing wrong was seen, so the next flag goes on, one at a time as agreed.
+
+**Done:**
+- `.env` backed up to `~/life-graph-backups/env-ingest-typed-links-20261205`, then `LIFE_GRAPH_INGEST_TYPED_LINKS=true` added. No dev task was running.
+- `./dev.sh restart`, then `systemctl --user restart life-graph-dev-runner.service`. `dev.sh` does not restart the worker.
+- **Confirmed:**
+  - the running API and worker both carry the flag;
+  - settings: `ingest_typed_links`, `ingest_world_time` and `ingest_world_end` are True; slot pairing, supersession tiers and decision lifecycle are still False;
+  - `context_precision_mode` is `''`;
+  - health 200, all three units active, 0 errors in the API and worker logs.
+
+**Rollback:** delete the line, run `./dev.sh restart`, then restart the worker. Links already written stay in `memory_links`, under the `extraction:` reason.
+
+**Measure:** around 2026-12-12, with `shadow_context_structure.py` (extraction links by type, relations per turn).
+
+**Also on 2026-12-05:**
+- The three `OverGpuBudgetError` task failures logged on 2026-12-03 were not owner messages. All of raja's Jarvis turns since 2026-12-01 completed, and the failed rows are gone. No fix needed.
