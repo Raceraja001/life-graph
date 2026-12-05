@@ -122,6 +122,14 @@ LOCAL_MODEL_REGISTRY: dict[str, LocalModelSpec] = {
         context_window=131072,
         notes="Shared resident on llama-swap; a qwen35-* request swaps it out (~80 s each way).",
     ),
+    "reap48-think:latest": LocalModelSpec(
+        model_id="reap48-think",
+        capabilities=frozenset({"coding", "tools", "reasoning"}),
+        vram_gb=13.5,
+        disk_gb=13.0,
+        context_window=131072,
+        notes="0ms thinking-mode alias for shared resident reap48 on llama-swap (same loaded weights).",
+    ),
     "gpt-oss:20b": LocalModelSpec(
         model_id="gpt-oss:20b",
         capabilities=frozenset({"coding", "reasoning"}),

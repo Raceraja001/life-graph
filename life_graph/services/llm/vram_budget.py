@@ -160,7 +160,8 @@ def check(model: str | None, *, where: str = "", room: float | None = None) -> V
                 m, "no shared resident server (local_resident_api_base)", where, None, None
             )
         want = bare_name(settings.local_resident_model)
-        if bare_name(m) != want:
+        think_alias = bare_name(f"{settings.local_resident_model.strip()}-think")
+        if bare_name(m) not in (want, think_alias):
             return _refuse(
                 m, f"the resident server serves {want}, not {bare_name(m)}", where, None, None
             )
