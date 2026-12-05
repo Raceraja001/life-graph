@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-04 08:03 UTC` from `master` @ `e77bd14`
+Generated `2026-12-05 03:00 UTC` from `master` @ `abd6812`
 
 ---
 
@@ -16,7 +16,7 @@ Generated `2026-12-04 08:03 UTC` from `master` @ `e77bd14`
 
 | | |
 |---|---|
-| HTTP operations | **484** across 421 paths, 52 tags |
+| HTTP operations | **485** across 422 paths, 52 tags |
 | Database tables | **108** |
 | Migrations | **76** (head: `076_quality_trends_audits`) |
 | Event types | **96** |
@@ -24,15 +24,15 @@ Generated `2026-12-04 08:03 UTC` from `master` @ `e77bd14`
 | Agent tools | **15** |
 | Scheduled jobs | **44** |
 | Config settings | **470** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8188** in 805 files |
+| Test functions | **8197** in 807 files |
 | Dashboard pages | **23** |
-| Python | 692 files, 206,429 lines |
+| Python | 695 files, 206,831 lines |
 
 ---
 
 ## HTTP API
 
-484 operations, grouped by OpenAPI tag.
+485 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -210,7 +210,7 @@ Generated `2026-12-04 08:03 UTC` from `master` @ `e77bd14`
 | POST | `/api/v1/jarvis/voice` | Speak to Jarvis: audio in, spoken reply out |
 | POST | `/api/v1/jarvis/warm` | Get Jarvis's local model ready |
 
-### `kernel` — 33
+### `kernel` — 34
 
 | Method | Path | Summary |
 |---|---|---|
@@ -232,6 +232,7 @@ Generated `2026-12-04 08:03 UTC` from `master` @ `e77bd14`
 | GET | `/api/v1/kernel/projects/{project_id}` | Get project details |
 | PATCH | `/api/v1/kernel/projects/{project_id}` | Update project settings |
 | POST | `/api/v1/kernel/projects/{project_id}/learn` | Learn a project's conventions into preferences (background job) |
+| GET | `/api/v1/kernel/projects/{project_id}/overview` | One product's page: tasks, spec, security, cost |
 | POST | `/api/v1/kernel/projects/{project_id}/scan` | Re-scan a project |
 | GET | `/api/v1/kernel/reports/morning` | The latest morning report, or a short history of them |
 | POST | `/api/v1/kernel/reports/morning/run` | Build, store and send a morning report now |
@@ -1188,10 +1189,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 635 | 7094 |
-| `tests/integration/` | 169 | 1082 |
+| `tests/unit/` | 636 | 7102 |
+| `tests/integration/` | 170 | 1083 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **805** | **8188** |
+| **total** | **807** | **8197** |
 
 ---
 
