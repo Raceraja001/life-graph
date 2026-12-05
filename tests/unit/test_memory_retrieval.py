@@ -166,7 +166,7 @@ async def test_an_about_question_gets_the_entitys_memories_unjudged(monkeypatch)
 def _rerank(monkeypatch, ranked):
     import life_graph.services.memory.retrieval as r
 
-    async def fake(question, contents):
+    async def fake(question, contents, url):
         return ranked
 
     monkeypatch.setattr(r, "_rerank_candidates", fake)
@@ -204,10 +204,7 @@ async def test_ambiguous_scores_send_the_top_k_to_the_judge_and_map_back(monkeyp
 
 
 async def test_an_unset_or_unreachable_reranker_url_returns_none(monkeypatch):
-    from life_graph.config import settings
     from life_graph.services.memory.retrieval import _rerank_candidates
 
-    monkeypatch.setattr(settings, "memory_reranker_url", "", raising=False)
-    assert await _rerank_candidates("q", ["a"]) is None
-    monkeypatch.setattr(settings, "memory_reranker_url", "http://127.0.0.1:9/rerank", raising=False)
-    assert await _rerank_candidates("q", ["a"]) is None
+    assert await _rerank_candidates("q", ["a"], "") is None
+    assert await _rerank_candidates("q", ["a"], "http://127.0.0.1:9/rerank") is None

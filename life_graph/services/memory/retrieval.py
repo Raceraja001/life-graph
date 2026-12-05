@@ -65,11 +65,11 @@ SCHEMA = {
 }
 
 
-async def _rerank_candidates(question: str, contents: list[str]) -> list[tuple[int, float]] | None:
+async def _rerank_candidates(
+    question: str, contents: list[str], url: str
+) -> list[tuple[int, float]] | None:
     """Score *contents* via local cross-encoder HTTP reranker; None if disabled or unreachable."""
-    from life_graph.config import settings
-
-    url = (getattr(settings, "memory_reranker_url", "") or "").strip()
+    url = (url or "").strip()
     if not url or not contents:
         return None
     try:
@@ -98,7 +98,9 @@ async def judge(question: str, contents: list[str]) -> list[int] | None:
 
     # Stage 1: fast local multilingual cross-encoder (bge-reranker-v2-m3 INT8 ONNX, ~60-250ms, 0 VRAM).
     index_map: list[int] | None = None
-    ranked = await _rerank_candidates(question, contents)
+    ranked = await _rerank_candidates(
+        question, contents, getattr(settings, "memory_reranker_url", "")
+    )
     if ranked:
         accept = float(getattr(settings, "memory_reranker_accept", 0.05))
         reject = float(getattr(settings, "memory_reranker_reject", 0.0005))
