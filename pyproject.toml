@@ -204,7 +204,7 @@ local-nlp = [
 # running somewhere less contained. The unit suite needs none of it — it
 # injects a transport.
 browser-sandbox = [
-    "playwright==1.65.2",
+    "playwright==1.65.3",
 ]
 dev = [
     "pytest>=8.2",
