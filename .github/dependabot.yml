@@ -27,6 +27,12 @@ updates:
     groups:
       dashboard-minor-and-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # @types/node must match the Node major the dashboard runs on (Node 22:
+      # CI setup-node and dashboard/Dockerfile node:22-alpine). Bump it by hand
+      # together with the runtime.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/sdks/typescript"
