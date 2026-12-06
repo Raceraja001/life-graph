@@ -91,28 +91,41 @@ async def _rerank_candidates(
         return None
 
 
+def reranked_order(ranked: list[tuple[int, float]], n: int) -> list[int]:
+    """All *n* indexes, the reranked ones first by score (ties by index), then any it left out.
+
+    Every candidate stays: a reranker answer that skips an index, repeats one
+    or names one out of range changes only the order, never the set.
+    """
+    seen: set[int] = set()
+    order: list[int] = []
+    for idx, _score in sorted(ranked, key=lambda p: (-p[1], p[0])):
+        if 0 <= idx < n and idx not in seen:
+            seen.add(idx)
+            order.append(idx)
+    order.extend(i for i in range(n) if i not in seen)
+    return order
+
+
 async def judge(question: str, contents: list[str]) -> list[int] | None:
     """Indexes (0-based) of the contents that help answer, best first; None if the model failed."""
     from life_graph.config import settings
     from life_graph.runtime import get_lm_client
 
-    # Stage 1: fast local multilingual cross-encoder (bge-reranker-v2-m3 INT8 ONNX, ~60-250ms, 0 VRAM).
+    # Stage 1 (optional): the local cross-encoder (bge-reranker-v2-m3 INT8 ONNX,
+    # CPU) only ORDERS the candidates, best first; the LLM judge still sees
+    # every one and alone decides what helps. It never rejects, accepts or
+    # truncates on a score: it scores first-person questions against the
+    # owner's own facts near zero ("How do I take my coffee?" 0.0008 against
+    # the note that answers it), and on the M8 synthetic set its reject/accept/
+    # top-K rule (#567) let only 41 of 59 required memories reach the reply,
+    # 7 of 38 questions none at all (2026-12-06, D42).
     index_map: list[int] | None = None
     ranked = await _rerank_candidates(
         question, contents, getattr(settings, "memory_reranker_url", "")
     )
     if ranked:
-        accept = float(getattr(settings, "memory_reranker_accept", 0.05))
-        reject = float(getattr(settings, "memory_reranker_reject", 0.0005))
-        top_k = max(1, int(getattr(settings, "memory_reranker_top_k", 6)))
-        max_score = ranked[0][1]
-        if max_score < reject:
-            return []
-        strong = [idx for idx, score in ranked if score >= accept]
-        if strong:
-            return strong
-        # Ambiguous band: hand only the top-K BGE-ranked candidates to the LLM judge.
-        index_map = [idx for idx, _ in ranked[:top_k]]
+        index_map = reranked_order(ranked, len(contents))
         contents = [contents[i] for i in index_map]
 
     listing = "\n".join(f"{i + 1}. {' '.join(c.split())[:300]}" for i, c in enumerate(contents))

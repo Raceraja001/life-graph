@@ -178,29 +178,53 @@ async def test_without_a_reranker_the_judge_decides_alone(monkeypatch):
     assert len(client.calls) == 1
 
 
-async def test_strong_reranker_scores_skip_the_llm_judge(monkeypatch):
-    client = _wire(monkeypatch, '{"relevant": [1]}')
+def _listing(client) -> str:
+    return client.calls[0][0][-1]["content"]
+
+
+async def test_the_reranker_only_orders_and_the_judge_sees_every_candidate(monkeypatch):
+    client = _wire(monkeypatch, '{"relevant": [1, 3]}')
     _rerank(monkeypatch, [(2, 0.9), (0, 0.2), (1, 0.01)])
-    assert await judge("q?", ["a", "b", "c"]) == [2, 0]
-    assert client.calls == []
+    # The judge saw c, a, b (reranked order) and picked 1 and 3: c and b.
+    assert await judge("q?", ["a", "b", "c"]) == [2, 1]
+    listing = _listing(client)
+    assert "1. c" in listing and "2. a" in listing and "3. b" in listing
 
 
-async def test_all_scores_under_reject_means_nothing_helps(monkeypatch):
+async def test_strong_scores_no_longer_skip_the_judge(monkeypatch):
+    """Before D42 a score >= accept returned those items unjudged and dropped the rest."""
+    client = _wire(monkeypatch, '{"relevant": [2]}')
+    _rerank(monkeypatch, [(0, 0.99), (1, 0.0001)])
+    assert await judge("q?", ["strong", "the real answer"]) == [1]
+    assert len(client.calls) == 1
+
+
+async def test_scores_all_near_zero_still_reach_the_judge(monkeypatch):
+    """Before D42 a best score under reject returned [] with no judge: the
+    reranker scores first-person questions against the owner's facts near zero."""
     client = _wire(monkeypatch, '{"relevant": [1]}')
     _rerank(monkeypatch, [(0, 0.0001), (1, 0.00001)])
-    assert await judge("q?", ["a", "b"]) == []
-    assert client.calls == []
+    assert await judge("How do I take my coffee?", ["I take my coffee black", "x"]) == [0]
+    assert len(client.calls) == 1
 
 
-async def test_ambiguous_scores_send_the_top_k_to_the_judge_and_map_back(monkeypatch):
+async def test_no_candidate_is_cut_by_a_top_k(monkeypatch):
     from life_graph.config import settings
 
     monkeypatch.setattr(settings, "memory_reranker_top_k", 2, raising=False)
-    client = _wire(monkeypatch, '{"relevant": [2, 1]}')
+    client = _wire(monkeypatch, '{"relevant": [4]}')
     _rerank(monkeypatch, [(3, 0.01), (1, 0.005), (0, 0.001)])
-    assert await judge("q?", ["a", "b", "c", "d"]) == [1, 3]
-    listing = client.calls[0][0][-1]["content"]
-    assert "1. d" in listing and "2. b" in listing and "3." not in listing
+    # Order d, b, a, then c (left out by the reranker, kept last); the judge picks 4 = c.
+    assert await judge("q?", ["a", "b", "c", "d"]) == [2]
+    listing = _listing(client)
+    assert "1. d" in listing and "2. b" in listing and "3. a" in listing and "4. c" in listing
+
+
+def test_reranked_order_keeps_every_index_once():
+    from life_graph.services.memory.retrieval import reranked_order
+
+    assert reranked_order([(2, 0.5), (0, 0.5), (9, 1.0), (2, 0.1)], 4) == [0, 2, 1, 3]
+    assert reranked_order([], 3) == [0, 1, 2]
 
 
 async def test_an_unset_or_unreachable_reranker_url_returns_none(monkeypatch):
