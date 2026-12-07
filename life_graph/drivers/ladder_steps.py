@@ -28,6 +28,7 @@ from life_graph.autonomy.kill_switch import autonomy_stopped
 from life_graph.config import settings
 from life_graph.core.budget import BudgetCategory
 from life_graph.drivers import accounts_hook, climb_audit, escalation
+from life_graph.drivers.errors import ClaudePausedError
 from life_graph.drivers.registry import billing_of, driver_registry
 from life_graph.drivers.triage_step import log_record
 from life_graph.services.dev import outcome_log, task_events, test_target
@@ -121,6 +122,8 @@ def _reviews(run: _DispatchRun) -> tuple[list[dict[str, Any]], str]:
 def _final_outcome(run: _DispatchRun, error: BaseException | None) -> str:
     """landed | succeeded | no_changes | needs_human | parked | budget_denied | failed | error."""
     result = run.result
+    if isinstance(error, ClaudePausedError):
+        return "parked"  # back on the queue until Claude's login works
     if error is not None or result is None:
         return "error"
     md = result.metadata or {}

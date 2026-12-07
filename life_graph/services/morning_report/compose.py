@@ -94,6 +94,16 @@ def _breakers(br: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
         )
 
 
+def _models(down: list[dict[str, Any]], lines: list[str], needs: list[dict]) -> None:
+    """Coding models that are down now (services/dev/model_health.py)."""
+    if not down:
+        lines.append("Coding models: working.")
+    for m in down:
+        since = f" (since {m['since'][:16].replace('T', ' ')} UTC)" if m.get("since") else ""
+        lines.append(f"{m['title']}{since}.")
+        needs.append(_need("breaker", f"{m['title']}. {m['fix']}", m["key"]))
+
+
 def _health_checks(checks: list[dict], lines: list[str], needs: list[dict]) -> None:
     if not checks:
         lines.append("Health check: none ran.")
@@ -228,6 +238,8 @@ def compose(facts: dict[str, Any]) -> dict[str, Any]:
     _night_shift(facts, lines, needs)
     _questions(facts.get("questions") or [], needs)
     _breakers(facts["breakers"], lines, needs)
+    if "models_down" in facts:
+        _models(facts["models_down"], lines, needs)
     _write_caps(facts.get("write_caps") or [], lines)
     _health_checks(facts["health_checks"], lines, needs)
     rel = facts["releases"]

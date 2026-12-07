@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import select
 
 from life_graph.models.db import AgentTask, VerificationRun
-from life_graph.services.dev import acceptance, product_view
+from life_graph.services.dev import acceptance, product_spec_flow, product_view
 from life_graph.services.dev.tasks import (
     _approvals_by_task,
     _kind_filter,
@@ -134,6 +134,11 @@ async def project_overview(
     approvals = await _approvals_by_task(session, tenant_id, [str(r.id) for r in rows])
     tasks = [serialize(r, approvals.get(str(r.id), [])) for r in rows]
     runs = await _runs(session, tenant_id, list(rows))
+    # The spec writer's versions (not cut off by SCAN_LIMIT), newest first.
+    specs = [
+        product_spec_flow.view(t)
+        for t in await product_spec_flow.spec_tasks(session, tenant_id, pid)
+    ]
     path = str(project.get("path") or "")
     repo, tags = await asyncio.gather(
         asyncio.to_thread(product_view.repo_url, path),
@@ -142,11 +147,17 @@ async def project_overview(
     models = product_view.by_model(tasks)
     return {
         "project": {**product_view.header(project), "repo_url": repo},
-        "spec": _spec(tasks),
+        "spec": specs[0]
+        if specs
+        else _spec([t for t in tasks if t["task_type"] != "product_spec"]),
+        # Every approved product spec, so a newer draft never hides what was agreed.
+        "approved_specs": [s for s in specs if s["status"] == product_spec_flow.APPROVED],
         "mockups": _mockups(tasks),
         "tasks": {
             "scanned": len(tasks),
-            "counts": product_view.task_counts([t for t in tasks if t["task_type"] != "plan"]),
+            "counts": product_view.task_counts(
+                [t for t in tasks if t["task_type"] not in ("plan", "product_spec")]
+            ),
             "recent": [_brief(t) for t in tasks[:limit]],
         },
         "plans": product_view.plan_progress(tasks)[:10],

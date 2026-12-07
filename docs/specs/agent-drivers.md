@@ -2203,3 +2203,18 @@ resident `resident/reap48` (registry key `reap48:latest`, 13.5 GB, coding + tool
 `driver_local_coding_scope` (`all` | `stage1`, default `all`; prod `stage1`),
 `driver_local_stage1_max_files` (2), `driver_local_stage1_max_chars` (600),
 `local_resident_swap_wait_seconds` (240), `local_resident_swap_log_seconds` (30).
+
+## Product specs: the spec writer (2026-12-07)
+
+`POST /kernel/projects/{id}/spec {idea}` queues one read-only `product_spec` dev task pinned to
+claude_code (`services/dev/product_spec_flow.py`). Its answer is checked by plain rules
+(`services/dev/product_spec.py`): testable criteria only, at most 3 open questions with a default
+each, and one rewrite (`drivers/product_spec_step.py`). Each version is its own task, with its state in
+`properties.product_spec` and the `AC-n` text in `result.metadata.spec`, so the conformance check
+reads it unchanged. AC numbers are never reused within a product.
+
+The `product_spec` approval is owner only. Reject needs the wanted changes and writes the next
+version. Approve records the version and drafts failing test stubs; it starts nothing. A later dev
+task names the criteria it must meet with `spec_criteria: ["AC-3"]` and is judged by their tests.
+`GET /kernel/projects/{id}/overview` returns `spec` (the newest version) and `approved_specs`.
+`{retry: true}` runs a failed version again; `{replace: true}` (owner only) drops a waiting one.

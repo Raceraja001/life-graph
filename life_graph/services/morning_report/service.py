@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from life_graph.config import settings
 from life_graph.services import sandbox_images
+from life_graph.services.dev import model_health
 from life_graph.services.dev.automation.clock import local_parts
 from life_graph.services.dev.automation.settings import parse_hhmm, tenant_zone
 from life_graph.services.dev.automation.store import SqlStore
@@ -89,9 +90,12 @@ async def build(
             if settings.driver_local_coding_enabled
             else None
         )
+    states = await _safe("breakers", auto.list_breakers(tenant_id), [])
+    # A model that is down has its own line: it is fixed, not reset.
     breakers = collect.breaker_facts(
-        await _safe("breakers", auto.list_breakers(tenant_id), []), since
+        [b for b in states if not b.key.startswith(model_health.KEY_PREFIX)], since
     )
+    models_down = model_health.report_facts(states)
     releases = await _safe(
         "releases", collect.release_facts(run, repo or sandbox_images.repo_dir(), since), []
     )
@@ -116,6 +120,7 @@ async def build(
         "failed_tasks": failed_tasks,
         "questions": collect.question_facts(tasks),
         "breakers": breakers,
+        "models_down": models_down,
         "write_caps": write_caps,
         "health_checks": checks,
         "releases": releases,
@@ -140,6 +145,7 @@ async def build(
         **words,
         "night_shift": counts,
         "breakers": breakers,
+        "models_down": models_down,
         "write_caps": write_caps,
         "health_checks": [{k: v for k, v in c.items() if k != "bad"} for c in checks],
         "releases": releases,

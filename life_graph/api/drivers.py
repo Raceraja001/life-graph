@@ -21,8 +21,8 @@ from life_graph.core.tenant import get_current_tenant_id
 from life_graph.drivers.escalation import configured_ladder
 from life_graph.drivers.registry import driver_registry
 from life_graph.services.dev import outcome_log as _outcome_log
+from life_graph.services.dev import product_spec_flow, ui_artifacts, ui_mockup
 from life_graph.services.dev import tasks as _dev_tasks
-from life_graph.services.dev import ui_artifacts, ui_mockup
 from life_graph.services.dev.continuation import ContinueError, continue_task
 from life_graph.services.dev.dependencies import DependencyError
 from life_graph.services.dev.review_stages import latest_per_stage
@@ -295,6 +295,15 @@ class DevTaskCreate(BaseModel):
     instruction: str = Field(..., min_length=5, max_length=8000)
     project_id: str = Field(..., description="Registered project to work in")
     persona_name: str = Field("code-fixer", description="A persona with a driver set")
+    spec_criteria: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+        description=(
+            "Acceptance criteria (AC-n) of the project's approved product spec this task must "
+            "satisfy: their tests are added to the instruction and judge the result. "
+            "Not used with plan_only."
+        ),
+    )
     spec_first: bool = Field(
         False,
         description=(
@@ -412,11 +421,21 @@ async def create_dev_task(body: DevTaskCreate, request: Request):
             status_code=400,
             detail=f"Persona {body.persona_name!r} has no driver and cannot run dev tasks",
         )
+    block: str = ""
+    bound: dict[str, Any] = {}
+    if body.spec_criteria and not body.plan_only:
+        try:
+            async with async_session() as session:
+                block, bound = await product_spec_flow.bind_criteria(
+                    session, tenant_id, body.project_id, body.spec_criteria
+                )
+        except product_spec_flow.SpecStateError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
         task = await dev_tasks.create_dev_task(
             async_session,
             tenant_id,
-            instruction=body.instruction,
+            instruction=body.instruction + block,
             project=project,
             persona_name=body.persona_name,
             task_type="plan" if body.plan_only else "code_change",
@@ -426,6 +445,7 @@ async def create_dev_task(body: DevTaskCreate, request: Request):
             timeout_seconds=body.timeout_seconds,
             properties={
                 "requested_by": resolver(request),
+                **bound,
                 **({"triage_requested": True} if body.triage else {}),
                 **({"mockup_first": body.mockup_first} if body.mockup_first is not None else {}),
                 # Team upgrades (2026-11-28): the plan's worker defaults.

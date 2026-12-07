@@ -38,7 +38,7 @@ from life_graph.config import settings
 from life_graph.core.budget import BudgetCategory
 from life_graph.core.events import EventBus, EventType
 from life_graph.drivers import escalation
-from life_graph.drivers.base import ContextPacket, DriverResult
+from life_graph.drivers.base import READ_ONLY_TASK_TYPES, ContextPacket, DriverResult
 from life_graph.drivers.context import ContextPacketBuilder
 from life_graph.drivers.continue_run import ContinueRunMixin
 from life_graph.drivers.dispatch_approvals import (  # noqa: F401  (re-exported)
@@ -52,7 +52,10 @@ from life_graph.drivers.dispatch_stats import (  # noqa: F401  (re-exported)
     DriverStatsMixin,
     _coerce_project_uuid,
 )
-from life_graph.drivers.errors import DispatchError  # noqa: F401  (re-exported)
+from life_graph.drivers.errors import (  # noqa: F401  (DispatchError: re-exported)
+    ClaudePausedError,
+    DispatchError,
+)
 from life_graph.drivers.execution_guard import (
     ExecutionCheckpointTracker,
     verify_independent_completion,
@@ -67,6 +70,7 @@ from life_graph.drivers.plan_spec import (  # noqa: F401  (re-exported)
     _parse_tasks,
     plan_only_prefix,
 )
+from life_graph.drivers.product_spec_step import ProductSpecMixin
 from life_graph.drivers.registry import driver_registry, selection_key
 from life_graph.drivers.review_stages import AutonomyRoundsMixin
 from life_graph.drivers.run_health import RunHealthMixin
@@ -302,6 +306,11 @@ SANDBOX_SETTINGS: tuple[str, ...] = (
 
 
 _CODE_CONTEXT_TIMEOUT_SECONDS = 30
+
+
+def _crashed(error: BaseException) -> bool:
+    """Whether *error* deserves a traceback: waiting for Claude's login is no crash."""
+    return not isinstance(error, ClaudePausedError)
 
 
 async def _code_context(workdir: Path, instruction: str) -> str:
@@ -543,6 +552,7 @@ class TaskDispatcher(
     SteeringMixin,
     TriageMixin,
     MockupMixin,
+    ProductSpecMixin,
 ):
     """Selects driver, enforces limits, runs verification, manages one-bounce.
 
@@ -783,7 +793,7 @@ class TaskDispatcher(
         except Exception as e:
             if owns_session:
                 await session.rollback()
-            logger.error("Dispatch failed for task %s: %s", task_id, e, exc_info=True)
+            logger.error("Dispatch failed for task %s: %s", task_id, e, exc_info=_crashed(e))
             await self._log_outcome(run, error=e)
             raise
         finally:
@@ -1099,7 +1109,7 @@ class TaskDispatcher(
             allowed = getattr(persona, "allowed_tools", None)
             packet.allowed_tools = list(allowed) if allowed is not None else None
             packet.persona_model = getattr(persona, "model", None) or None
-        if run.task_type == "plan":
+        if run.task_type in READ_ONLY_TASK_TYPES:
             # Prompting alone didn't hold (see _PLAN_ONLY_PREFIX); take
             # the write tools away too. An unscoped or write-only persona
             # still gets file_read, since a plan needs to read the code.
@@ -1156,9 +1166,11 @@ class TaskDispatcher(
         Autonomous dispatches are throttled/denied when the monthly budget
         is exhausted; interactive (user-initiated) tasks are never blocked.
         The cap governs paid API spend only: a run whose every model is
-        local (Ollama) cannot spend, so it is never denied.
+        local (Ollama) cannot spend, so it is never denied. A Claude run
+        while Claude's login is refused raises ClaudePausedError first.
         """
         driver = run.driver
+        await self._claude_gate(run, driver)
         # A run on a subscription account is billed to the plan, not dollars
         # (risk D4): its unattended runs are gated on window share by the
         # account hook, so the Governor's dollar cap does not apply. The
@@ -1560,6 +1572,8 @@ class TaskDispatcher(
             await self._bounce_or_escalate(run, v_results)
         elif run.task_type == "plan":
             await self._file_plan_spec(run)
+        elif run.task_type == "product_spec":
+            await self._file_product_spec(run)
         else:
             await self._second_opinion_review(run)
 

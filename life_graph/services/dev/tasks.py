@@ -33,9 +33,16 @@ from life_graph.autonomy.approvals.durable_store import StoreUnavailableError
 from life_graph.autonomy.kill_switch import autonomy_stopped, revoke_live_capabilities
 from life_graph.config import settings
 from life_graph.drivers.dispatch_stats import MAX_WIP_PER_PROJECT, MAX_WIP_PER_TENANT
+from life_graph.drivers.errors import ClaudePausedError
 from life_graph.drivers.execution_guard import recover_interrupted_dispatch
 from life_graph.models.db import AgentTask, Approval, VerificationRun
-from life_graph.services.dev import kept_diff, outcome_log, review_notices, task_events
+from life_graph.services.dev import (
+    kept_diff,
+    model_health,
+    outcome_log,
+    review_notices,
+    task_events,
+)
 from life_graph.services.dev.ui_mockup import view as ui_mockup_view
 from life_graph.services.notifications.decision_hash import diff_hash as _diff_hash
 
@@ -78,6 +85,8 @@ DISMISSABLE_STATUSES = frozenset({"completed", "failed"})
 DISMISSABLE_STAGES = frozenset({"needs_review", "failed", "pr_rejected", "landed"})
 # A task parks at most this many times; the next rate limit fails it as before.
 MAX_PARKS_PER_TASK = 5
+# A task goes back to the queue for a refused Claude login at most this many times.
+MAX_CLAUDE_WAITS = 5
 
 
 def instruction_key(instruction: str) -> str:
@@ -578,6 +587,10 @@ async def _run(
             "duration_ms": result.duration_ms,
             "metadata": result.metadata or {},
         }
+    except ClaudePausedError as exc:
+        if await _wait_for_claude(session_factory, pk, str(exc), continue_request):
+            return
+        error = f"{exc} (waited {MAX_CLAUDE_WAITS} times already; not waiting again)"
     except Exception as exc:  # DispatchError (WIP, no driver) or a crash
         logger.warning("Dev task %s failed to dispatch: %s", task_id, exc, exc_info=True)
         error = str(exc)[:2000]
@@ -634,6 +647,40 @@ async def _run(
             {"tenant_id": tenant_id, "task_id": task_id, "resume_at": park.get("resume_at"),
              "reason": park.get("reason")},
         )  # fmt: skip
+
+
+async def _wait_for_claude(
+    session_factory: async_sessionmaker[AsyncSession],
+    pk: uuid.UUID,
+    why: str,
+    continue_request: dict | None,
+) -> bool:
+    """Put a task Claude could not run back on the queue (``properties.claude_waits``).
+
+    :func:`claim_next_queued` skips it while Claude is paused
+    (services/dev/model_health.py). False once it waited MAX_CLAUDE_WAITS times.
+    """
+    async with session_factory() as session:
+        task = await session.get(AgentTask, pk, with_for_update=True)
+        props = dict(task.properties or {})
+        waits = int(props.get("claude_waits") or 0) + 1
+        if waits > MAX_CLAUDE_WAITS:
+            return False
+        now = datetime.now(UTC).isoformat()
+        props["claude_waits"] = waits
+        props["waiting"] = {"reason": "Claude's login is refused; runs when it works", "since": now}
+        if continue_request is not None:
+            props["continue_request"] = continue_request
+        task.properties = props
+        task.status = "queued"
+        task.error = None
+        task.started_at = None
+        task.completed_at = None
+        task.status_history = _history(task, "queued", why)
+        tenant_id = task.tenant_id
+        await session.commit()
+    task_events.emit(tenant_id, str(pk), "status", "queued", data={"waiting": why}, source="runner")
+    return True
 
 
 async def _phase4b_options(session: AsyncSession, task: AgentTask) -> dict[str, Any]:
@@ -1612,6 +1659,13 @@ async def claim_next_queued(
             not_full.append(
                 or_(AgentTask.project_id.is_(None), AgentTask.project_id.notin_(full_projects))
             )
+        # A task Claude could not run waits until Claude's login works again.
+        not_full.append(
+            or_(
+                AgentTask.properties["claude_waits"].astext.is_(None),
+                AgentTask.tenant_id.notin_(model_health.tenants_down(model_health.CLAUDE_KEY)),
+            )
+        )
         if full_tenants or full_projects:
             # Say why they wait, once (no history spam): a held task used to
             # fail loudly; now it waits, and the reason must be visible.

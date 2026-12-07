@@ -26,7 +26,8 @@ RATE_LIMIT_PATTERN = re.compile(
 AUTH_PATTERN = re.compile(
     r"not logged in|authentication|unauthori[sz]ed|\b401\b|invalid api key"
     r"|please run .*login|credentials|refresh token|sign in again|log ?in again"
-    r"|token (?:could not be refreshed|has expired|is expired|was revoked)",
+    r"|token (?:could not be refreshed|has expired|is expired|was revoked)"
+    r"|disabled claude subscription access",
     re.IGNORECASE,
 )
 
