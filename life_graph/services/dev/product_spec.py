@@ -49,8 +49,9 @@ Rules:
 - At most {max_questions} open questions, only ones whose answer changes the product. Give each a
   default you recommend, and write the criteria as if every default was accepted.
 - "test_file" is where that criterion's test should live, relative to the repository root,
-  following the project's own layout (a pytest *.py file, or a *.test.ts / *.test.tsx style
-  file); null when the project has neither kind of test.
+  following the project's own layout: a pytest *.py file for a Python project, a *.test.ts or
+  *.test.tsx style file for a JavaScript or TypeScript one. Name the file even when it, or any
+  test at all, does not exist yet. null only for a project in another language.
 
 Your answer is exactly one fenced ```json block and nothing else:
 {{"title": "2 to 6 words",
