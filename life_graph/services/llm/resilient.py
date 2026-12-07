@@ -81,6 +81,17 @@ def _reasoning_kwargs(model: str) -> dict[str, Any]:
     return {}
 
 
+def _only_thought(resp: Any) -> bool:
+    """Whether a reply hit its token limit before any answer (or tool call) began."""
+    choice = resp.choices[0]
+    message = choice.message
+    return (
+        choice.finish_reason == "length"
+        and not (message.content or "").strip()
+        and not getattr(message, "tool_calls", None)
+    )
+
+
 def provider_of(model: str) -> str:
     """``openrouter`` for ``openrouter/x/y:free``; '' for a bare model id."""
     return model.split("/", 1)[0].lower() if "/" in model else ""
@@ -248,6 +259,9 @@ BAD_REQUEST = "bad_request"
 CONTEXT_WINDOW = "context_window"
 CONTENT_POLICY = "content_policy"
 AUTH = "auth"
+#: Room for a resident thinking model's reasoning, on top of the caller's
+#: max_tokens (an 18 KB diff took about 5000).
+THINKING_TOKENS = 16384
 BENCHING_KINDS = frozenset({RATE_LIMIT, TIMEOUT, SERVER_ERROR})
 
 # Providers that report an overflow as a plain 400 LiteLLM couldn't map.
@@ -460,6 +474,33 @@ class ResilientLLM:
         return resp
 
     async def _attempt_resident(
+        self, model: str, call_model: str, messages: list[dict], kwargs: dict, t0: float
+    ) -> Any:
+        """A resident call; a thinking alias gets room to think, and a plain answer if it loops.
+
+        The server counts thinking in max_tokens, so a short-answer limit (the
+        reviewers' 300-400) ran out before the answer began and the content came
+        back empty: "no readable verdict" (2026-12-05). A run that still spends
+        everything on thinking (it can repeat itself until the limit) is asked
+        once more without thinking: the same loaded weights, no swap.
+        """
+        limit = kwargs.get("max_tokens")
+        if not vram_budget.is_thinking(model) or not limit:
+            return await self._ride_out_swap(model, call_model, messages, kwargs, t0)
+        roomy = {**kwargs, "max_tokens": limit + THINKING_TOKENS}
+        resp = await self._ride_out_swap(model, call_model, messages, roomy, t0)
+        if kwargs.get("stream") or not _only_thought(resp):
+            return resp
+        logger.warning("%s spent its whole limit thinking; asking without thinking", model)
+        try:
+            return await self._call_once(
+                model, call_model.removesuffix("-think"), messages, kwargs, time.monotonic()
+            )
+        except Exception:  # noqa: BLE001 - the empty answer stands
+            logger.warning("Asking %s without thinking failed", model, exc_info=True)
+            return resp
+
+    async def _ride_out_swap(
         self, model: str, call_model: str, messages: list[dict], kwargs: dict, t0: float
     ) -> Any:
         """A call to the shared resident that rides out one model swap.

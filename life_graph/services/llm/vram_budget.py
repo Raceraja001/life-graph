@@ -79,6 +79,11 @@ def resident_spec() -> LocalModelSpec | None:
     return spec_for(settings.local_resident_model)
 
 
+def is_thinking(model: str | None) -> bool:
+    """Whether *model* is the resident server's thinking alias (``resident/reap48-think``)."""
+    return is_resident(model) and str(model).strip().lower().endswith("-think")
+
+
 def litellm_target(model: str) -> tuple[str, dict[str, str]]:
     """``(litellm_model, extra_kwargs)`` for a call to *model*.
 

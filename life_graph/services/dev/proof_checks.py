@@ -24,6 +24,7 @@ changed test), and is inconclusive — never a pass — when it cannot measure.
 from __future__ import annotations
 
 import ast
+import asyncio
 import copy
 import json
 import re
@@ -32,7 +33,8 @@ import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from life_graph.services.dev import sandbox
+from life_graph.services.dev import sandbox, test_target
+from life_graph.services.dev.code_graph import mentioned_symbols
 from life_graph.services.dev.verifiers import (
     _HARDENED_GIT,
     _changed_files,
@@ -486,10 +488,51 @@ def _test_targets(workdir: Path, tests: list[str]) -> list[tuple[str, str]]:
     return list(dict.fromkeys(targets))
 
 
+def _named_targets(
+    workdir: Path, instruction: str, imported: list[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """The code the task names, else everything the tests import.
+
+    A test also imports what it only builds inputs with. Task e721c150
+    (2026-12-07) asked for tests of ``health_check_facts``; every surviving
+    mutant was in the settings module its test used for setup, so the agent
+    added off-topic tests to get past the check.
+    """
+    # The task itself, without the context blocks the dispatcher appends.
+    task = (instruction or "").split("\n\n--- ", 1)[0]
+    target = test_target.parse_target(task)
+    if target is not None:
+        symbol = target.symbol
+        rel = test_target.resolve_path(workdir, target.path)
+        if rel is None and symbol:
+            rel = test_target._locate(workdir, symbol)
+        if rel is not None:
+            same_file = [t for t in imported if t[0] == rel]
+            try:
+                tree = ast.parse((workdir / rel).read_text(encoding="utf-8", errors="replace"))
+            except (OSError, SyntaxError):
+                return same_file or imported
+            node, owner = test_target.find_node(tree, symbol) if symbol else (None, None)
+            if node is not None:
+                name = getattr(node, "name", "")
+                return [(rel, f"{owner}.{name}" if owner else name)]
+            return same_file or [
+                (rel, n.name)
+                for n in tree.body
+                if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+            ]
+    symbols = {part for token in mentioned_symbols(task) for part in token.split(".")}
+    named = [t for t in imported if t[1] in symbols]
+    return named or [t for t in imported if t[0] in task] or imported
+
+
 def build_mutants(
     workdir: Path, targets: list[tuple[str, str]], limit: int = MAX_MUTANTS
 ) -> list[dict]:
-    """Mutated copies of the target files, spread across the targets."""
+    """Mutated copies of the target files, spread across the targets.
+
+    A target is a top-level name, or ``Class.method`` for that method only.
+    """
     per_target: list[list[dict]] = []
     for rel, name in targets:
         try:
@@ -502,13 +545,25 @@ def build_mutants(
             n
             for n in tree.body
             if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
-            and n.name == name
+            and n.name == name.split(".")[0]
         ]
+        method = name.partition(".")[2]
         mutants = []
         for top in tops:
             start = min([top.lineno, *(d.lineno for d in top.decorator_list)]) - 1
             end = top.end_lineno or top.lineno
+            inside = None
+            if method:
+                wanted = {
+                    id(sub)
+                    for n in getattr(top, "body", [])
+                    if getattr(n, "name", None) == method
+                    for sub in ast.walk(n)
+                }
+                inside = {i for i, n in enumerate(ast.walk(top)) if id(n) in wanted}
             for index, desc in _mutation_points(top):
+                if inside is not None and index not in inside:
+                    continue
                 mutated = _mutate(top, index)
                 if mutated is None:
                     continue
@@ -566,7 +621,10 @@ async def tests_catch_mutants(workdir: Path, ctx: dict) -> tuple[bool | None, di
     ]
     if not tests:
         return True, {"note": "no changed test files"}
-    targets = _test_targets(workdir, tests)
+    imported = _test_targets(workdir, tests)
+    instruction = str(ctx.get("scope_instruction") or ctx.get("instruction") or "")
+    # In a thread: finding a symbol without a path parses the whole project.
+    targets = await asyncio.to_thread(_named_targets, workdir, instruction, imported)
     mutants = build_mutants(workdir, targets)
     if not mutants:
         return True, {"note": "nothing in the tested code to mutate", "targets": targets}

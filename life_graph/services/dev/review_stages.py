@@ -98,7 +98,7 @@ class ModelStageReviewer:
                     [{"role": "user", "content": prompt}],
                     model=self._model,
                     temperature=0,
-                    max_tokens=300,
+                    max_tokens=1500,
                 )
         except Exception as exc:  # noqa: BLE001 - any failure = the stage did not run
             logger.warning("Review stage %s unavailable: %s", self._name, exc)

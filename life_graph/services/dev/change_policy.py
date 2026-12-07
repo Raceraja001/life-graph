@@ -352,7 +352,7 @@ async def second_opinion(instruction: str, diff: str) -> tuple[bool, str]:
                 [{"role": "user", "content": prompt}],
                 model=models[0],
                 temperature=0,
-                max_tokens=300,
+                max_tokens=1500,
             )
     except Exception as exc:  # noqa: BLE001 - any failure means "a person decides"
         logger.warning("Second-opinion review unavailable: %s", exc)
