@@ -22,7 +22,7 @@ from pathlib import Path, PurePosixPath
 
 logger = logging.getLogger(__name__)
 
-MAX_SELF_CHECKS = 2
+MAX_SELF_CHECKS = 3
 
 
 def _is_test_file(rel: str) -> bool:
