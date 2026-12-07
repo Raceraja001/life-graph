@@ -222,3 +222,22 @@ async def test_a_plan_task_loses_every_write_and_shell_tool(monkeypatch):
 async def test_an_unscoped_or_write_only_plan_persona_still_gets_read_access(monkeypatch):
     assert (await _plan_dispatch(monkeypatch, None)).tools_seen == ["file_read"]
     assert (await _plan_dispatch(monkeypatch, ["file_write"])).tools_seen == ["file_read"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("task_type", ["plan", "product_spec"])
+async def test_a_read_only_run_skips_the_projects_change_checks(monkeypatch, task_type):
+    disp = TaskDispatcher(session_factory=lambda: _FakeSession(), event_bus=None)
+    _wire(disp, monkeypatch, _SpecWritingDriver("## Spec\nplan"))
+    seen: list[list[str]] = []
+
+    async def _chain(chain, *_a, **_k):
+        seen.append(list(chain))
+        return []
+
+    monkeypatch.setattr(disp_mod.verifier_chain, "run_chain", _chain)
+    await disp.dispatch_task(
+        tenant_id="t1", task_id=str(uuid.uuid4()), instruction="Write it",
+        task_type=task_type, verify_chain=["no_diff_in_plan"],
+    )
+    assert seen[0] == ["no_diff_in_plan"]

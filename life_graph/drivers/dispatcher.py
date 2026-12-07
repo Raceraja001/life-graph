@@ -1123,7 +1123,10 @@ class TaskDispatcher(
         # tests never ran. An explicit caller argument still wins
         # (precedence: caller argument > persona.verifier_chain > default).
         verify_chain = _resolve_verify_chain(caller_verify_chain, persona)
-        verify_chain = _with_required_checks(verify_chain, packet.project_context)
+        # A read-only run has no change for the project's checks to judge; one that
+        # could not run there (token_contrast) failed a finished spec (a7fd7292).
+        if run.task_type not in READ_ONLY_TASK_TYPES:
+            verify_chain = _with_required_checks(verify_chain, packet.project_context)
         # A task fanned out from a plan carries the tests bound to the
         # acceptance criteria it cites -- check those specifically, on
         # top of whatever chain the persona/project asked for.
