@@ -421,7 +421,8 @@ async def create_dev_task(body: DevTaskCreate, request: Request):
             status_code=400,
             detail=f"Persona {body.persona_name!r} has no driver and cannot run dev tasks",
         )
-    block, bound = "", {}
+    block: str = ""
+    bound: dict[str, Any] = {}
     if body.spec_criteria and not body.plan_only:
         from life_graph.services.dev import product_spec_flow
 
