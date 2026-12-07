@@ -455,7 +455,7 @@ class _EditingOrch(_Orch):
 
 
 @pytest.mark.asyncio
-async def test_local_driver_sends_failing_tests_back_at_most_twice(tmp_path, monkeypatch):
+async def test_local_driver_sends_failing_tests_back_at_most_three_times(tmp_path, monkeypatch):
     from life_graph.drivers import self_check
 
     calls = []
@@ -467,7 +467,7 @@ async def test_local_driver_sends_failing_tests_back_at_most_twice(tmp_path, mon
     monkeypatch.setattr(self_check, "check", failing)
     orch = _EditingOrch()
     result = await _dispatch(orch, tmp_path)
-    assert len(calls) == 2 and result.metadata["self_checks"] == 2
+    assert len(calls) == 3 and result.metadata["self_checks"] == 3
     assert orch.nudges[0].startswith("The harness ran the tests")
 
 
@@ -621,7 +621,7 @@ async def test_opencode_is_told_when_its_run_changed_nothing(tmp_path, monkeypat
         _packet(work, ["code_edit"]), work, timeout=300
     )
     runs = [json.loads(line) for line in seen.read_text().splitlines()]
-    # The fake never edits: it is told twice, then the run ends (the dispatcher
+    # The fake never edits: it is told three times, then the run ends (the dispatcher
     # fails it as no_change).
-    assert [r[-1] for r in runs[1:]] == [NO_NET_CHANGE_NUDGE, NO_NET_CHANGE_NUDGE]
-    assert result.metadata["self_checks"] == 2
+    assert [r[-1] for r in runs[1:]] == [NO_NET_CHANGE_NUDGE] * 3
+    assert result.metadata["self_checks"] == 3

@@ -152,9 +152,11 @@ def resolve_path(root: Path, path: str | None) -> str | None:
 
 
 def _locate(root: Path, symbol: str) -> str | None:
-    """The one non-test file defining *symbol*, via the code graph."""
+    """The one non-test Python file defining *symbol*, via the code graph."""
     graph = build_graph(root)
-    files = sorted({d.file for d in graph.find(symbol) if not _is_test_path(d.file)})
+    files = sorted(
+        {d.file for d in graph.find(symbol) if d.file.endswith(".py") and not _is_test_path(d.file)}
+    )
     return files[0] if len(files) == 1 else None
 
 
