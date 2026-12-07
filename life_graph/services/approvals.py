@@ -24,7 +24,14 @@ from life_graph.core.events import EventType, event_bus
 from life_graph.core.tenant import get_scoped
 from life_graph.models.db import Approval, Memory, Project
 from life_graph.self_improving.models import OptimizationRun, PromptVersion
-from life_graph.services.dev import flaky_ci, objection_override, review_lessons, task_events, teams
+from life_graph.services.dev import (
+    flaky_ci,
+    objection_override,
+    product_spec_flow,
+    review_lessons,
+    task_events,
+    teams,
+)
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.github_pr import FailingChecksError
@@ -461,12 +468,7 @@ class ApprovalService:
         elif appr.kind == "ui_mockup":
             await apply_decision(self.session, tenant_id, appr, approve)
         elif appr.kind == "product_spec":
-            from life_graph.services.dev import product_spec_flow
-            from life_graph.storage.database import async_session
-
-            await product_spec_flow.apply_decision(
-                async_session, self.session, tenant_id, appr, approve
-            )
+            await product_spec_flow.apply_decision(self.session, tenant_id, appr, approve)
         elif appr.kind == "model_adoption":
             # A free model that passed evaluation (services/llm/offers.py):
             # approving adds it to the cloud model list at once.

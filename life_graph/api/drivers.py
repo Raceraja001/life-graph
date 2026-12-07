@@ -21,8 +21,8 @@ from life_graph.core.tenant import get_current_tenant_id
 from life_graph.drivers.escalation import configured_ladder
 from life_graph.drivers.registry import driver_registry
 from life_graph.services.dev import outcome_log as _outcome_log
+from life_graph.services.dev import product_spec_flow, ui_artifacts, ui_mockup
 from life_graph.services.dev import tasks as _dev_tasks
-from life_graph.services.dev import ui_artifacts, ui_mockup
 from life_graph.services.dev.continuation import ContinueError, continue_task
 from life_graph.services.dev.dependencies import DependencyError
 from life_graph.services.dev.review_stages import latest_per_stage
@@ -424,8 +424,6 @@ async def create_dev_task(body: DevTaskCreate, request: Request):
     block: str = ""
     bound: dict[str, Any] = {}
     if body.spec_criteria and not body.plan_only:
-        from life_graph.services.dev import product_spec_flow
-
         try:
             async with async_session() as session:
                 block, bound = await product_spec_flow.bind_criteria(

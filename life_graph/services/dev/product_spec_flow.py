@@ -25,6 +25,7 @@ from life_graph.services.dev import acceptance, task_events
 from life_graph.services.dev import product_spec as ps
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.ui_mockup_decision import reason_of
+from life_graph.storage.database import async_session
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -167,11 +168,7 @@ async def supersede(session: AsyncSession, task: AgentTask, why: str) -> None:
 
 
 async def apply_decision(
-    session_factory: async_sessionmaker[AsyncSession],
-    session: AsyncSession,
-    tenant_id: str,
-    appr: Approval,
-    approve: bool,
+    session: AsyncSession, tenant_id: str, appr: Approval, approve: bool
 ) -> dict[str, Any] | None:
     """The owner's decision on a ``product_spec`` approval, in its transaction.
 
@@ -218,7 +215,7 @@ async def apply_decision(
             # Queued in its own transaction. If this one then fails to commit, the owner's
             # second tap finds that same open task (create_dev_task's duplicate check).
             await _queue(
-                session_factory,
+                async_session,
                 tenant_id,
                 {"id": str(project.id), "name": project.name},
                 {"idea": state.get("idea") or "", "version": version + 1, "feedback": feedback,
