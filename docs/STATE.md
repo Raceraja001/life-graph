@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-07 09:56 UTC` from `master` @ `966c55a`
+Generated `2026-12-07 10:32 UTC` from `master` @ `1e6130b`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-12-07 09:56 UTC` from `master` @ `966c55a`
 
 | | |
 |---|---|
-| HTTP operations | **485** across 422 paths, 52 tags |
+| HTTP operations | **486** across 423 paths, 52 tags |
 | Database tables | **108** |
 | Migrations | **76** (head: `076_quality_trends_audits`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
-| Scheduled jobs | **44** |
-| Config settings | **474** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8210** in 807 files |
+| Scheduled jobs | **45** |
+| Config settings | **477** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8234** in 810 files |
 | Dashboard pages | **23** |
-| Python | 695 files, 207,027 lines |
+| Python | 700 files, 208,557 lines |
 
 ---
 
 ## HTTP API
 
-485 operations, grouped by OpenAPI tag.
+486 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -132,6 +132,46 @@ Generated `2026-12-07 09:56 UTC` from `master` @ `966c55a`
 | POST | `/api/v1/study/generate` | Generate Cards |
 | GET | `/api/v1/study/progress` | Study Progress |
 
+### `kernel` — 35
+
+| Method | Path | Summary |
+|---|---|---|
+| POST | `/api/v1/kernel/alerts/external` | Receive an alert from an external system and deliver it |
+| POST | `/api/v1/kernel/chat/stream` | Stream a persona chat response (SSE) |
+| POST | `/api/v1/kernel/classify` | Classify intent without routing |
+| GET | `/api/v1/kernel/models` | List available LLM models for the persona picker |
+| GET | `/api/v1/kernel/notifications` | List notifications |
+| POST | `/api/v1/kernel/notifications/read-all` | Mark all notifications as read |
+| PATCH | `/api/v1/kernel/notifications/{notification_id}/read` | Mark notification as read |
+| GET | `/api/v1/kernel/personas` | List all personas for the current tenant |
+| POST | `/api/v1/kernel/personas` | Create a new agent persona |
+| DELETE | `/api/v1/kernel/personas/{persona_id}` | Deactivate (soft-delete) a persona |
+| GET | `/api/v1/kernel/personas/{persona_id}` | Get full persona details |
+| PATCH | `/api/v1/kernel/personas/{persona_id}` | Update a persona |
+| GET | `/api/v1/kernel/projects` | List registered projects |
+| POST | `/api/v1/kernel/projects` | Register a project codebase |
+| DELETE | `/api/v1/kernel/projects/{project_id}` | Remove a project |
+| GET | `/api/v1/kernel/projects/{project_id}` | Get project details |
+| PATCH | `/api/v1/kernel/projects/{project_id}` | Update project settings |
+| POST | `/api/v1/kernel/projects/{project_id}/learn` | Learn a project's conventions into preferences (background job) |
+| GET | `/api/v1/kernel/projects/{project_id}/overview` | One product's page: tasks, spec, security, cost |
+| POST | `/api/v1/kernel/projects/{project_id}/scan` | Re-scan a project |
+| POST | `/api/v1/kernel/projects/{project_id}/spec` | Write a product spec from an idea (read-only run; the owner approves it) |
+| GET | `/api/v1/kernel/reports/morning` | The latest morning report, or a short history of them |
+| POST | `/api/v1/kernel/reports/morning/run` | Build, store and send a morning report now |
+| GET | `/api/v1/kernel/reports/morning/{report_id}` | One stored morning report |
+| POST | `/api/v1/kernel/route` | Route a message to the best agent |
+| GET | `/api/v1/kernel/schedules` | List scheduled jobs |
+| POST | `/api/v1/kernel/schedules` | Create a scheduled job |
+| DELETE | `/api/v1/kernel/schedules/{schedule_id}` | Delete (deactivate) a scheduled job |
+| GET | `/api/v1/kernel/schedules/{schedule_id}` | Get schedule details |
+| PATCH | `/api/v1/kernel/schedules/{schedule_id}` | Update a scheduled job |
+| GET | `/api/v1/kernel/sessions` | List routing sessions |
+| GET | `/api/v1/kernel/tasks` | List agent tasks with optional filters |
+| POST | `/api/v1/kernel/tasks` | Create and queue a new agent task |
+| GET | `/api/v1/kernel/tasks/{task_id}` | Get full task details |
+| POST | `/api/v1/kernel/tasks/{task_id}/cancel` | Cancel a running task |
+
 ### `autonomy` — 34
 
 | Method | Path | Summary |
@@ -209,45 +249,6 @@ Generated `2026-12-07 09:56 UTC` from `master` @ `966c55a`
 | GET | `/api/v1/jarvis/turns/{task_id}/trace` | How one reply was made: memories, tools, where it ran |
 | POST | `/api/v1/jarvis/voice` | Speak to Jarvis: audio in, spoken reply out |
 | POST | `/api/v1/jarvis/warm` | Get Jarvis's local model ready |
-
-### `kernel` — 34
-
-| Method | Path | Summary |
-|---|---|---|
-| POST | `/api/v1/kernel/alerts/external` | Receive an alert from an external system and deliver it |
-| POST | `/api/v1/kernel/chat/stream` | Stream a persona chat response (SSE) |
-| POST | `/api/v1/kernel/classify` | Classify intent without routing |
-| GET | `/api/v1/kernel/models` | List available LLM models for the persona picker |
-| GET | `/api/v1/kernel/notifications` | List notifications |
-| POST | `/api/v1/kernel/notifications/read-all` | Mark all notifications as read |
-| PATCH | `/api/v1/kernel/notifications/{notification_id}/read` | Mark notification as read |
-| GET | `/api/v1/kernel/personas` | List all personas for the current tenant |
-| POST | `/api/v1/kernel/personas` | Create a new agent persona |
-| DELETE | `/api/v1/kernel/personas/{persona_id}` | Deactivate (soft-delete) a persona |
-| GET | `/api/v1/kernel/personas/{persona_id}` | Get full persona details |
-| PATCH | `/api/v1/kernel/personas/{persona_id}` | Update a persona |
-| GET | `/api/v1/kernel/projects` | List registered projects |
-| POST | `/api/v1/kernel/projects` | Register a project codebase |
-| DELETE | `/api/v1/kernel/projects/{project_id}` | Remove a project |
-| GET | `/api/v1/kernel/projects/{project_id}` | Get project details |
-| PATCH | `/api/v1/kernel/projects/{project_id}` | Update project settings |
-| POST | `/api/v1/kernel/projects/{project_id}/learn` | Learn a project's conventions into preferences (background job) |
-| GET | `/api/v1/kernel/projects/{project_id}/overview` | One product's page: tasks, spec, security, cost |
-| POST | `/api/v1/kernel/projects/{project_id}/scan` | Re-scan a project |
-| GET | `/api/v1/kernel/reports/morning` | The latest morning report, or a short history of them |
-| POST | `/api/v1/kernel/reports/morning/run` | Build, store and send a morning report now |
-| GET | `/api/v1/kernel/reports/morning/{report_id}` | One stored morning report |
-| POST | `/api/v1/kernel/route` | Route a message to the best agent |
-| GET | `/api/v1/kernel/schedules` | List scheduled jobs |
-| POST | `/api/v1/kernel/schedules` | Create a scheduled job |
-| DELETE | `/api/v1/kernel/schedules/{schedule_id}` | Delete (deactivate) a scheduled job |
-| GET | `/api/v1/kernel/schedules/{schedule_id}` | Get schedule details |
-| PATCH | `/api/v1/kernel/schedules/{schedule_id}` | Update a scheduled job |
-| GET | `/api/v1/kernel/sessions` | List routing sessions |
-| GET | `/api/v1/kernel/tasks` | List agent tasks with optional filters |
-| POST | `/api/v1/kernel/tasks` | Create and queue a new agent task |
-| GET | `/api/v1/kernel/tasks/{task_id}` | Get full task details |
-| POST | `/api/v1/kernel/tasks/{task_id}/cancel` | Cancel a running task |
 
 ### `self-improving` — 23
 
@@ -1041,11 +1042,12 @@ Generated `2026-12-07 09:56 UTC` from `master` @ `966c55a`
 
 ## Scheduled jobs
 
-44 ARQ cron jobs (times are UTC).
+45 ARQ cron jobs (times are UTC).
 
 | Job | Schedule | Function |
 |---|---|---|
 | `check_approval_timeouts` | every 5 min | `life_graph.workers.tasks.check_approval_timeouts` |
+| `check_resident_model` | hourly at :04,:09,:14,:19,:24,:29,:34,:39,:44,:49,:54,:59 | `life_graph.workers.model_health.check_resident_model` |
 | `check_runtime_health` | hourly at :03,:13,:23,:33,:43,:53 | `life_graph.workers.runtime_health.check_runtime_health` |
 | `check_sandbox_images` | hourly at :07,:22,:37,:52 | `life_graph.workers.sandbox_images.check_sandbox_images` |
 | `close_claude_code_sessions` | hourly at :04,:14,:24,:34,:44,:54 | `life_graph.workers.claude_code_sessions.close_claude_code_sessions` |
@@ -1189,16 +1191,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 636 | 7115 |
-| `tests/integration/` | 170 | 1083 |
+| `tests/unit/` | 638 | 7137 |
+| `tests/integration/` | 171 | 1085 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **807** | **8210** |
+| **total** | **810** | **8234** |
 
 ---
 
 ## Configuration
 
-474 settings, all overridable by environment variable.
+477 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1352,6 +1354,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_LOCAL_LLM_WARM_HOURS` | `'7-23'` |
 | `LIFE_GRAPH_LOCAL_LLM_IDLE_KEEP_ALIVE` | `'5m'` |
 | `LIFE_GRAPH_LOCAL_RESIDENT_API_BASE` | `''` |
+| `LIFE_GRAPH_LOCAL_RESIDENT_START_COMMAND` | `''` |
 | `LIFE_GRAPH_LOCAL_RESIDENT_MODEL` | `'qwen2.5-coder:14b'` |
 | `LIFE_GRAPH_LOCAL_VRAM_BUDGET_GB` | `10.0` |
 | `LIFE_GRAPH_LOCAL_RESIDENT_SWAP_WAIT_SECONDS` | `240.0` |
@@ -1473,6 +1476,8 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DEV_TASK_EVENTS_RETENTION_DAYS` | `14` |
 | `LIFE_GRAPH_DEV_TASK_MAX_TIMEOUT_SECONDS` | `3600` |
 | `LIFE_GRAPH_RUNTIME_HEALTH_ALERT_TENANTS` | `''` |
+| `LIFE_GRAPH_RACE_APP_ALERT_URL` | `''` |
+| `LIFE_GRAPH_RACE_APP_ALERT_TOKEN` | `''` |
 | `LIFE_GRAPH_SANDBOX_IMAGES_CHECK_ENABLED` | `True` |
 | `LIFE_GRAPH_SANDBOX_IMAGES_AUTO_REBUILD` | `True` |
 | `LIFE_GRAPH_SANDBOX_IMAGES_REPO_DIR` | `''` |
