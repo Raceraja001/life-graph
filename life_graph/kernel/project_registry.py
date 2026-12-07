@@ -95,6 +95,8 @@ logger = logging.getLogger(__name__)
 #                          opt-in from auto_open_pr/auto_merge, and never trust-auto-approved:
 #                          a bad deploy is live in a way a bad merge isn't, so this always
 #                          waits for an explicit human click regardless of driver trust
+#   product_deploy        previews per branch and owner-approved production releases
+#                          (services/dev/deploy/); owner only to turn on
 _USER_META_KEYS = frozenset(
     {
         "sandbox_setup",
@@ -112,6 +114,7 @@ _USER_META_KEYS = frozenset(
         "house_rules",
         "mockup_first",
         "quality_gates",
+        "product_deploy",
         "required_checks",
         "auto_open_pr",
         "auto_merge",
@@ -320,6 +323,7 @@ UNATTENDED_FLAG_KEYS = (
     "auto_merge",
     "auto_approve_plans",
     "deploy_on_merge",
+    "product_deploy",
     "nightly_suggestions",
     "nightly_untested",
 )

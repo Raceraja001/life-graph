@@ -47,9 +47,9 @@ logger = logging.getLogger(__name__)
 
 NOTICE_URL = "/m"
 #: Notice kinds filed as important notifications (the rest are info).
-IMPORTANT_KINDS = frozenset({"breaker", "sandbox_images", "model_health"})
+IMPORTANT_KINDS = frozenset({"breaker", "sandbox_images", "model_health", "product_release"})
 #: Notice kinds pushed as reports (Urgency normal, push_policy); the rest are info (low).
-REPORT_KINDS = frozenset({"breaker", "sandbox_images", "model_health", "digest", "morning_report"})
+REPORT_KINDS = IMPORTANT_KINDS | {"digest", "morning_report"}
 
 
 def push_kind(kind: str) -> str:

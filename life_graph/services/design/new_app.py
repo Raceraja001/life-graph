@@ -131,6 +131,7 @@ def registration(
         "sandbox_toolchain": "node",
         "sandbox_test_command": "npm run check",
         "base_branch": "main",
+        "product_deploy": True,
         "pr_mode": "github" if git_url else "local",
         **({"git_url": git_url} if git_url else {}),
     }

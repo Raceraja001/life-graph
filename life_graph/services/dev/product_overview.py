@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from life_graph.models.db import AgentTask, VerificationRun
 from life_graph.services.dev import acceptance, product_spec_flow, product_view
+from life_graph.services.dev.deploy import flow as release_flow
 from life_graph.services.dev.tasks import (
     _approvals_by_task,
     _kind_filter,
@@ -163,6 +164,7 @@ async def project_overview(
         "plans": product_view.plan_progress(tasks)[:10],
         "security": product_view.security_findings(runs),
         "releases": tags,
+        "deploy": await release_flow.view(session, tenant_id, project),
         "models": models,
         "cost_usd": round(sum(m["cost_usd"] for m in models), 4),
     }

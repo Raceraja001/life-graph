@@ -1040,6 +1040,46 @@ report.
 - **Local resident model down**: three failed 5-minute checks of `LOCAL_RESIDENT_API_BASE/models`.
   A model swap does not count, because llama-swap answers during it. Nothing is paused.
 
+### Product deploys
+
+`services/dev/deploy/` gives each project with `product_deploy` on a preview per open PR (or finished
+task branch) and owner-approved production releases. It runs in the dev-task worker
+(`python -m life_graph.workers.dev_runner`), one step at a time.
+
+**Set up once**
+
+1. Set `LIFE_GRAPH_PRODUCT_DEPLOY_PUBLIC_URL` (no port) and restart the API, worker and dev-task worker.
+2. Point the private front door at the loopback ports, one line per port in
+   `PRODUCT_DEPLOY_LIVE_PORTS` and `_PREVIEW_PORTS`:
+   `tailscale serve --bg --https=6443 http://127.0.0.1:6443`. Never Funnel. Life Graph itself never
+   changes this.
+3. Turn it on per project: `PATCH /kernel/projects/{id}` with `{"product_deploy": true}` (owner only).
+   Apps made with "create app" have it on.
+
+**What runs**
+
+- `lgp-router` (Caddy) owns the ports and switches traffic with a config reload. Everything is named
+  `lgp-*`, restarts with Docker, and has memory, CPU and process limits.
+- Product containers have no way out: no internet, host, Life Graph or other product. Their pages may
+  only call themselves. A product that needs an outside API needs a change here first.
+- A repo without `deploy.json` is built with `npm run build` and served from `dist`. A server declares
+  itself there (`deploy/contract.py`), listens on `PORT` and keeps its data in `DATA_DIR`.
+- Secrets: `~/.config/life-graph/products/<name>-<first 8 of project id>.env`, mode 600. Production only.
+
+**Releases and data**
+
+- A merged commit is built and tried out, then waits for the owner (`product_release` approval).
+- A release that changes the database is rehearsed on a copy, then the old version stops, the data is
+  backed up to `~/.local/state/life-graph/products/backups/`, and any failure restores it.
+- Going back runs the old version on today's data; it never restores an old backup. To do that by hand,
+  stop the live container, then:
+  `docker run --rm -i -v <volume>:/data --user 10001:10001 --entrypoint sh <image> -c 'find /data -mindepth 1 -delete && tar -C /data -xf -' < <backup>.tar`,
+  and start it again. Everything saved since the backup is lost.
+
+**Move a product to a VPS**: `docker save <image> | ssh <vps> docker load`, copy its secrets file and
+newest backup, load the backup into a new volume as above, then run the image with that volume at
+`/data` behind any proxy to port 8080. Nothing in the image depends on this host.
+
 ### Benchmark and reliability checks
 
 - **Benchmark:**

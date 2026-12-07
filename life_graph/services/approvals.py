@@ -34,6 +34,7 @@ from life_graph.services.dev import (
 )
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.autonomy_policy import with_policy_note
+from life_graph.services.dev.deploy import flow as release_flow
 from life_graph.services.dev.github_pr import FailingChecksError
 from life_graph.services.dev.local_merge import pr_mode
 from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
@@ -142,9 +143,10 @@ IDEMPOTENT_KINDS = frozenset({"driver_pr", "driver_merge", "driver_objection"})
 # project checks), so a "failed" attempt is safe to run again.
 FAILS_BEFORE_EFFECT_KINDS = frozenset({"driver_plan"})
 # Design taste and what a product must do are the owner's (race-app
-# ui-design-capability wave 2; PRODUCT_AUTOMATION_PLAN decision 1): a delegate may
+# ui-design-capability wave 2; PRODUCT_AUTOMATION_PLAN decision 1), and so is every
+# production release (decision 3, services/dev/deploy/flow.py): a delegate may
 # neither approve nor reject these, whatever key it holds.
-OWNER_ONLY_KINDS = frozenset({"ui_mockup", "product_spec"})
+OWNER_ONLY_KINDS = frozenset({"ui_mockup", "product_spec", release_flow.KIND})
 # A reject of these must say why: the reason is what the next attempt works from.
 REASON_REQUIRED_KINDS = frozenset({"ui_mockup", "product_spec"})
 # A "started" claim older than this cannot still be running: every side effect
@@ -465,16 +467,26 @@ class ApprovalService:
             await self._apply_driver_plan(tenant_id, appr, approve)
         elif appr.kind == objection_override.KIND:
             await self._apply_driver_objection(tenant_id, appr, approve, resolved_by)
-        elif appr.kind == "ui_mockup":
-            await apply_decision(self.session, tenant_id, appr, approve)
-        elif appr.kind == "product_spec":
-            await product_spec_flow.apply_decision(self.session, tenant_id, appr, approve)
+        elif appr.kind in OWNER_ONLY_KINDS:
+            await self._apply_owner_decision(tenant_id, appr, approve)
         elif appr.kind == "model_adoption":
             # A free model that passed evaluation (services/llm/offers.py):
             # approving adds it to the cloud model list at once.
             from life_graph.services.llm.offers import apply_adoption
 
             await apply_adoption(self.session, appr, approve)
+
+    async def _apply_owner_decision(self, tenant_id: str, appr: Approval, approve: bool) -> None:
+        """A mockup, product spec or production release the owner decided."""
+        if appr.kind == "ui_mockup":
+            await apply_decision(self.session, tenant_id, appr, approve)
+        elif appr.kind == "product_spec":
+            await product_spec_flow.apply_decision(self.session, tenant_id, appr, approve)
+        else:
+            try:
+                await release_flow.apply_decision(self.session, tenant_id, appr, approve)
+            except release_flow.ReleaseStateError as exc:
+                raise ApprovalActionError(str(exc)) from exc
 
     async def _claim(self, appr: Approval) -> None:
         """Lock *appr*'s row for this transaction and re-read it.
