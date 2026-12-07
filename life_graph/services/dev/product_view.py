@@ -61,7 +61,7 @@ def by_model(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Tasks, landed tasks and cost per (driver, model), most tasks first."""
     groups: dict[tuple[str, str], dict[str, Any]] = {}
     for t in tasks:
-        if t.get("task_type") == "plan":
+        if t.get("task_type") in ("plan", "product_spec"):
             continue
         key = (t.get("driver") or "unknown", t.get("model") or "unknown")
         g = groups.setdefault(

@@ -43,7 +43,7 @@ SAMPLE_SIZE = 8
 STATS_DAYS = 90
 #: The outcomes a row must have to be sampled (or an owner_decision of merged).
 KEEPABLE_OUTCOMES = ("landed",)
-_SKIP_TASK_TYPES = ("plan",)
+_SKIP_TASK_TYPES = ("plan", "product_spec")
 
 
 class KeepSampleError(Exception):

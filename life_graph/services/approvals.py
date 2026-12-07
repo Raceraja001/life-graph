@@ -24,7 +24,14 @@ from life_graph.core.events import EventType, event_bus
 from life_graph.core.tenant import get_scoped
 from life_graph.models.db import Approval, Memory, Project
 from life_graph.self_improving.models import OptimizationRun, PromptVersion
-from life_graph.services.dev import flaky_ci, objection_override, review_lessons, task_events, teams
+from life_graph.services.dev import (
+    flaky_ci,
+    objection_override,
+    product_spec_flow,
+    review_lessons,
+    task_events,
+    teams,
+)
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.github_pr import FailingChecksError
@@ -134,11 +141,12 @@ IDEMPOTENT_KINDS = frozenset({"driver_pr", "driver_merge", "driver_objection"})
 # ApprovalActionError is only raised before anything was done (payload or
 # project checks), so a "failed" attempt is safe to run again.
 FAILS_BEFORE_EFFECT_KINDS = frozenset({"driver_plan"})
-# Design taste is the owner's (race-app ui-design-capability, wave 2): a delegate may
+# Design taste and what a product must do are the owner's (race-app
+# ui-design-capability wave 2; PRODUCT_AUTOMATION_PLAN decision 1): a delegate may
 # neither approve nor reject these, whatever key it holds.
-OWNER_ONLY_KINDS = frozenset({"ui_mockup"})
+OWNER_ONLY_KINDS = frozenset({"ui_mockup", "product_spec"})
 # A reject of these must say why: the reason is what the next attempt works from.
-REASON_REQUIRED_KINDS = frozenset({"ui_mockup"})
+REASON_REQUIRED_KINDS = frozenset({"ui_mockup", "product_spec"})
 # A "started" claim older than this cannot still be running: every side effect
 # is bounded well below it (a deploy: DEPLOY_TIMEOUT_SECONDS + smoke + a
 # 600 s rollback; gh calls 120 s each; an agent task 280 s).
@@ -324,8 +332,8 @@ class ApprovalService:
         who = decided_by if decided_by in DECIDERS else decided_by_for(resolved_by)
         if appr.kind in OWNER_ONLY_KINDS and who != "owner":
             raise review_lessons.OwnerOnlyApprovalError(
-                f"Only the owner decides a {appr.kind} approval (design taste is "
-                "not delegated); a delegate cannot approve or reject it."
+                f"Only the owner decides a {appr.kind} approval (product and design "
+                "decisions are not delegated); a delegate cannot approve or reject it."
             )
         if not approve and appr.kind in REASON_REQUIRED_KINDS and not reason_of(note):
             raise ApprovalReasonRequiredError(f"Rejecting a {appr.kind} needs a reason.")
@@ -459,6 +467,8 @@ class ApprovalService:
             await self._apply_driver_objection(tenant_id, appr, approve, resolved_by)
         elif appr.kind == "ui_mockup":
             await apply_decision(self.session, tenant_id, appr, approve)
+        elif appr.kind == "product_spec":
+            await product_spec_flow.apply_decision(self.session, tenant_id, appr, approve)
         elif appr.kind == "model_adoption":
             # A free model that passed evaluation (services/llm/offers.py):
             # approving adds it to the cloud model list at once.

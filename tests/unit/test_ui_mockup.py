@@ -269,7 +269,7 @@ def _approval(**over):
 async def test_a_delegate_cannot_decide_a_mockup(monkeypatch, decision_word):
     appr = _approval()
     service = _service(appr, monkeypatch)
-    with pytest.raises(OwnerOnlyApprovalError, match="design taste"):
+    with pytest.raises(OwnerOnlyApprovalError, match="not delegated"):
         await service.resolve(
             "t", str(appr.id), decision_word, note="looks fine", decided_by="delegate"
         )

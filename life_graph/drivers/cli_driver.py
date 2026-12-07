@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from life_graph.drivers import accounts_hook
-from life_graph.drivers.base import ContextPacket, DriverResult
+from life_graph.drivers.base import READ_ONLY_TASK_TYPES, ContextPacket, DriverResult
 from life_graph.drivers.cli_failure import classify_failure
 from life_graph.drivers.cli_run import CliProbe, CliRun, cli_env, probe, resolve_binary, run_cli
 from life_graph.drivers.steps import number
@@ -108,8 +108,8 @@ class EventParser:
 
 
 def needs_read_only(packet: ContextPacket) -> bool:
-    """A plan, or a persona whose tools cannot write: the CLI runs read-only."""
-    if packet.task_type == "plan":
+    """A plan or product spec, or a persona whose tools cannot write: the CLI runs read-only."""
+    if packet.task_type in READ_ONLY_TASK_TYPES:
         return True
     allowed = packet.allowed_tools
     return allowed is not None and not (WRITE_TOOLS & set(allowed))
