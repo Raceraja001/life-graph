@@ -144,6 +144,12 @@ class TestBuildContext:
         out = tt.build_context(root, "Add unit tests for `merchant_from`")
         assert "app/finance/money.py" in out and "def merchant_from(" in out
 
+    def test_a_typescript_namesake_does_not_hide_the_python_target(self, tmp_path):
+        root = _project(tmp_path)
+        (root / "web.ts").write_text("export function merchant_from() {}\n")
+        out = tt.build_context(root, "Add unit tests for `merchant_from`")
+        assert "app/finance/money.py" in out
+
     def test_a_method_imports_its_class(self, tmp_path):
         root = _project(tmp_path)
         out = tt.build_context(root, "Add tests for `Ledger.total` in app/finance/money.py")
