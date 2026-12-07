@@ -9,6 +9,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+#: Runs that deliver text for a person to approve and may never write a file.
+READ_ONLY_TASK_TYPES = frozenset({"plan", "product_spec"})
+
 if TYPE_CHECKING:
     import uuid
     from pathlib import Path

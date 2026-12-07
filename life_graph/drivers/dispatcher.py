@@ -38,7 +38,7 @@ from life_graph.config import settings
 from life_graph.core.budget import BudgetCategory
 from life_graph.core.events import EventBus, EventType
 from life_graph.drivers import escalation
-from life_graph.drivers.base import ContextPacket, DriverResult
+from life_graph.drivers.base import READ_ONLY_TASK_TYPES, ContextPacket, DriverResult
 from life_graph.drivers.context import ContextPacketBuilder
 from life_graph.drivers.continue_run import ContinueRunMixin
 from life_graph.drivers.dispatch_approvals import (  # noqa: F401  (re-exported)
@@ -67,6 +67,7 @@ from life_graph.drivers.plan_spec import (  # noqa: F401  (re-exported)
     _parse_tasks,
     plan_only_prefix,
 )
+from life_graph.drivers.product_spec_step import ProductSpecMixin
 from life_graph.drivers.registry import driver_registry, selection_key
 from life_graph.drivers.review_stages import AutonomyRoundsMixin
 from life_graph.drivers.run_health import RunHealthMixin
@@ -543,6 +544,7 @@ class TaskDispatcher(
     SteeringMixin,
     TriageMixin,
     MockupMixin,
+    ProductSpecMixin,
 ):
     """Selects driver, enforces limits, runs verification, manages one-bounce.
 
@@ -1099,7 +1101,7 @@ class TaskDispatcher(
             allowed = getattr(persona, "allowed_tools", None)
             packet.allowed_tools = list(allowed) if allowed is not None else None
             packet.persona_model = getattr(persona, "model", None) or None
-        if run.task_type == "plan":
+        if run.task_type in READ_ONLY_TASK_TYPES:
             # Prompting alone didn't hold (see _PLAN_ONLY_PREFIX); take
             # the write tools away too. An unscoped or write-only persona
             # still gets file_read, since a plan needs to read the code.
@@ -1560,6 +1562,8 @@ class TaskDispatcher(
             await self._bounce_or_escalate(run, v_results)
         elif run.task_type == "plan":
             await self._file_plan_spec(run)
+        elif run.task_type == "product_spec":
+            await self._file_product_spec(run)
         else:
             await self._second_opinion_review(run)
 
