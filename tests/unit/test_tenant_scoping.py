@@ -50,6 +50,40 @@ _INTENTIONAL_GLOBAL: dict[tuple[str, str], str] = {
         "models (free public models, no tenant data) from any tenant join it"
     ),
     ("workers/tasks.py", "run_all_consolidations"): "tenant discovery — selects distinct tenant_id",
+    (
+        "services/dev/deploy/rollout.py",
+        "routes",
+    ): "the runner serves every tenant's products on one host",
+    (
+        "services/dev/deploy/rollout.py",
+        "free_port",
+    ): "the runner serves every tenant's products on one host",
+    (
+        "services/dev/deploy/rollout.py",
+        "_make_room",
+    ): "the runner serves every tenant's products on one host",
+    (
+        "services/dev/deploy/rollout.py",
+        "reconnect",
+    ): "the runner serves every tenant's products on one host",
+    (
+        "services/dev/deploy/rollout.py",
+        "recover",
+    ): "the runner serves every tenant's products on one host",
+    (
+        "services/dev/deploy/watch.py",
+        "clean_removed",
+    ): "the runner serves every tenant's products on one host",
+    (
+        "services/dev/deploy/watch.py",
+        "work_one",
+    ): "the runner serves every tenant's products on one host",
+    ("services/dev/deploy/rollout.py", "save"): "the runner's own row, by primary key",
+    ("services/dev/deploy/rollout.py", "go_live"): "the runner's own row, by primary key",
+    (
+        "services/dev/deploy/flow.py",
+        "supersede",
+    ): "the approval of a release its caller read under the tenant",
     ("services/dev/tasks.py", "_running_counts"): (
         "the runner's claim-time WIP check: counts running tasks per tenant and "
         "project to decide what may start; returns counts, never task data"
