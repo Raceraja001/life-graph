@@ -88,7 +88,9 @@ BASELINE = {
     # 629 -> 632: services/dev/verifiers.py imports services/dev/quality/gates lazily
     # in _quality and in the secrets/dependency checks' gitleaks and osv-scanner
     # layers: gates -> runner -> verifiers is a real cycle (2026-12-04).
-    "services": 632,
+    # 632 -> 633: services/dev/model_health.py imports automation.wiring lazily (wiring ->
+    # dev.tasks -> model_health is a cycle at module level).
+    "services": 633,
     "storage": 7,
     "tools": 101,
     "watchers": 28,

@@ -58,10 +58,11 @@ from life_graph.config import settings
 from life_graph.core.budget import BudgetCategory
 from life_graph.core.events import EventType
 from life_graph.drivers import accounts_hook
+from life_graph.drivers.errors import ClaudePausedError
 from life_graph.drivers.workdir import worktree_intact
 from life_graph.models.db import AgentTask
 from life_graph.services.agent_accounts.catalog import DRIVERS
-from life_graph.services.dev import egress_audit, task_events
+from life_graph.services.dev import egress_audit, model_health, task_events
 from life_graph.services.governor import governor
 
 if TYPE_CHECKING:
@@ -239,16 +240,45 @@ class RunHealthMixin:
         workdir: Path,
         resume: tuple[str, str, Any] | None = None,
     ) -> DriverResult:
-        """One driver call: ``dispatch``, or ``resume`` of (session, prompt, account)."""
+        """One driver call: ``dispatch``, or ``resume`` of (session, prompt, account).
+
+        Raises :class:`ClaudePausedError` when Claude refuses its login, before
+        or after the call: whatever step asked for it, the task waits.
+        """
         from life_graph.drivers.dispatcher import _driver_timeout
 
+        await self._claude_gate(run, driver)
         timeout = _driver_timeout(driver, run)
         if resume is not None:
             session_id, prompt, account_id = resume
-            return await driver.resume(
+            result = await driver.resume(
                 packet, workdir, session_id, prompt, timeout=timeout, account_id=account_id
             )
-        return await driver.dispatch(packet, workdir, timeout=timeout)
+        else:
+            result = await driver.dispatch(packet, workdir, timeout=timeout)
+        if (
+            run is not None
+            and getattr(driver, "name", None) == model_health.CLAUDE_DRIVER
+            and await model_health.claude_result(
+                self._session_factory,  # type: ignore[attr-defined]
+                run.tenant_id,
+                result,
+            )
+        ):
+            raise ClaudePausedError(f"Claude refused its login: {(result.error or '')[:200]}")
+        return result
+
+    async def _claude_gate(self, run: _DispatchRun | None, driver: Any) -> None:
+        """Raise when *driver* is Claude and its login is known to be refused."""
+        if (
+            run is not None
+            and getattr(driver, "name", None) == model_health.CLAUDE_DRIVER
+            and await model_health.claude_paused(
+                self._session_factory,  # type: ignore[attr-defined]
+                run.tenant_id,
+            )
+        ):
+            raise ClaudePausedError("Claude refuses its login; waiting until it works again")
 
     @staticmethod
     def _note_session(run: _DispatchRun, driver: Any, result: DriverResult) -> None:

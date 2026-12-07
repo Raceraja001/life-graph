@@ -53,7 +53,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import text
 
 from life_graph.config import settings
-from life_graph.services.dev import outcome_log
+from life_graph.services.dev import model_health, outcome_log
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -67,6 +67,8 @@ NOTIFY_CHANNEL = "lg_dev_tasks"
 HEARTBEAT_WARN_AFTER = 3
 # How often kept continue_task worktrees are checked against their retention.
 SWEEP_SECONDS = 15 * 60
+# How often the runner looks whether a Claude login check is due.
+CLAUDE_PROBE_POLL_SECONDS = 60
 
 _local_runner: DevTaskRunner | None = None
 
@@ -176,6 +178,8 @@ class DevTaskRunner:
             asyncio.create_task(self._heartbeat_loop(), name="dev-runner-heartbeat"),
             asyncio.create_task(self._cancel_loop(), name="dev-runner-cancel"),
         ]
+        if self._housekeeping:
+            self._bg.append(asyncio.create_task(self._claude_probe_loop(), name="dev-runner-probe"))
         if self._listen:
             self._bg.append(asyncio.create_task(self._listen_loop(), name="dev-runner-listen"))
         logger.info("Dev-task runner %s started (max %d concurrent)", self.id, self.max)
@@ -453,6 +457,20 @@ class DevTaskRunner:
         stop = asyncio.get_running_loop().create_task(self.stop())
         _detached.add(stop)
         stop.add_done_callback(_detached.discard)
+
+    async def _claude_probe_loop(self) -> None:
+        """While Claude's login is refused, check now and then whether it works again
+        (services/dev/model_health.py), then wake the queue. The first check is
+        immediate: a restart is how a new token arrives."""
+        force = True
+        while True:
+            try:
+                if await model_health.probe_claude(self._sf, force=force):
+                    self.wake()
+                force = False
+            except Exception:
+                logger.warning("Checking whether Claude works again failed", exc_info=True)
+            await asyncio.sleep(CLAUDE_PROBE_POLL_SECONDS)
 
     async def _cancel_loop(self) -> None:
         while True:

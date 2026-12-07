@@ -261,6 +261,11 @@ class DriverSettings(BaseModel):
     # Comma-separated tenant ids; empty = every tenant that created a dev
     # task in the last 30 days.
     runtime_health_alert_tenants: str = ""
+    # Coding-model outages (services/dev/model_health.py) are also pushed
+    # through race-app's gateway, e.g. http://127.0.0.1:4040/api/system/alert
+    # with its bearer token. Empty URL = only Life Graph's own notification.
+    race_app_alert_url: str = ""
+    race_app_alert_token: str = Field("", repr=False)
     # Sandbox image health (services/sandbox_images.py): the worker checks the
     # configured sandbox images exist at startup and every 15 minutes, and
     # /health reports checks.sandbox_images (degraded when one is missing).

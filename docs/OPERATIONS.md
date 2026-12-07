@@ -1025,6 +1025,21 @@ dev tasks in the last 30 days.
 | `driver_sandbox_fenced` | critical | `DRIVER_CLAUDE_SANDBOX=docker` is set; that mode is switched off, so every `claude_code` task fails | Set it to `task` (see "Rollback") |
 | `db_unavailable` | critical | The database check failed | Postgres |
 
+### Coding-model outages
+
+`services/dev/model_health.py` alerts once when a coding model stops working and once when it is
+back: a notification, race-app's push (`LIFE_GRAPH_RACE_APP_ALERT_URL` and `_TOKEN`), a line in
+race-app's Inbox (breaker keys `model:claude_code` and `model:resident`) and one in the morning
+report.
+
+- **Claude login refused** (one such run is enough): Claude runs stop, and tasks that need Claude
+  stay `queued` with a `waiting` reason. Run `claude setup-token`, set
+  `LIFE_GRAPH_DRIVER_CLAUDE_CODE_OAUTH_TOKEN`, and restart `life-graph-dev-runner`. The runner
+  checks the login at start and every 15 minutes with a one-word request, then resumes. Resetting
+  the breaker resumes at once. Off with agent accounts on: each account has its own sign-in state.
+- **Local resident model down**: three failed 5-minute checks of `LOCAL_RESIDENT_API_BASE/models`.
+  A model swap does not count, because llama-swap answers during it. Nothing is paused.
+
 ### Benchmark and reliability checks
 
 - **Benchmark:**

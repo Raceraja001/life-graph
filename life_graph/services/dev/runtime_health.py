@@ -195,6 +195,8 @@ async def collect(session_factory, *, now: datetime | None = None) -> Report:
                         _kind_filter(),
                         AgentTask.status == "queued",
                         AgentTask.properties["start_now"].astext == "true",
+                        # Waiting for Claude's login has its own alert (model_health).
+                        AgentTask.properties["claude_waits"].astext.is_(None),
                     )
                 )
             ).scalar()
