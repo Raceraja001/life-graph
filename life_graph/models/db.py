@@ -73,6 +73,7 @@ from life_graph.models.memory import (
     Session,
 )
 from life_graph.models.quality import QualityAudit, QualitySnapshot
+from life_graph.models.releases import ProductRelease
 from life_graph.models.skills import SkillBenchRun, SkillCatalogEntry
 from life_graph.models.tenancy import (
     BudgetSpend,
@@ -138,6 +139,7 @@ __all__ = [
     "DevTaskArtifact",
     "SkillCatalogEntry",
     "SkillBenchRun",
+    "ProductRelease",
     "QualityAudit",
     "QualitySnapshot",
     "DevTaskEvent",

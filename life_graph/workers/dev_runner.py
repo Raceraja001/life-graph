@@ -26,10 +26,13 @@ import logging
 import signal
 
 from life_graph.config import settings
+from life_graph.services.dev.deploy.watch import DeployLoop
 
 logger = logging.getLogger("life_graph.workers.dev_runner")
 
 LOCK_RETRY_SECONDS = 15
+# The longest a stop waits for a product deploy step (the unit allows 1560 s in all).
+DEPLOY_STOP_SECONDS = 600
 
 
 async def _prepare_process() -> None:
@@ -113,6 +116,8 @@ async def main() -> int:
     )
     from life_graph.storage.database import async_session
 
+    deploys = DeployLoop(async_session) if settings.product_deploy_enabled else None
+    deploying: asyncio.Task | None = None
     try:
         runner = DevTaskRunner(async_session, lock_alive=lambda: runner_lock_alive(lock))
         interrupted = await fail_interrupted(async_session, runner_id=runner.id)
@@ -122,11 +127,15 @@ async def main() -> int:
 
         set_local_runner(runner)
         forever = asyncio.create_task(runner.run_forever(), name="dev-runner")
+        if deploys is not None:
+            deploying = asyncio.create_task(deploys.run(), name="product-deploys")
         stopper = asyncio.create_task(stop.wait())
         await asyncio.wait({forever, stopper}, return_when=asyncio.FIRST_COMPLETED)
         if not forever.done():
             logger.info("Dev-task worker stopping")
-            await runner.stop()
+            await asyncio.gather(
+                runner.stop(), *([deploys.stop(DEPLOY_STOP_SECONDS)] if deploys else [])
+            )
             forever.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await forever
@@ -136,6 +145,8 @@ async def main() -> int:
             return 3
     finally:
         set_local_runner(None)
+        if deploying is not None:
+            deploying.cancel()
         try:
             await release_runner_lock(lock)
         except Exception:

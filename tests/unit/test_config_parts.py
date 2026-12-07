@@ -21,6 +21,7 @@ from life_graph.config.design import DesignSettings
 from life_graph.config.drivers import DriverSettings
 from life_graph.config.llm import LLMSettings
 from life_graph.config.memory import MemorySettings
+from life_graph.config.products import ProductDeploySettings
 from life_graph.config.research import ResearchSettings
 from life_graph.config.skills import SkillSettings
 from life_graph.config.storage import StorageSettings
@@ -37,6 +38,7 @@ PARTS = (
     DriverSettings,
     SkillSettings,
     DesignSettings,
+    ProductDeploySettings,
     AgentSettings,
     AssistantSettings,
     BrowserSettings,

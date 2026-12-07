@@ -218,6 +218,7 @@ class WorkerSettings:
         "life_graph.workers.capture_sweep.sweep_stuck_captures",
         "life_graph.workers.runtime_health.check_runtime_health",
         "life_graph.workers.model_health.check_resident_model",
+        "life_graph.workers.product_health.check_live_products",
         "life_graph.workers.sandbox_images.check_sandbox_images",
         "life_graph.workers.quality.run_quality_trends",
         "life_graph.workers.quality.tick_quality_audits",
@@ -302,6 +303,12 @@ class WorkerSettings:
         cron(
             "life_graph.workers.model_health.check_resident_model",
             minute=set(range(4, 60, 5)),
+            run_at_startup=False,
+        ),
+        # Live products answer? Two failed checks in a row alert the owner once.
+        cron(
+            "life_graph.workers.product_health.check_live_products",
+            minute=set(range(2, 60, 5)),
             run_at_startup=False,
         ),
         # Sandbox images present? (services/sandbox_images.py). At startup and

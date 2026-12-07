@@ -852,6 +852,7 @@ if settings.is_full_profile:
     from life_graph.api import observability as observability_api
     from life_graph.api import procedures
     from life_graph.api import product_overview as product_overview_api
+    from life_graph.api import product_releases as product_releases_api
     from life_graph.api import push as push_api
     from life_graph.api import quality as quality_api
     from life_graph.api import questions as questions_api
@@ -893,6 +894,7 @@ if settings.is_full_profile:
     v1_router.include_router(drivers_automation_api.router)
     v1_router.include_router(drivers_keep_api.router)
     v1_router.include_router(product_overview_api.router)
+    v1_router.include_router(product_releases_api.router)
     v1_router.include_router(agent_accounts_api.router)
     v1_router.include_router(dev_automation_api.router)
     v1_router.include_router(morning_report_api.router)

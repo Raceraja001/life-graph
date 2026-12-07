@@ -1019,6 +1019,8 @@ class _ProjectOpsSettings(BaseModel):
     auto_approve_plans: bool | None = None
     deploy_command: str | None = Field(None, max_length=2000)
     deploy_on_merge: bool | None = None
+    # Previews and owner-approved releases (services/dev/deploy/).
+    product_deploy: bool | None = None
     smoke_command: str | None = Field(None, max_length=2000)
     rollback_command: str | None = Field(None, max_length=2000)
     fix_persona: str | None = Field(None, max_length=100)
