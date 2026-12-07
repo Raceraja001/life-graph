@@ -332,7 +332,7 @@ async def _chat_local(model: str, prompt: str) -> str:
             [{"role": "user", "content": prompt}],
             model=model,
             temperature=0,
-            max_tokens=400,
+            max_tokens=1500,  # 400 cut a long reason off mid-JSON (2026-12-07)
         )
 
 

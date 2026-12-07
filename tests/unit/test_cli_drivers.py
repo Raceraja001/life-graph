@@ -511,11 +511,12 @@ async def test_a_timeout_kills_the_whole_process_group_and_keeps_the_steps(tmp_p
     for _ in range(50):
         try:
             os.kill(child_pid, 0)
-        except ProcessLookupError:
-            break
-        # A zombie still answers signal 0; reap-free check via /proc state.
-        status = Path(f"/proc/{child_pid}/stat")
-        if status.exists() and status.read_text().split()[2] == "Z":
+            # A zombie still answers signal 0; reap-free check via /proc state.
+            # Reading it raises when the child goes away in between.
+            status = Path(f"/proc/{child_pid}/stat")
+            if status.exists() and status.read_text().split()[2] == "Z":
+                break
+        except (ProcessLookupError, FileNotFoundError):
             break
         time.sleep(0.1)
     else:

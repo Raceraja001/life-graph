@@ -202,6 +202,75 @@ def test_build_mutants_targets_what_the_tests_import(repo):
         assert m["source"] != APP
 
 
+# Task e721c150 (2026-12-07): the target, and what its test imports only for setup.
+E721 = (
+    "Write unit tests, in a new file tests/unit/test_collect_health_check_facts.py, for "
+    "`health_check_facts` in app/morning_report/collect.py, which has none. Read the function first."
+)
+
+
+@pytest.fixture
+def e721(repo):
+    (repo / "app" / "morning_report").mkdir()
+    (repo / "app" / "morning_report" / "collect.py").write_text(
+        "async def health_check_facts(doc):\n    return [j for j in doc if j > 1 and j != 3]\n\n\n"
+        "def other(x):\n    return x + 1\n"
+    )
+    (repo / "app" / "settings.py").write_text(
+        "class Doc:\n    def ok(self, v):\n        return v > 0 and v < 60 and v != 7\n"
+    )
+    (repo / "tests" / "unit" / "test_collect_health_check_facts.py").write_text(
+        "from app.settings import Doc\nfrom app.morning_report.collect import health_check_facts\n\n"
+        "def test_x():\n    assert Doc and health_check_facts\n"
+    )
+    return repo
+
+
+async def test_mutants_go_in_the_function_the_task_names(e721, monkeypatch):
+    seen = []
+    real = pc.build_mutants
+    monkeypatch.setattr(pc, "build_mutants", lambda *a: seen.extend(real(*a)) or seen)
+    _fake_sandbox(monkeypatch, "@@MUT " + json.dumps({"baseline": 0, "mutants": []}))
+    context = "\n\n--- CODE CONTEXT (x) ---\n`Doc` at app/settings.py:1"
+    await pc.tests_catch_mutants(e721, {"scope_instruction": E721 + context})
+    assert seen
+    assert {m["desc"].split(",")[0] for m in seen} == {
+        "app/morning_report/collect.py health_check_facts"
+    }
+
+
+IMPORTED = [
+    ("app/settings.py", "Doc"),
+    ("app/morning_report/collect.py", "health_check_facts"),
+]
+
+
+@pytest.mark.parametrize(
+    ("task", "expected"),
+    [
+        (E721, IMPORTED[1:]),
+        ("Add unit tests for `health_check_facts`", IMPORTED[1:]),
+        ("Add unit tests for app/morning_report/collect.py", IMPORTED[1:]),
+        ("Add tests for `Doc.ok` in app/settings.py", [("app/settings.py", "Doc.ok")]),
+        ("Fix health_check_facts and test the fix", IMPORTED[1:]),
+        ("Fix the empty list in app/settings.py", IMPORTED[:1]),
+        ("Fix the morning report", IMPORTED),
+        ("", IMPORTED),
+    ],
+)
+def test_named_targets(e721, task, expected):
+    assert pc._named_targets(e721, task, IMPORTED) == expected
+
+
+def test_a_method_target_mutates_only_that_method(repo):
+    (repo / "app" / "two.py").write_text(
+        "class A:\n    def x(self, v):\n        return v > 1\n\n"
+        "    def y(self, v):\n        return v < 1\n"
+    )
+    descs = [m["desc"] for m in pc.build_mutants(repo, [("app/two.py", "A.y")])]
+    assert descs and all("line 6" in d for d in descs)
+
+
 async def test_tests_catch_mutants_needs_most_mutants_killed(repo, monkeypatch):
     (repo / "tests" / "unit" / "test_new.py").write_text(
         "from app.logic import sign\n\ndef test_s():\n    assert sign(1) == 'pos'\n"

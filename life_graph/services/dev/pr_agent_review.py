@@ -46,6 +46,8 @@ __all__ = ["PRAgentReviewer", "ReviewStatus", "ReviewVerdict"]
 logger = logging.getLogger(__name__)
 
 _TIMEOUT_SECONDS = 180
+# A thinking model took 151 s over an 18 KB diff (2026-12-07).
+_THINKING_TIMEOUT_SECONDS = 600
 # PR-Agent's prompt budget for the shared resident model: the llama-server
 # shares its 16384-token context between 2 slots, so one request gets 8192.
 # PR-Agent refuses a model whose limit it cannot look up.
@@ -115,6 +117,8 @@ class PRAgentReviewer:
         """
         if not self._enabled or not diff_text or not diff_text.strip():
             return ReviewVerdict.skipped()
+        thinking = vram_budget.is_thinking(self._model)
+        limit = _THINKING_TIMEOUT_SECONDS if thinking else _TIMEOUT_SECONDS
 
         try:
             with tempfile.TemporaryDirectory() as tmp:
@@ -152,21 +156,20 @@ class PRAgentReviewer:
                 try:
                     _out, err = await asyncio.wait_for(
                         proc.communicate(diff_text.encode("utf-8", errors="replace")),
-                        timeout=_TIMEOUT_SECONDS,
+                        timeout=limit,
                     )
                 except TimeoutError:
                     proc.kill()
                     await proc.communicate()
-                    logger.warning("pr-agent review timed out after %ss", _TIMEOUT_SECONDS)
-                    return ReviewVerdict.not_reviewed(
-                        f"pr-agent timed out after {_TIMEOUT_SECONDS}s"
-                    )
+                    logger.warning("pr-agent review timed out after %ss", limit)
+                    return ReviewVerdict.not_reviewed(f"pr-agent timed out after {limit}s")
 
                 if proc.returncode != 0 or not json_path.is_file():
                     logger.warning(
                         "pr-agent review failed (exit %s): %s",
                         proc.returncode,
-                        err.decode(errors="replace")[-500:],
+                        # PR-Agent logs to stdout; stderr was empty on every failure.
+                        (err + _out).decode(errors="replace")[-500:],
                     )
                     return ReviewVerdict.not_reviewed(
                         f"pr-agent failed (exit {proc.returncode}, no review written)"

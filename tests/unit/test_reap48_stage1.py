@@ -409,3 +409,39 @@ def test_the_morning_report_line_counts_local_work():
     lines = []
     _local_coding(None, lines)
     assert lines == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "replies", "calls", "answer"),
+    [
+        ("reap48", [("stop", "ok")], [("openai/reap48", 400)], "ok"),
+        ("reap48-think", [("stop", "ok")], [("openai/reap48-think", 16784)], "ok"),
+        (  # it looped in its thinking: asked once more without
+            "reap48-think",
+            [("length", ""), ("stop", "plain")],
+            [("openai/reap48-think", 16784), ("openai/reap48", 400)],
+            "plain",
+        ),
+    ],
+)
+async def test_a_short_limit_leaves_room_for_thinking(
+    reap, monkeypatch, name, replies, calls, answer
+):
+    """Reviewers ask for a short answer; thinking used the whole limit and it came back empty."""
+    from types import SimpleNamespace as NS
+
+    from life_graph.services.llm.resilient import ResilientLLM
+
+    seen, left = [], list(replies)
+
+    async def once(self, model, call_model, messages, kwargs, t0):
+        seen.append((call_model, kwargs["max_tokens"]))
+        finish, content = left.pop(0)
+        return NS(choices=[NS(finish_reason=finish, message=NS(content=content))])
+
+    monkeypatch.setattr(ResilientLLM, "_call_once", once)
+    resp = await ResilientLLM._attempt_resident(
+        object.__new__(ResilientLLM), f"resident/{name}", f"openai/{name}", [], {"max_tokens": 400}, 0
+    )
+    assert seen == calls and resp.choices[0].message.content == answer
