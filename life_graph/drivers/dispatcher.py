@@ -52,7 +52,10 @@ from life_graph.drivers.dispatch_stats import (  # noqa: F401  (re-exported)
     DriverStatsMixin,
     _coerce_project_uuid,
 )
-from life_graph.drivers.errors import DispatchError  # noqa: F401  (re-exported)
+from life_graph.drivers.errors import (  # noqa: F401  (DispatchError: re-exported)
+    ClaudePausedError,
+    DispatchError,
+)
 from life_graph.drivers.execution_guard import (
     ExecutionCheckpointTracker,
     verify_independent_completion,
@@ -302,6 +305,11 @@ SANDBOX_SETTINGS: tuple[str, ...] = (
 
 
 _CODE_CONTEXT_TIMEOUT_SECONDS = 30
+
+
+def _crashed(error: BaseException) -> bool:
+    """Whether *error* deserves a traceback: waiting for Claude's login is no crash."""
+    return not isinstance(error, ClaudePausedError)
 
 
 async def _code_context(workdir: Path, instruction: str) -> str:
@@ -783,7 +791,7 @@ class TaskDispatcher(
         except Exception as e:
             if owns_session:
                 await session.rollback()
-            logger.error("Dispatch failed for task %s: %s", task_id, e, exc_info=True)
+            logger.error("Dispatch failed for task %s: %s", task_id, e, exc_info=_crashed(e))
             await self._log_outcome(run, error=e)
             raise
         finally:
@@ -1156,9 +1164,11 @@ class TaskDispatcher(
         Autonomous dispatches are throttled/denied when the monthly budget
         is exhausted; interactive (user-initiated) tasks are never blocked.
         The cap governs paid API spend only: a run whose every model is
-        local (Ollama) cannot spend, so it is never denied.
+        local (Ollama) cannot spend, so it is never denied. A Claude run
+        while Claude's login is refused raises ClaudePausedError first.
         """
         driver = run.driver
+        await self._claude_gate(run, driver)
         # A run on a subscription account is billed to the plan, not dollars
         # (risk D4): its unattended runs are gated on window share by the
         # account hook, so the Governor's dollar cap does not apply. The

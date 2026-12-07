@@ -457,3 +457,92 @@ async def test_a_task_held_for_wip_says_why_and_the_note_clears_on_claim(no_loca
         claimed.append(str(t.id))
     assert held["id"] in claimed
     assert "waiting" not in (await _row(held["id"])).properties
+
+
+@pytest.mark.asyncio
+@skip_on_db_error
+async def test_a_refused_claude_login_keeps_tasks_queued_until_it_works(
+    project, monkeypatch, no_local_runner
+):
+    """2026-12-06: every Claude task failed for a day. One refusal pauses Claude, its
+    task and the next ones stay queued, one alert goes out, and a working login
+    (or the owner's reset) runs them."""
+    from life_graph.drivers.base import DriverResult
+    from life_graph.drivers.dispatcher import TaskDispatcher
+    from life_graph.drivers.registry import driver_registry
+    from life_graph.services.dev import model_health
+    from life_graph.services.dev import tasks as dev_tasks
+    from life_graph.storage.database import async_session
+
+    alerts, runs = [], []
+    answer = [DriverResult(success=False, error="Your organization has disabled Claude "
+                           "subscription access for Claude Code")]  # fmt: skip
+
+    async def announce(tenants, key, *, up):
+        alerts.append((tenants, key, up))
+
+    class FakeClaude:
+        name = "claude_code"
+        billing = "subscription"
+
+        async def available(self):
+            return True
+
+        def cost_per_task(self):
+            return 0.0
+
+        def capabilities(self):
+            return ["code_change"]
+
+        async def dispatch(self, packet, workdir, timeout=300):
+            runs.append(str(packet.task_id))
+            return answer[0]
+
+    fake = FakeClaude()
+
+    async def select_driver(self, *_a, **_k):
+        return fake
+
+    async def no_gate(self, run):
+        return False
+
+    monkeypatch.setattr(model_health, "_announce", announce)
+    monkeypatch.setattr(TaskDispatcher, "_select_driver", select_driver)
+    monkeypatch.setattr(TaskDispatcher, "_triage_gate", no_gate)
+    monkeypatch.setattr(TaskDispatcher, "_mockup_gate", no_gate)
+    monkeypatch.setattr(driver_registry, "get", lambda name: fake if name == fake.name else None)
+
+    ids = []
+    for _ in range(2):
+        data = await dev_tasks.create_dev_task(
+            async_session, TENANT, instruction=f"Explain {uuid.uuid4().hex}", project=project,
+            persona_name="code-fixer",
+        )  # fmt: skip
+        ids.append(data["id"])
+
+    async def drain():
+        for _ in range(10):
+            task = await dev_tasks.claim_next_queued(async_session, runner_id="t")
+            if task is None:
+                return
+            if str(task.id) in ids:
+                await dev_tasks.run_claimed(async_session, task)
+        raise AssertionError("the queue never went quiet")
+
+    await drain()
+    rows = [await _row(i) for i in ids]
+    assert [r.status for r in rows] == ["queued", "queued"]
+    assert all(r.error is None and r.properties["claude_waits"] == 1 for r in rows)
+    assert all("login" in r.properties["waiting"]["reason"] for r in rows)
+    assert len(runs) == 1  # the second never reached Claude
+    assert alerts == [([TENANT], model_health.CLAUDE_KEY, False)]
+
+    async def works():
+        return True, ""
+
+    assert await model_health.probe_claude(async_session, force=True, ask=works)
+    assert alerts[1:] == [([TENANT], model_health.CLAUDE_KEY, True)]
+    answer[0] = DriverResult(success=False, error="3 tests failed")
+    await drain()
+    assert sorted(runs[1:]) == sorted(ids)
+    assert [(await _row(i)).status for i in ids] == ["failed", "failed"]

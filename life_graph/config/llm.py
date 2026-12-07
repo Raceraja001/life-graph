@@ -152,6 +152,8 @@ class LLMSettings(BaseModel):
     # loaded for every local caller. Life Graph names it "resident/<model>"
     # (e.g. local:resident/qwen2.5-coder:14b on the ladder). Empty = none.
     local_resident_api_base: str = ""
+    # What the "local model is down" alert tells the owner to run.
+    local_resident_start_command: str = ""
     local_resident_model: str = "qwen2.5-coder:14b"
     # VRAM Life Graph's local LLMs may hold. The resident counts once; any
     # other local pick (ladder, tests rung, triage, panel, persona, compute

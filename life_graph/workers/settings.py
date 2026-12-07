@@ -217,6 +217,7 @@ class WorkerSettings:
         "life_graph.workers.telegram.purge_telegram_pairing_codes",
         "life_graph.workers.capture_sweep.sweep_stuck_captures",
         "life_graph.workers.runtime_health.check_runtime_health",
+        "life_graph.workers.model_health.check_resident_model",
         "life_graph.workers.sandbox_images.check_sandbox_images",
         "life_graph.workers.quality.run_quality_trends",
         "life_graph.workers.quality.tick_quality_audits",
@@ -294,6 +295,13 @@ class WorkerSettings:
         cron(
             "life_graph.workers.runtime_health.check_runtime_health",
             minute={3, 13, 23, 33, 43, 53},
+            run_at_startup=False,
+        ),
+        # The shared local model server answers? (services/dev/model_health.py)
+        # Three failed checks in a row (about 10 minutes) alert the owner once.
+        cron(
+            "life_graph.workers.model_health.check_resident_model",
+            minute=set(range(4, 60, 5)),
             run_at_startup=False,
         ),
         # Sandbox images present? (services/sandbox_images.py). At startup and
