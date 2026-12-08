@@ -168,6 +168,7 @@ LEAVE_OPERATIONAL: dict[str, str] = {
     "quality_snapshots": "nightly code-quality measurements (regenerated each night)",
     "quality_audits": "weekly code-quality audits (tied to agent tasks)",
     "product_releases": "previews and releases (tied to this machine's containers)",
+    "site_flows": "websites in progress (tied to agent tasks and this machine's repositories)",
     "driver_stats": "driver statistics",
     "approval_queue": "shell-command approval queue (tied to agent tasks)",
     "auto_actions": "autonomous actions",

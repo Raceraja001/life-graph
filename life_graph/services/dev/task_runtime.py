@@ -446,6 +446,23 @@ class DockerTaskRuntime:
         """
         if not allowlist:
             raise SandboxUnavailableError("setup egress refused: empty allowlist")
+        async with self._egress(tuple(allowlist)) as egress:
+            yield egress
+
+    @contextlib.asynccontextmanager
+    async def public_web(self) -> AsyncIterator[SetupEgress]:
+        """The same network for a browser that photographs public web pages.
+
+        Any public host on 443: the proxy still refuses every private, loopback,
+        link-local and carrier-NAT address. Only for life-graph's own script
+        (services/dev/site/shots.py), in a container with no secret and no project
+        in it; never for a run that an agent or a repository controls.
+        """
+        async with self._egress(None) as egress:
+            yield egress
+
+    @contextlib.asynccontextmanager
+    async def _egress(self, allowlist: tuple[str, ...] | None) -> AsyncIterator[SetupEgress]:
         rid = uuid.uuid4().hex[:16]
         names = {
             "container": f"lg-verify-setup-{rid}",
@@ -462,7 +479,7 @@ class DockerTaskRuntime:
         try:
             await self._image_id(settings.driver_runtime_egress_image)
             await self._create_network(names["network"], labels)
-            await self._start_proxy(names["proxy"], names["network"], labels, tuple(allowlist))
+            await self._start_proxy(names["proxy"], names["network"], labels, allowlist)
             yield SetupEgress(
                 container=names["container"],
                 network=names["network"],
@@ -675,14 +692,14 @@ class DockerTaskRuntime:
             raise SandboxUnavailableError(f"could not create outbound network: {res.stderr[-300:]}")
 
     async def _start_proxy(
-        self, name: str, network: str, labels: dict[str, str], allowlist: Sequence[str]
+        self, name: str, network: str, labels: dict[str, str], allowlist: Sequence[str] | None
     ) -> None:
         """The per-task egress proxy: the internal network's only way out.
 
         Not built from a SandboxSpec on purpose — it is the one container that
         must sit on a network with a gateway, which a spec can never be. It
         gets the same hardening by hand and runs code the image was built
-        from (no host path, no task data).
+        from (no host path, no task data). *allowlist* None is :meth:`public_web`'s.
         """
         await self._ensure_outbound()
         argv = [
@@ -702,10 +719,10 @@ class DockerTaskRuntime:
             "--allowed-port", "443",
             "--idle-timeout", "600",
         ]  # fmt: skip
-        if not allowlist:
+        if allowlist is not None and not allowlist:
             # No --allowed-origin would mean no origin fence at all.
             raise SandboxUnavailableError("egress proxy refused: empty allowlist")
-        for entry in allowlist:
+        for entry in allowlist or ():
             argv += ["--allowed-origin", _origin(entry)]
         res = await self._docker(argv, timeout=60)
         if res.returncode != 0:

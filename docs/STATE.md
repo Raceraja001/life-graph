@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-08 01:05 UTC` from `master` @ `6d0e18b`
+Generated `2026-12-08 04:52 UTC` from `master` @ `37469fb`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-12-08 01:05 UTC` from `master` @ `6d0e18b`
 
 | | |
 |---|---|
-| HTTP operations | **487** across 424 paths, 52 tags |
-| Database tables | **109** |
-| Migrations | **77** (head: `077_product_releases`) |
+| HTTP operations | **492** across 428 paths, 53 tags |
+| Database tables | **110** |
+| Migrations | **78** (head: `078_site_flows`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **46** |
-| Config settings | **489** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8290** in 815 files |
+| Config settings | **492** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8304** in 817 files |
 | Dashboard pages | **23** |
-| Python | 714 files, 210,671 lines |
+| Python | 724 files, 212,566 lines |
 
 ---
 
 ## HTTP API
 
-487 operations, grouped by OpenAPI tag.
+492 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -598,6 +598,16 @@ Generated `2026-12-08 01:05 UTC` from `master` @ `6d0e18b`
 | POST | `/api/v1/sessions/{session_id}/end` | End a session |
 | POST | `/api/v1/sessions/{session_id}/heartbeat` | Update session context mid-conversation |
 
+### `sites` — 5
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/sites` | Websites, newest first |
+| POST | `/api/v1/sites` | Make a website from a sentence (owner only) |
+| GET | `/api/v1/sites/{site_id}` | One website: step, designs, critic's notes, cost |
+| GET | `/api/v1/sites/{site_id}/files/{file_id}` | A screenshot or live preview |
+| POST | `/api/v1/sites/{site_id}/{action}` | Pause a website, or let it go on (owner only) |
+
 ### `Agent Messages` — 4
 
 | Method | Path | Summary |
@@ -785,7 +795,7 @@ Generated `2026-12-08 01:05 UTC` from `master` @ `6d0e18b`
 
 ## Database tables
 
-109 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
+110 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
 
 | Table | Columns | Tenant | Created by |
 |---|---:|:---:|---|
@@ -877,6 +887,7 @@ Generated `2026-12-08 01:05 UTC` from `master` @ `6d0e18b`
 | `shadow_enrollments` | 9 | ✓ | `024_shadow_mode` |
 | `shadow_runs` | 14 | ✓ | `024_shadow_mode` |
 | `shared_context` | 17 | ✓ | `017_agent_networks` |
+| `site_flows` | 10 | ✓ | `078_site_flows` |
 | `skill_bench_runs` | 18 | ✓ | `075_skill_catalog` |
 | `skill_catalog` | 28 | ✓ | `075_skill_catalog` |
 | `standing_rules` | 6 | ✓ | `059_durable_capabilities_and_standing_rules` |
@@ -1182,9 +1193,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-77 revisions, head `077_product_releases`.
+78 revisions, head `078_site_flows`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks` · `075_skill_catalog` · `076_quality_trends_audits` · `077_product_releases`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks` · `075_skill_catalog` · `076_quality_trends_audits` · `077_product_releases` · `078_site_flows`
 
 ---
 
@@ -1194,16 +1205,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 642 | 7183 |
-| `tests/integration/` | 172 | 1095 |
+| `tests/unit/` | 643 | 7191 |
+| `tests/integration/` | 173 | 1101 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **815** | **8290** |
+| **total** | **817** | **8304** |
 
 ---
 
 ## Configuration
 
-489 settings, all overridable by environment variable.
+492 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1413,6 +1424,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_PRODUCT_DEPLOY_PREVIEW_DAYS` | `3.0` |
 | `LIFE_GRAPH_PRODUCT_DEPLOY_HEALTH_TIMEOUT` | `60` |
 | `LIFE_GRAPH_PRODUCT_DEPLOY_POLL_SECONDS` | `120` |
+| `LIFE_GRAPH_SITE_FLOW_MODEL` | `'opus'` |
+| `LIFE_GRAPH_SITE_FLOW_CAP_USD` | `40.0` |
+| `LIFE_GRAPH_SITE_FLOW_TIMEOUT_SECONDS` | `3000` |
 | `LIFE_GRAPH_DESIGN_KIT_DIR` | `''` |
 | `LIFE_GRAPH_DESIGN_KIT_NODE` | `'node'` |
 | `LIFE_GRAPH_DESIGN_KIT_TIMEOUT` | `120` |

@@ -74,6 +74,7 @@ from life_graph.models.memory import (
 )
 from life_graph.models.quality import QualityAudit, QualitySnapshot
 from life_graph.models.releases import ProductRelease
+from life_graph.models.sites import SiteFlow
 from life_graph.models.skills import SkillBenchRun, SkillCatalogEntry
 from life_graph.models.tenancy import (
     BudgetSpend,
@@ -140,6 +141,7 @@ __all__ = [
     "SkillCatalogEntry",
     "SkillBenchRun",
     "ProductRelease",
+    "SiteFlow",
     "QualityAudit",
     "QualitySnapshot",
     "DevTaskEvent",
