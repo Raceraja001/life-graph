@@ -70,6 +70,11 @@ class ContextPacket:
     persona_model: str | None = None
     account_id: str | None = None
     unattended: bool = False
+    # Site flow only (services/dev/site/): the Claude model, the most this run may
+    # spend, and room in /tmp for the browser it looks at its own pages with.
+    cli_model: str | None = None
+    max_cost_usd: float | None = None
+    tmp_size: str | None = None
 
 
 @dataclass
