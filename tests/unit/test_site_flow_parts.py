@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 
 import pytest
@@ -38,6 +39,15 @@ def test_critic_reads_and_decides():
         critic.parse("no json", ["a"])
     with pytest.raises(critic.CriticFormatError):
         critic.parse(json.dumps(answer), ["a", "b", "c"])
+
+
+def test_a_picture_for_the_critic_says_what_it_shows():
+    image = pytest.importorskip("PIL.Image")
+    plain = io.BytesIO()
+    image.new("RGB", (390, 844), "white").save(plain, "JPEG")
+    got = image.open(io.BytesIO(critic.labelled(plain.getvalue(), "WORK a - home-390-1")))
+    assert got.size == (390, 884)
+    assert got.getpixel((380, 10))[0] < 120
 
 
 def test_brief_keeps_only_https_sites_and_needs_a_key_page():
