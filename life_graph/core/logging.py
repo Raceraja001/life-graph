@@ -25,8 +25,13 @@ _BOT_TOKEN = re.compile(
 )
 
 
+# The password in a URL's login ("redis://:pw@host", "postgresql://user:pw@host").
+_URL_PASSWORD = re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s/:@]*:)[^\s/@]+(?=@)", re.IGNORECASE)
+
+
 def mask_log_secrets(text: str) -> str:
-    """*text* with Telegram bot tokens replaced by ``<redacted>``."""
+    """*text* with Telegram bot tokens and URL passwords replaced by ``<redacted>``."""
+    text = _URL_PASSWORD.sub(r"\1<redacted>", text)
     return _BOT_TOKEN.sub(
         lambda m: "bot<redacted>" if m.group().startswith("bot") else "<redacted>", text
     )
