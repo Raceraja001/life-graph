@@ -1054,7 +1054,8 @@ task branch) and owner-approved production releases. It runs in the dev-task wor
    `tailscale serve --bg --https=6443 http://127.0.0.1:6443`. Never Funnel. Life Graph itself never
    changes this.
 3. Turn it on per project: `PATCH /kernel/projects/{id}` with `{"product_deploy": true}` (owner only).
-   Apps made with "create app" have it on.
+   Apps made with "create app" have it on. `"previews"` instead of `true` never proposes a release;
+   the base branch gets a preview too.
 
 **What runs**
 

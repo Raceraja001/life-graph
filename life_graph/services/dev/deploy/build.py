@@ -30,7 +30,7 @@ _STATIC_CADDY = (
     f":{host.APP_PORT} {{\n\troot * /srv\n\tencode gzip\n"
     '\t@hashed path /assets/*\n\theader @hashed Cache-Control "max-age=31536000, immutable"\n'
     "\t@page not path /assets/*\n\theader @page Cache-Control no-cache\n"
-    "\ttry_files {path} /index.html\n\tfile_server\n}\n"
+    "\ttry_files {path} {path}/index.html /index.html\n\tfile_server\n}\n"
 )
 
 
