@@ -157,7 +157,7 @@ async def project_overview(
         "tasks": {
             "scanned": len(tasks),
             "counts": product_view.task_counts(
-                [t for t in tasks if t["task_type"] not in ("plan", "product_spec")]
+                [t for t in tasks if t["task_type"] not in ("plan", "product_spec", "site_step")]
             ),
             "recent": [_brief(t) for t in tasks[:limit]],
         },

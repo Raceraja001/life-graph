@@ -39,6 +39,7 @@ from life_graph.services.dev.github_pr import FailingChecksError
 from life_graph.services.dev.local_merge import pr_mode
 from life_graph.services.dev.outcome_log import DECIDERS, decided_by_for
 from life_graph.services.dev.outcomes import DevOutcomeRecorder
+from life_graph.services.dev.site import flow as site_flow
 from life_graph.services.dev.ui_mockup_decision import apply_decision, reason_of
 from life_graph.services.memory import links, supersession
 from life_graph.services.notifications.decision_hash import decision_hash, matches
@@ -146,9 +147,9 @@ FAILS_BEFORE_EFFECT_KINDS = frozenset({"driver_plan"})
 # ui-design-capability wave 2; PRODUCT_AUTOMATION_PLAN decision 1), and so is every
 # production release (decision 3, services/dev/deploy/flow.py): a delegate may
 # neither approve nor reject these, whatever key it holds.
-OWNER_ONLY_KINDS = frozenset({"ui_mockup", "product_spec", release_flow.KIND})
+OWNER_ONLY_KINDS = frozenset({"ui_mockup", "product_spec", site_flow.KIND, release_flow.KIND})
 # A reject of these must say why: the reason is what the next attempt works from.
-REASON_REQUIRED_KINDS = frozenset({"ui_mockup", "product_spec"})
+REASON_REQUIRED_KINDS = frozenset({"ui_mockup", "product_spec", site_flow.KIND})
 # A "started" claim older than this cannot still be running: every side effect
 # is bounded well below it (a deploy: DEPLOY_TIMEOUT_SECONDS + smoke + a
 # 600 s rollback; gh calls 120 s each; an agent task 280 s).
@@ -482,6 +483,11 @@ class ApprovalService:
             await apply_decision(self.session, tenant_id, appr, approve)
         elif appr.kind == "product_spec":
             await product_spec_flow.apply_decision(self.session, tenant_id, appr, approve)
+        elif appr.kind == site_flow.KIND:
+            try:
+                await site_flow.apply_decision(self.session, tenant_id, appr, approve)
+            except site_flow.SiteStateError as exc:
+                raise ApprovalActionError(str(exc)) from exc
         else:
             try:
                 await release_flow.apply_decision(self.session, tenant_id, appr, approve)

@@ -630,8 +630,10 @@ class ClaudeCodeDriver:
             args = [self._binary, "-p", prompt, "--output-format", "stream-json", "--verbose"]
             if resume_id:
                 args += ["--resume", resume_id]
-            if lease.model:
-                args += ["--model", lease.model]
+            if lease.model or packet.cli_model:
+                args += ["--model", packet.cli_model or lease.model]
+            if packet.max_cost_usd is not None:
+                args += ["--max-budget-usd", f"{packet.max_cost_usd:.2f}"]
             args += _permission_args(
                 cli_tools, host_mode=host_mode, host_shell_denied=host_shell_denied
             )
@@ -704,6 +706,8 @@ class ClaudeCodeDriver:
                     "session_id": data.get("session_id"),
                     "num_turns": data.get("num_turns"),
                     "model": data.get("model"),
+                    "model_usage": data.get("modelUsage"),
+                    "stop": data.get("subtype"),
                     "steps": steps,
                     "workdir": str(cwd),
                     "isolated": worktree is not None,
@@ -959,6 +963,7 @@ class ClaudeCodeDriver:
             skills=skills.path,
             skills_target=skills_target,
             **({"tmp_size": settings.driver_ui_check_tmp_size} if ui_stage else {}),
+            **({"tmp_size": packet.tmp_size} if packet and packet.tmp_size else {}),
         )
         try:
             outcome = await task_runtime.runtime.run(req)
