@@ -11,21 +11,28 @@ BRIEF = """
 This product is a WEBSITE, judged beside the best real sites of its kind. Its repository is
 new, so there is no code to read. "Smallest version" means few pages, not a plain look. Add
 one more key to the JSON, "site":
-{"name": "the client's name; if the idea names none, an obviously fictional one that no real
-   organisation uses",
+{"name": "the client's name; if the idea names none, one anybody would see is made up: no
+   place, saint, founder or ordinary word that a real organisation could be named after",
  "audience": "who visits, on what device, what worries them, what they compare this with",
  "goal": "the one thing a visitor should do",
- "distinctive": "what this site can say or show that a competitor's could not, concrete enough
-   to design from. Not a slogan",
+ "distinctive": "what this site does for its visitor that the others do not, concrete enough
+   to design from, and possible today with words and drawing alone. Not a slogan",
  "voice": "how it speaks, with one example sentence",
  "languages": ["English"],
  "pages": [{"slug": "home", "title": "...", "purpose": "the question it answers"}],
  "key_page": "slug of the page where the goal is reached",
  "admired": [{"name": "short-id", "url": "https://...", "why": "what it does well"}]}
 - 4 to 7 pages, "home" first. "key_page" is one of the others.
-- "admired": 6 real sites that are still online, best first, known for excellent design. At
-  least 3 from the same field; the others may come from anywhere. Their home pages are opened
-  and photographed. Ideas only: nothing is copied from them.
+- The owner's sentence is the only thing known about the client. Everything else (times,
+  timetable, buildings, rooms, staff, sizes, services, how they work) is unknown: never state
+  it, give no example figures, and build nothing on photographs, quotes or results that
+  nobody has. Find what is distinctive in the visitor's own worry, the decision they face, the
+  language, the region's everyday life, or something useful the site can do for them.
+- "admired": 6 real sites that are still online, best first, that designers admire for their
+  art direction: a strong idea, type and composition. At least 3 from the same field; the rest
+  cultural, civic or editorial. No software, app or marketplace home pages, and nobody famous
+  for something other than their site. Their home pages are opened and photographed. Ideas
+  only: nothing is copied from them.
 - The criteria cover what the site must do (languages, forms, what staff see), not its look.
 """
 
@@ -44,6 +51,9 @@ in the order a visitor needs them. No layout or design notes.
   written [[like this: what is needed]] in the text, at most 15 different ones. The page must
   still read well around them, so build it on things that need no such fact: what to look
   for, what to ask, how a visit goes, how the form works.
+- Only the owner's own sentence in brief.md is known to be true. The rest of the brief is a
+  plan, not evidence. A time of day, a room, a garden, a bus, a routine or a class is a fact
+  like any other: mark it, or ask it as the visitor's question, or leave it out.
 - A claim about how the client works ("we read every enquiry the same day") is a fact too.
   Mark it, or write it as something the client must confirm.
 - Plain words, short sentences, no filler ("nurturing excellence", "holistic", "world-class").
@@ -64,6 +74,9 @@ apart. Each idea comes from something real in this subject: an object, a place, 
 document, a sound, the script itself. The idea decides the layout; it is not decoration on a
 standard page. One of them should feel risky. Do not use: a centred headline with two
 buttons, rows of equal cards, gradients, glass, cream paper with a serif and terracotta.
+
+Nothing is known about the client beyond the owner's sentence, so no design may rest on, or
+draw as if real, their buildings, grounds, map, timetable, uniform, vehicles or people.
 
 There are no photographs, and nobody may pretend there are. Imagery is drawn in code (SVG,
 CSS, canvas) or is the type itself, so choose what can be drawn really well that way: flat
@@ -96,6 +109,7 @@ _CRAFT = """- Plain HTML, CSS and a little JavaScript. No framework, no external
   no forced capitals. Check that no vowel sign is cut off and no word breaks badly.
 - Use the words in content.md. You may cut or reorder; never add a fact. Show each [[placeholder]]
   as a short, clearly marked gap that is part of the design, not as raw brackets.
+- Drawings show ideas and things everybody knows, never the client's own place or people.
 - No invented logos, badges, people, reviews or numbers, and no stock-photo boxes.
 - A language choice, if there is one, really works."""
 
