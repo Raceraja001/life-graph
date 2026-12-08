@@ -27,6 +27,12 @@ class ProductDeploySettings(BaseModel):
     product_deploy_health_timeout: int = Field(60, ge=1, le=600)
     product_deploy_poll_seconds: int = Field(120, ge=5)
 
+    # Websites (services/dev/site): the model for design, words and critique, the most one
+    # site may cost before it pauses and asks, and the longest one step may run.
+    site_flow_model: str = "opus"
+    site_flow_cap_usd: float = Field(40.0, gt=0)
+    site_flow_timeout_seconds: int = Field(3000, ge=60)
+
     @property
     def product_deploy_enabled(self) -> bool:
         return bool(self.product_deploy_public_url.strip())

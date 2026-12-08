@@ -516,7 +516,15 @@ async def _run(
     try:
         dispatcher = TaskDispatcher(session_factory=session_factory, event_bus=event_bus)
         result = None
-        if continue_request is not None:
+        if props.get("site"):
+            # A website's step (services/dev/site): its own folder, checks and next step.
+            from life_graph.services.dev.site import steps as site_steps
+
+            result = await site_steps.run(
+                tenant_id, task_id, props["site"],
+                int(timeout_seconds or settings.site_flow_timeout_seconds),
+            )  # fmt: skip
+        elif continue_request is not None:
             async with session_factory() as session:
                 result = await dispatcher.continue_dispatch(
                     tenant_id=tenant_id,
@@ -1329,6 +1337,7 @@ async def release_runner_lock(conn: AsyncConnection) -> None:
 # worktree) before it counts as failed: restarts are routine, and failing the
 # task made a plan stop for a reason that had nothing to do with its work.
 INTERRUPT_REQUEUES = 1
+SITE_INTERRUPT_REQUEUES = 10
 _INTERRUPTED = "Interrupted: the API restarted while this task was running"
 
 
@@ -1430,7 +1439,8 @@ async def fail_interrupted(
                 continue
 
             done = int(props.get("interrupt_requeues") or 0)
-            if done >= INTERRUPT_REQUEUES:
+            # A website's step keeps its place however often the machine restarts.
+            if done >= (SITE_INTERRUPT_REQUEUES if props.get("site") else INTERRUPT_REQUEUES):
                 if recovery.get("already_landed"):
                     # Out of retries, but the work is on its branch: close it
                     # out rather than call landed work a failure.

@@ -137,9 +137,7 @@ async def save(
                     if old.name not in (".git", ".github", "docs", "designs"):
                         shutil.rmtree(old) if old.is_dir() else old.unlink()
                 # The workflow files stay life-graph's: an agent never edits CI here.
-                await asyncio.to_thread(
-                    copy_plain, source, target, {".github", "docs", "designs"}
-                )
+                await asyncio.to_thread(copy_plain, source, target, {".github", "docs", "designs"})
                 continue
             shutil.rmtree(target, ignore_errors=True)
             await asyncio.to_thread(copy_plain, source, target)

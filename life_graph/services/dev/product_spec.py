@@ -145,9 +145,16 @@ def criterion_problem(c: dict[str, Any]) -> str | None:
 
 
 def build_instruction(
-    project: str, idea: str, previous: dict[str, Any] | None = None, feedback: str = ""
+    project: str,
+    idea: str,
+    previous: dict[str, Any] | None = None,
+    feedback: str = "",
+    extra: str = "",
 ) -> str:
-    """The run's instruction. Its first line becomes the task's title."""
+    """The run's instruction. Its first line becomes the task's title.
+
+    *extra* adds to the rules and the JSON (a website's brief: services/dev/site).
+    """
     revision = ""
     if previous:
         keep = ("title", "problem", "stories", "criteria", "already_exists", "out_of_scope",
@@ -156,7 +163,7 @@ def build_instruction(
         revision = _REVISION.format(
             previous=json.dumps(shown, ensure_ascii=False, indent=1), feedback=feedback.strip()
         )
-    return _PROMPT.format(
+    prompt = _PROMPT.format(
         title=_line(idea, 80),
         project=project,
         idea=idea.strip(),
@@ -165,6 +172,7 @@ def build_instruction(
         max_questions=MAX_QUESTIONS,
         id_hint='"AC-n or null"' if previous else "null",
     )
+    return f"{prompt}\n{extra}" if extra else prompt
 
 
 def rewrite_suffix(answer: str | None, problems: list[str]) -> str:

@@ -78,6 +78,12 @@ async def public_sites(sites: list[dict[str, str]], out: Path) -> list[dict[str,
         raise ShotError(str(exc)) from exc
 
 
+def usable(page: dict[str, Any]) -> bool:
+    """Did a public site really open (not an error, a block page or an empty one)?"""
+    text = int((page.get("facts") or {}).get("text") or 0)
+    return bool(page["shots"]) and page.get("status") == 200 and text > 400
+
+
 def problems(pages: list[dict[str, Any]]) -> list[str]:
     """What the checks found on our own pages, in plain words ([] = nothing)."""
     out: list[str] = []

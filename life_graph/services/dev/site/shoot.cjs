@@ -77,6 +77,17 @@ async function shootPage(browser, plan, target, width, out) {
     const res = await page.goto(target.url, { waitUntil: "load", timeout: 45000 });
     result.status = res ? res.status() : 0;
     await page.waitForTimeout(plan.root ? 800 : 4000);
+    if (!plan.root) {
+      // A cookie notice hides the page: refuse it, or else close it.
+      for (const name of [/^(reject|decline|refuse|deny|no, |only necessary|necessary)/i, /^(accept|agree|allow|got it|ok$|close$)/i]) {
+        const button = page.getByRole("button", { name }).first();
+        if (await button.isVisible().catch(() => false)) {
+          await button.click({ timeout: 2000 }).catch(() => {});
+          await page.waitForTimeout(800);
+          break;
+        }
+      }
+    }
     // Scroll once from top to bottom, so content revealed or loaded on scroll is there.
     let total = await page.evaluate(() => document.documentElement.scrollHeight);
     for (let y = 0; y < Math.min(total, 15000); y += height * 0.7) {
