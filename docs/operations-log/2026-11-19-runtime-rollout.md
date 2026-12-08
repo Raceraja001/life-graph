@@ -1075,3 +1075,24 @@ The rules are conservative and rarely fire. Nothing wrong was seen, so the next 
 
 **Also on 2026-12-05:**
 - The three `OverGpuBudgetError` task failures logged on 2026-12-03 were not owner messages. All of raja's Jarvis turns since 2026-12-01 completed, and the failed rows are gone. No fix needed.
+
+## D42 — 2026-12-06: chat reranker off in prod; it may only order, never reject (#569)
+
+**Owner:** "keep it off, build the return-nothing fix", then "do option 1 now, then build option 2".
+
+**1. Recall mode stays off.** The live comparison had 2 usable turns in a week, because chat volume is low and temporary chats are purged with their traces.
+
+**2. The reranker rule from #567 dropped correct memories.** bge-reranker-v2-m3 scores first-person questions against the owner's own facts near zero. Simulated on the M8 synthetic set:
+- 41 of 59 required memories could still reach the reply;
+- 7 of 38 questions got none.
+
+**3. Prod, 2026-12-06:** `LIFE_GRAPH_MEMORY_RERANKER_URL` emptied, API and worker restarted, health 200.
+- Backup: `env-reranker-off-20261206`. The old line is kept as a comment.
+
+**4. #569, merged 2026-12-08:** the reranker only orders the LLM judge's candidates. It has no effect in prod while the URL is empty.
+- Not measured: whether the order helps the judge.
+- Cost with the URL on: about 0.7 s p50 on CPU.
+
+**5. The "return nothing when nothing fits" gate was built and not merged** (branch `feat/m8-relevance-gate`, local worktree).
+- Cosine cannot separate useful from noise on 39 real questions.
+- A reranker gate at 0.01 cut synthetic recall from 0.94 to 0.34.
