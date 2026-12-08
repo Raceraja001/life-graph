@@ -101,6 +101,7 @@ async def site(tmp_path, monkeypatch):
     monkeypatch.setattr(shots, "public_sites", lambda pages, out: shoot(pages, out))
     monkeypatch.setattr(shots, "own_pages", lambda _root, pages, out: shoot(pages, out))
     monkeypatch.setattr(steps.fonts, "add", no_fonts)
+    monkeypatch.setattr(steps.critic, "labelled", lambda data, _label: data)
     monkeypatch.setattr(steps.health, "ask_owner", quiet)
     monkeypatch.setattr(steps.health, "announce", quiet)
     project = {"id": str(pid), "name": "Site", "path": str(repo)}

@@ -383,7 +383,12 @@ async def _critique(step: Step, work: Path) -> None:
     (work / "content.md").unlink(missing_ok=True)
     names = list(flow.DESIGNS)
     for n in names:
-        await step.stored(f"r{step.state['round']}-{n}", work / "work" / n)
+        shown = work / "work" / n
+        await step.stored(f"r{step.state['round']}-{n}", shown)
+        for shot in sorted(shown.iterdir()):
+            bar = f"WORK {n} - {shot.stem}"
+            (shown / f"{n}-{shot.name}").write_bytes(critic.labelled(shot.read_bytes(), bar))
+            shot.unlink()
     prompt = critic.instruction(names, alternatives=True)
     review = await step.ask(work, prompt, READ_TOOLS, lambda out: critic.parse(out, names))
     reviews = [*(step.state.get("reviews") or []), review]
