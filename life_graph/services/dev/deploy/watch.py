@@ -6,7 +6,8 @@ Every ``product_deploy_poll_seconds``, for each project with ``product_deploy`` 
   approval, has a preview of its newest commit;
 - a preview whose branch is closed or merged, or that has had no new commit for
   ``product_deploy_preview_days``, is removed;
-- the base branch's newest commit is proposed for production, once.
+- the base branch's newest commit is proposed for production, once. With ``product_deploy``
+  set to ``previews`` nothing is ever proposed: the base branch gets a preview instead.
 
 Waiting rows are worked through one at a time, the owner's approved releases first.
 """
@@ -51,7 +52,7 @@ async def enabled_projects(sf: async_sessionmaker) -> dict[uuid.UUID, dict[str, 
             p.id: {"id": str(p.id), "tenant_id": p.tenant_id, "name": p.name, "path": p.path,
                    "scan_metadata": p.scan_metadata or {}}
             for p in found.scalars()
-            if (p.scan_metadata or {}).get("product_deploy") is True
+            if (p.scan_metadata or {}).get("product_deploy") in (True, "previews")
         }  # fmt: skip
 
 
@@ -160,8 +161,13 @@ async def scan(
         try:
             if github:
                 await _git(project, "fetch", "--quiet", "--prune", "origin")
-            await propose(sf, project, await _base(project, github))
+            base = await _base(project, github)
+            previews_only = project["scan_metadata"].get("product_deploy") == "previews"
+            if not previews_only:
+                await propose(sf, project, base)
             branches = await _branches(sf, project, github)
+            if previews_only:
+                branches = [base, *(b for b in branches if b.ref != base.ref)]
             await sync_previews(sf, project, branches, now or datetime.now(UTC))
         except (host.DeployError, github_pr.PullRequestError, ValueError) as exc:
             logger.warning("Deploy scan of %s: %s", project["name"], exc)

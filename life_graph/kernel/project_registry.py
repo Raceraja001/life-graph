@@ -96,7 +96,8 @@ logger = logging.getLogger(__name__)
 #                          a bad deploy is live in a way a bad merge isn't, so this always
 #                          waits for an explicit human click regardless of driver trust
 #   product_deploy        previews per branch and owner-approved production releases
-#                          (services/dev/deploy/); owner only to turn on
+#                          (services/dev/deploy/); owner only to turn on.
+#                          "previews": previews only, nothing is proposed for production
 _USER_META_KEYS = frozenset(
     {
         "sandbox_setup",
@@ -417,6 +418,8 @@ def loosened_settings(meta: dict[str, Any] | None, data: dict[str, Any]) -> list
     for key in UNATTENDED_FLAG_KEYS:
         if after.get(key) and not before.get(key):
             out.append(f"{key} (turning it on)")
+    if before.get("product_deploy") == "previews" and after.get("product_deploy") is True:
+        out.append("product_deploy (allowing production releases)")
     for key in ("auto_merge_max_lines", "auto_merge_max_files"):
         if _number(after.get(key), d[key]) > _number(before.get(key), d[key]):
             out.append(f"{key} (raising it)")

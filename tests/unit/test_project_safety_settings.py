@@ -269,6 +269,8 @@ async def _patch(svc, row, request, **fields):
         ({}, {"auto_approve_plans": True}),
         ({}, {"deploy_on_merge": True}),
         ({}, {"product_deploy": True}),
+        ({}, {"product_deploy": "previews"}),
+        ({"product_deploy": "previews"}, {"product_deploy": True}),
         ({"auto_merge_max_lines": 50}, {"auto_merge_max_lines": 5000}),
         ({"protected_paths": ["src/auth/*"]}, {"protected_paths": []}),
         ({}, {"diff_coverage_min": 0.1}),

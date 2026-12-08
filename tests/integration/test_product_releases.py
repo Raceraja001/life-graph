@@ -387,3 +387,21 @@ async def test_real_release_failure_and_rollback(product, monkeypatch, tmp_path)
         for n in (net, router.EDGE):
             await host.run(["docker", "network", "rm", n])
         await host.run(["docker", "volume", "rm", data])
+
+
+async def test_previews_only_never_proposes_a_release(product, fake, monkeypatch):
+    project, _ = product
+    project["scan_metadata"] = {**project["scan_metadata"], "product_deploy": "previews"}
+
+    async def base(*_a):
+        return branch("a")
+
+    async def branches(*_a):
+        return [branch("b", "feat/x")]
+
+    monkeypatch.setattr(watch, "_base", base)
+    monkeypatch.setattr(watch, "_branches", branches)
+    await watch.scan(async_session, {uuid.UUID(project["id"]): project})
+    await work(project)
+    assert await listed(project, kind=flow.PRODUCTION) == []
+    assert await statuses(project, kind=flow.PREVIEW) == {"a": "ready", "b": "ready"}
