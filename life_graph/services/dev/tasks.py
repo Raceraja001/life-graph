@@ -606,8 +606,6 @@ async def _run(
     # Every event of the run is written BEFORE the row says it is over: a
     # viewer that sees a terminal status stops reading, so anything still
     # queued after that would never be shown.
-    from life_graph.services.dev import task_events
-
     park: dict | None = None
     if status == PARKED:
         async with session_factory() as session:
