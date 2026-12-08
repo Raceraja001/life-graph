@@ -17,7 +17,9 @@ This mode is a boundary of its own:
   ``git push``, and ``find`` without ``-exec`` or ``-delete``.
 - **File arguments stay in the roots.** For programs that read files, every
   argument that names a path must resolve inside ``tool_fs_roots`` and must not
-  be credential material (the same check the file tools use).
+  be credential material (the same check the file tools use). ``grep`` skips
+  credential files inside a folder too, and ``git diff`` compares only within
+  the repository it runs in.
 - **No secrets in the child.** The child gets PATH, HOME and the locale only,
   never the API's environment, which holds its keys.
 
@@ -31,7 +33,13 @@ import os
 import shlex
 from typing import TYPE_CHECKING
 
-from life_graph.tools._guards import ToolDeniedError, resolve_in_roots
+from life_graph.tools._guards import (
+    _SENSITIVE_DIR_NAMES,
+    _SENSITIVE_FILE_NAMES,
+    _SENSITIVE_SUFFIXES,
+    ToolDeniedError,
+    resolve_in_roots,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -92,6 +100,8 @@ def _check_paths(args: list[str], cwd: Path) -> None:
     for arg in args:
         value = arg.split("=", 1)[1] if arg.startswith("-") and "=" in arg else arg
         if arg.startswith("-") and value is arg:
+            if "/" in arg:
+                raise _deny("a path joined to a flag; write it as its own argument")
             continue  # a plain flag
         looks_like_path = "/" in value or value.startswith("~") or (cwd / value).exists()
         if looks_like_path:
@@ -127,7 +137,98 @@ def _git(args: list[str]) -> None:
         raise _deny("git output redirection is not allowed")
 
 
+def _git_diff(args: list[str], cwd: Path) -> None:
+    """Keep ``git diff`` inside one repository.
+
+    Given a path outside the repository (or run outside one) git compares any
+    two files or folders on disk, whatever they hold.
+    """
+    top = next((d for d in (cwd, *cwd.parents) if (d / ".git").exists()), None)
+    if top is None:
+        raise _deny("git diff needs a working directory inside a repository")
+    for arg in args:
+        if arg.startswith("--no-i"):  # --no-index, or a shortened form of it
+            raise _deny("git diff compares only within a repository")
+        if arg.startswith("-"):
+            continue
+        target = (cwd / os.path.expanduser(arg)).resolve()
+        if target != top and top not in target.parents:
+            raise _deny("git diff paths must be inside the repository")
+
+
+# grep's long options that neither follow links nor read other files.
+_GREP_LONG = frozenset(
+    {
+        "--",
+        "--after-context",
+        "--basic-regexp",
+        "--before-context",
+        "--color",
+        "--context",
+        "--count",
+        "--exclude",
+        "--exclude-dir",
+        "--extended-regexp",
+        "--files-with-matches",
+        "--files-without-match",
+        "--fixed-strings",
+        "--ignore-case",
+        "--include",
+        "--invert-match",
+        "--line-number",
+        "--line-regexp",
+        "--max-count",
+        "--no-filename",
+        "--no-messages",
+        "--only-matching",
+        "--perl-regexp",
+        "--quiet",
+        "--recursive",
+        "--regexp",
+        "--text",
+        "--with-filename",
+        "--word-regexp",
+    }
+)
+
+
+def _any_case(name: str) -> str:
+    """*name* as a glob matching any case: on /mnt/h ``.ENV`` is ``.env``."""
+    return "".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else c for c in name)
+
+
+_GREP_SKIP = (
+    f"--exclude={_any_case('.env')}*",
+    *(f"--exclude={_any_case(n)}" for n in sorted(_SENSITIVE_FILE_NAMES)),
+    *(f"--exclude=*{_any_case(n)}" for n in sorted(_SENSITIVE_SUFFIXES)),
+    *(f"--exclude-dir={_any_case(n.rsplit('/')[-1])}" for n in sorted(_SENSITIVE_DIR_NAMES)),
+)
+
+
+def _grep(args: list[str]) -> list[str]:
+    """grep's arguments with credential files skipped, or a refusal.
+
+    A folder passes the path check, and a recursive grep then opens every file
+    below it. grep obeys the last matching include/exclude, so the caller's
+    come first and ours after them, ahead of every other argument.
+    """
+    for a in args:
+        if a.startswith("--"):
+            name, sep, _ = a.partition("=")
+            if name not in _GREP_LONG or (name in ("--include", "--exclude") and not sep):
+                raise _deny(f"grep option {name}")
+        elif a.startswith("-") and (set(a) & set("RfdD")):
+            raise _deny("grep -R, -f, -d and -D (use -r, and -e for a pattern)")
+    filters = [a for a in args if a.startswith(("--include=", "--exclude="))]
+    return [*filters, *_GREP_SKIP, *(a for a in args if a not in filters)]
+
+
 def _systemctl(args: list[str]) -> None:
+    if any(
+        a.startswith(("--ho", "--ma")) or (a[:2] != "--" and a[:1] == "-" and set(a) & set("HM"))
+        for a in args
+    ):
+        raise _deny("systemctl answers for this machine only")
     sub = next((a for a in args if not a.startswith("-")), "list-units")
     if sub not in _SYSTEMCTL_SUB:
         raise _deny(f"systemctl allows only {', '.join(sorted(_SYSTEMCTL_SUB))}")
@@ -159,11 +260,36 @@ def _ps(args: list[str]) -> None:
 
 
 def _ss(args: list[str]) -> None:
+    # -K kills sockets; -D writes a file and -F reads one.
+    for a in args:
+        long = a.partition("=")[0]
+        if a.startswith("--"):
+            if any(o.startswith(long) for o in ("--kill", "--diag", "--filter")):
+                raise _deny("ss cannot kill sockets or use files")
+        elif a.startswith("-") and set(a) & set("KDF"):
+            raise _deny("ss cannot kill sockets or use files")
+
+
+def _date(args: list[str]) -> None:
+    # Only printing the time: -f and -r read files, -s sets the clock.
     if any(
-        a in ("-K", "--kill") or (a.startswith("-") and not a.startswith("--") and "K" in a)
+        not a.startswith("+") and a not in ("-u", "--utc", "-R", "-I", "-Iseconds") for a in args
+    ):
+        raise _deny("date takes only -u, -R, -I and a +FORMAT")
+
+
+def _hostname(args: list[str]) -> None:
+    if any(a not in ("-f", "-s", "-d", "-i", "-I") for a in args):
+        raise _deny("hostname takes only -f, -s, -d, -i and -I")
+
+
+def _tree(args: list[str]) -> None:
+    # -o writes the listing to a file; -R can write one per folder.
+    if any(
+        a.startswith("--output") or (a[:1] == "-" and a[:2] != "--" and set(a) & set("oR"))
         for a in args
     ):
-        raise _deny("ss cannot kill sockets")
+        raise _deny("tree cannot write files")
 
 
 _SPECIAL: dict[str, Callable[[list[str]], None]] = {
@@ -173,6 +299,9 @@ _SPECIAL: dict[str, Callable[[list[str]], None]] = {
     "journalctl": _journalctl,
     "ps": _ps,
     "ss": _ss,
+    "date": _date,
+    "hostname": _hostname,
+    "tree": _tree,
 }
 
 ALLOWED_PROGRAMS = frozenset(_READERS | _REPORTERS | set(_SPECIAL))
@@ -197,20 +326,23 @@ def parse(command: str, cwd: Path) -> list[str]:
         raise _deny("find cannot run or delete")
     if program in _READERS or program == "git":
         _check_paths(args if program != "grep" else _grep_paths(args), cwd)
+    if program == "git" and args[0] == "diff":
+        _git_diff(args[1:], cwd)
+    if program == "grep":
+        return [program, *_grep(args)]
     return argv
 
 
 def _grep_paths(args: list[str]) -> list[str]:
-    """grep's first operand is the pattern unless -e/-f supplied one."""
+    """grep's first operand is the pattern unless -e supplied one (-f is refused)."""
     operands = [a for a in args if not a.startswith("-")]
-    has_pattern_flag = any(a in ("-e", "-f") or a.startswith(("--regexp", "--file")) for a in args)
+    # "-ne" and "-eTEXT" supply the pattern as much as "-e" does.
+    has_pattern_flag = any(
+        a.startswith("--regexp") if a.startswith("--") else a.startswith("-") and "e" in a
+        for a in args
+    )
     flags = [a for a in args if a.startswith("-")]
     files = operands if has_pattern_flag else operands[1:]
-    # -f FILE reads patterns from a file: that file is confined too.
-    if "-f" in args:
-        i = args.index("-f")
-        if i + 1 < len(args):
-            files.append(args[i + 1])
     return flags + files
 
 

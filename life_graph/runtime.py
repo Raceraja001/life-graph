@@ -592,9 +592,13 @@ async def get_arq_pool() -> ArqRedis:
         # package (tests/unit/test_runtime_module.py).
         from arq import create_pool
 
-        from life_graph.workers.settings import parse_redis_settings
+        from life_graph.workers.settings import job_codec, parse_redis_settings
 
-        _arq_pool = await create_pool(parse_redis_settings())
+        _arq_pool = await create_pool(
+            parse_redis_settings(),
+            job_serializer=job_codec.dumps,
+            job_deserializer=job_codec.loads,
+        )
         _arq_pool_loop = loop
         return _arq_pool
 
