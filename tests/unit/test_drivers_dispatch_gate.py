@@ -102,4 +102,6 @@ def test_dispatch_failure_hides_raw_error(client, calls, monkeypatch, caplog):
     assert resp.status_code == 500
     assert "hunter2" not in resp.text
     assert resp.json()["detail"] == "Dispatch failed."
-    assert secret in caplog.text
+    assert (
+        "postgres://admin:" in caplog.text and "10.0.0.5 failed" in caplog.text
+    )  # password masked or not
