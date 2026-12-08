@@ -80,8 +80,12 @@ class MemorySettings(BaseModel):
     # loaded, judges in ~0.3 s.
     memory_judge_model: str = ""
     # Local cross-encoder HTTP reranker (e.g. vector-engine bge-reranker-v2-m3 INT8 ONNX).
-    # Empty disables HTTP reranking and uses the LLM judge directly.
+    # It only orders the memory judge's candidates (retrieval.judge); the LLM
+    # judge still sees all of them. Empty: the judge sees them in search order.
     memory_reranker_url: str = ""
+    # No longer read (2026-12-06, D42): the reranker rejected first-person
+    # personal facts, so it no longer rejects, accepts or truncates on a score.
+    # Kept so an .env that still sets them keeps loading.
     memory_reranker_accept: float = 0.05
     memory_reranker_reject: float = 0.0005
     memory_reranker_top_k: int = 6
