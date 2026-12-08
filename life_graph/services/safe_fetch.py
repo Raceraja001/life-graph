@@ -8,7 +8,7 @@ here instead:
 
 - only ``http`` and ``https``;
 - the host is resolved and **every** address it resolves to must be public
-  (no loopback, private, link-local, reserved, multicast or unspecified);
+  (no loopback, private, link-local, shared, reserved, multicast or unspecified);
 - redirects are followed by hand, and each hop is checked the same way;
 - the body is capped at ``max_bytes``.
 
@@ -26,7 +26,6 @@ control and the residual risk is recorded here.
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import socket
 from dataclasses import dataclass
 from urllib.parse import urljoin, urlsplit
@@ -34,6 +33,7 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 
 from life_graph.config import settings
+from life_graph.services.destination_validator import address_is_public
 
 USER_AGENT = "LifeGraph-Agent/1.0 (+personal assistant)"
 MAX_REDIRECTS = 5
@@ -56,32 +56,13 @@ def _allowed_hosts() -> set[str]:
     return {h.strip().lower() for h in settings.fetch_allow_hosts.split(",") if h.strip()}
 
 
-_NAT64_WELL_KNOWN = ipaddress.IPv6Network("64:ff9b::/96")
-
-
 def _is_public(addr: str) -> bool:
-    try:
-        ip = ipaddress.ip_address(addr.split("%", 1)[0])
-    except ValueError:
-        return False  # fail closed on anything that is not an address
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-        ip = ip.ipv4_mapped
-    elif isinstance(ip, ipaddress.IPv6Address) and ip in _NAT64_WELL_KNOWN:
-        # DNS64 resolvers (this WSL host's among them) answer with the IPv4
-        # address embedded in 64:ff9b::/96 (RFC 6052). Python counts the whole
-        # prefix as non-global, which blocked github.com, reddit.com and most
-        # of the web (found 2026-10-20). The connection really goes to the
-        # embedded IPv4, so that is what is judged — a NAT64 address cannot
-        # reach a private network either.
-        ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
-    return not (
-        ip.is_private
-        or ip.is_loopback
-        or ip.is_link_local
-        or ip.is_reserved
-        or ip.is_multicast
-        or ip.is_unspecified
-    )
+    """The browser errands' rule (destination_validator), so the two cannot drift.
+
+    It judges the IPv4 address inside a NAT64 answer, which this WSL host's
+    DNS64 resolver returns for most of the web (found 2026-10-20).
+    """
+    return address_is_public(addr)
 
 
 async def _resolve(host: str, port: int) -> set[str]:

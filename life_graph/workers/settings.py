@@ -15,28 +15,14 @@ from arq import cron
 from arq.connections import RedisSettings
 
 from life_graph.config import settings
+from life_graph.workers import job_codec
 
 logger = logging.getLogger(__name__)
 
 
 def parse_redis_settings() -> RedisSettings:
-    """Parse LIFE_GRAPH_REDIS_URL into ARQ RedisSettings."""
-    url = settings.redis_url
-    # redis://host:port/db
-    if url.startswith("redis://"):
-        url = url[8:]
-    parts = url.split("/")
-    host_port = parts[0]
-    db = int(parts[1]) if len(parts) > 1 else 0
-
-    if ":" in host_port:
-        host, port = host_port.split(":")
-        port = int(port)
-    else:
-        host = host_port
-        port = 6379
-
-    return RedisSettings(host=host, port=port, database=db)
+    """LIFE_GRAPH_REDIS_URL as ARQ RedisSettings, login and TLS (``rediss://``) included."""
+    return RedisSettings.from_dsn(settings.redis_url)
 
 
 def configure_worker_logging() -> None:
@@ -71,6 +57,8 @@ class WorkerSettings:
     """
 
     redis_settings = parse_redis_settings()
+    job_serializer = staticmethod(job_codec.dumps)
+    job_deserializer = staticmethod(job_codec.loads)
 
     @staticmethod
     async def on_startup(ctx: dict) -> None:
