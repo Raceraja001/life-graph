@@ -196,6 +196,8 @@ async def test_tech_watch_names_library_tools_and_skips_what_the_library_knows(m
         assert by_title["Frobnicator 1.0 released"].library_tool is None
         # The library already records this tool with this feature: not news.
         by_title[f"{tool.name} adds the known thing"].library_feature = tool.features[0]
+        # As if stored before the library existed: the digest names it anyway.
+        by_title[f"{tool.name} adds a thing"].library_tool = None
         await s.commit()
     async with async_session() as s:
         lines = await web_research.digest_lines(s, tenant)
