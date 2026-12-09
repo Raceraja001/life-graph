@@ -8,6 +8,8 @@ under ``/research/runs`` and ``/research/trigger``.
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -56,7 +58,7 @@ async def list_findings(
 
 
 @router.get("/tech-watch/tools", summary="The tool watch: what changed on the v2 library's tools")
-async def tool_watch(days: int = Query(7, ge=1, le=90)):
+async def tool_watch(days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
     """The tool watch's changes (release, licence, archived, stars trend) in the
     last *days*, its last summary, and how many repositories have facts."""
     from datetime import UTC, datetime, timedelta
