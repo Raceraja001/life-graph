@@ -77,6 +77,26 @@ The owner: "always search for new features in mega apps and bring them here". A 
   the list and the brief, and its link shows under the first one's `also_from`.
   *(integration test)*
 
+### The v2 library (2026-12-09)
+
+The owner's research on agent tools, gathered in race-app (`docs/v2/content`): every tool
+looked at, the features they are compared on, and the decided debates. The owner: connect
+it to the watchers, so they keep it up to date and report only what is new.
+
+- **AC-10.13** The library is reference data, not a table: `scripts/import_v2_library.py`
+  copies tools (with their features and last GitHub facts), features, debates, best picks
+  and the tools watched for news into `life_graph/services/tool_library/v2-library.json`;
+  `services/tool_library` reads it. Running the script again refreshes it (same source,
+  same file; `--check` exits 1 when it is out of date); a repeated id or a link to an
+  unknown feature or tool stops the import. A missing file is an empty library, and the
+  watchers behave as before. *(unit test)*
+- **AC-10.14** `tool_library.find_tool(title, summary, source)` names the library tool a
+  finding is about, in code: the title (longest name first), else the source (the tool's
+  repository or own site; shared hosts such as github.com alone say nothing), else a
+  summary naming exactly one tool. A plain word keeps its exact spelling ("Orca", not
+  "orca whales"); ordinary words ("Forge", "Pi") and a repository's bare name ("router")
+  never match in text. *(unit test)*
+
 ## Data
 
 ```sql

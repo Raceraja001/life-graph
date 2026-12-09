@@ -1,0 +1,5301 @@
+{
+ "source": {
+  "path": "race-app/docs/v2/content",
+  "commit": "b4ed549",
+  "date": "2026-12-09"
+ },
+ "counts": {
+  "tools": 148,
+  "with_repo": 122,
+  "deep_cards": 15,
+  "features": 50,
+  "debates": 14,
+  "decided": 14,
+  "watched": 15
+ },
+ "tools": [
+  {
+   "id": "openclaw",
+   "name": "OpenClaw",
+   "type": "assistants",
+   "url": "https://openclaw.ai",
+   "repo": "openclaw/openclaw",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "One program connects your assistant to more than 20 chat apps, plus its own phone and computer apps.",
+   "weak": "By default, tools run directly on your computer, not in a sandbox.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "chat-apps",
+    "local-models",
+    "phone",
+    "schedules",
+    "triggers",
+    "voice"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 395843,
+    "licence": "MIT",
+    "release": "v2026.12.4",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "hermes-agent",
+   "name": "Hermes Agent",
+   "type": "assistants",
+   "url": "https://hermes-agent.nousresearch.com",
+   "repo": "NousResearch/hermes-agent",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "After hard work it writes a how-to for itself, and improves that how-to each time it is used.",
+   "weak": "A helper model approves low-risk commands by default, and a model can be wrong.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "chat-apps",
+    "container",
+    "lead-workers",
+    "learn-skills",
+    "local-models",
+    "parallel-tasks",
+    "schedules",
+    "search-past",
+    "steer",
+    "usage-meter"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 269130,
+    "licence": "NOASSERTION",
+    "release": "v0.23.6",
+    "releaseDate": "2026-12-02",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "nanoclaw",
+   "name": "NanoClaw",
+   "type": "assistants",
+   "url": "https://nanoclaw.dev",
+   "repo": "nanocoai/nanoclaw",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "Every agent works in its own container, and real keys stay outside it.",
+   "weak": "About 50,000 lines without tests, so it is not small. The containers can reach the whole internet by default.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "chat-apps",
+    "container",
+    "key-hiding",
+    "local-models",
+    "schedules"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 31234,
+    "licence": "MIT",
+    "release": "v2026.11.0",
+    "releaseDate": "2026-11-20",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "moltis",
+   "name": "Moltis",
+   "type": "assistants",
+   "url": "https://moltis.org",
+   "repo": "moltis-org/moltis",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "A whole assistant in one Rust program, with commands run in containers and no plugin shop.",
+   "weak": "The full code is about 270,000 lines, so it is not small.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "chat-apps",
+    "container",
+    "lead-workers",
+    "learn-skills",
+    "local-models",
+    "phone",
+    "schedules",
+    "search-past",
+    "undo",
+    "voice"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 2998,
+    "licence": "MIT",
+    "release": "20261023.01",
+    "releaseDate": "2026-10-23",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "pizza-bot",
+   "name": "Pizza Bot",
+   "type": "assistants",
+   "url": "https://github.com/pizza-bot-app/pizza-bot",
+   "repo": "pizza-bot-app/pizza-bot",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "It works like an email inbox: finished work goes to Unread, and questions for you go to Action.",
+   "weak": "Its server program must stay running for the work to continue.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "lead-workers",
+    "local-models",
+    "parallel-tasks",
+    "resume",
+    "schedules",
+    "triggers"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 580,
+    "licence": "Apache-2.0",
+    "release": "v1.4.0",
+    "releaseDate": "2026-11-26",
+    "lastChange": "2026-12-06",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "rowboat",
+   "name": "Rowboat",
+   "type": "assistants",
+   "url": "https://www.rowboatlabs.com",
+   "repo": "rowboatlabs/rowboat",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; hosted agents may cost extra (price unknown)",
+   "local": "yes",
+   "different": "It turns your mail, meetings and chats into linked Markdown notes, and agents talk together in group chats.",
+   "weak": "Voice needs keys from outside services (Deepgram and ElevenLabs).",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "handoff",
+    "local-models",
+    "memory-files",
+    "phone",
+    "schedules",
+    "triggers",
+    "voice"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 18355,
+    "licence": "Apache-2.0",
+    "release": "v1.0.9",
+    "releaseDate": "2026-11-11",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "nanobot",
+   "name": "nanobot",
+   "type": "assistants",
+   "url": "https://nanobot.wiki",
+   "repo": "HKUDS/nanobot",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "Its memory is plain files, and every automatic memory change is saved in Git so you can go back.",
+   "weak": "It may say it will remember something without really saving it.",
+   "checked": "2026-12-08",
+   "features": [
+    "chat-apps",
+    "local-models",
+    "memory-files",
+    "parallel-tasks",
+    "schedules",
+    "triggers",
+    "undo"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 50622,
+    "licence": "MIT",
+    "release": "v0.5.0",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "ironclaw",
+   "name": "IronClaw",
+   "type": "assistants",
+   "url": "https://www.ironclaw.com",
+   "repo": "nearai/ironclaw",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay for the model",
+   "local": "not found",
+   "different": "Tools it does not trust run in a small locked box, reach only approved web addresses, and never see passwords.",
+   "weak": null,
+   "checked": "2026-12-08",
+   "features": [
+    "chat-apps",
+    "container",
+    "key-hiding",
+    "memory-files",
+    "net-allowlist",
+    "parallel-tasks",
+    "schedules",
+    "search-past",
+    "triggers"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 12722,
+    "licence": "Apache-2.0",
+    "release": "ironclaw-v1.4.1",
+    "releaseDate": "2026-09-29",
+    "lastChange": "2026-11-09",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "waku-agent",
+   "name": "Waku Agent",
+   "type": "assistants",
+   "url": "https://waku.one",
+   "repo": "ShenSeanChen/waku-agent",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "Made for learning: the main loop is short, and a small model first decides if old memories are needed.",
+   "weak": "The whole package is about 33,000 lines. Its terminal and browser tools are not built yet.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "chat-apps",
+    "local-models",
+    "resume",
+    "schedules",
+    "voice"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 2417,
+    "licence": "MIT",
+    "release": "v0.1.19",
+    "releaseDate": "2026-11-30",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "linger",
+   "name": "Linger",
+   "type": "assistants",
+   "url": "https://heylinger.com",
+   "repo": "simplexai-labs/linger",
+   "open": "source-available",
+   "licence": "modified Apache-2.0; no hosted service for others without a licence",
+   "price": "free",
+   "local": "yes",
+   "different": "Agents and background jobs share one local model, and the work you are waiting for goes first.",
+   "weak": "The desktop app is beta; speed and quality numbers come from its makers.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "lead-workers",
+    "local-models",
+    "pick-model",
+    "voice"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 6391,
+    "licence": "NOASSERTION",
+    "release": "desktop-v0.2.3",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "openai-dots",
+   "name": "OpenAI Dots",
+   "type": "assistants",
+   "url": "https://openai.com/dots/",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "included in ChatGPT Plus ($20/month) and higher plans",
+   "local": "not found",
+   "different": "An always-on helper with its own cloud computer, which you can call by voice and look at while it works.",
+   "weak": "Tasks it gives to Codex or ChatGPT Work use up your plan limits.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "chat-apps",
+    "phone",
+    "voice"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "meta-muse",
+   "name": "Meta Muse",
+   "type": "assistants",
+   "url": "https://muse.ai",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free + paid plans (prices not on Meta's page)",
+   "local": "not found",
+   "different": "A second agent guards the first one: nothing goes to the internet until the guard says yes.",
+   "weak": "Started in the US only; Singapore came later.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "chat-apps",
+    "key-hiding",
+    "phone"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "lovable",
+   "name": "Lovable",
+   "type": "builders",
+   "url": "https://lovable.dev",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free plan; paid plan price unknown (not in the page text)",
+   "local": "not found",
+   "different": "It builds a web app from chat, then clicks through the app in a real browser to check it.",
+   "weak": "Testing behind a login works only with its own built-in backend.",
+   "checked": "2026-12-08",
+   "features": [
+    "app-check",
+    "chat-apps",
+    "click-element",
+    "cost-limit",
+    "phone",
+    "plan-first",
+    "schedules",
+    "undo",
+    "usage-meter",
+    "voice"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "replit-agent",
+   "name": "Replit Agent",
+   "type": "builders",
+   "url": "https://replit.com",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "paid plans from $20/month; free Starter plan has no background tasks",
+   "local": "not found",
+   "different": "Many tasks run in separate copies of the project, and you choose which results to keep.",
+   "weak": "Background tasks at once: one on Core, ten on Pro.",
+   "checked": "2026-12-08",
+   "features": [
+    "board",
+    "live-preview",
+    "parallel-tasks",
+    "pick-model",
+    "plan-first",
+    "stacked-tasks",
+    "undo",
+    "usage-meter",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "emergent",
+   "name": "Emergent",
+   "type": "builders",
+   "url": "https://emergent.sh",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free + paid plans from $20/month",
+   "local": "not found",
+   "different": "You can build an app on your phone by voice, then send it to the app stores.",
+   "weak": "The free plan gives only 10 credits a month.",
+   "checked": "2026-12-08",
+   "features": [
+    "phone",
+    "voice"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "rocket",
+   "name": "Rocket",
+   "type": "builders",
+   "url": "https://www.rocket.new",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free + paid plans from $25/month",
+   "local": "not found",
+   "different": "It studies the market before building, then keeps watching your competitors and their prices.",
+   "weak": "In 2025 the first version of an app took about 25 minutes.",
+   "checked": "2026-12-08",
+   "features": [
+    "daily-summary",
+    "watch-web"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "medo",
+   "name": "MeDo (Baidu Miaoda)",
+   "type": "builders",
+   "url": "https://intl.cloud.baidu.com/doc/MIAODA/index.html",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "unknown",
+   "local": "not found",
+   "different": "Several AI agents with different roles build one app together, mixed with drag and drop.",
+   "weak": "The overview page names small apps: landing pages, surveys, mini-games.",
+   "checked": "2026-12-08",
+   "features": [],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "dyad",
+   "name": "Dyad",
+   "type": "builders",
+   "url": "https://www.dyad.sh",
+   "repo": "dyad-sh/dyad",
+   "open": "open",
+   "licence": "Apache-2.0; the src/pro folder is FSL-1.1 (not open)",
+   "price": "free + paid plans from $20/month",
+   "local": "yes",
+   "different": "A desktop app builder that keeps the code on your computer and works without an account.",
+   "weak": "Free agent mode stops at 20 messages a day; small local models may struggle.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 22543,
+    "licence": "NOASSERTION",
+    "release": "v1.25.0",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "sandboxd",
+   "name": "sandboxd",
+   "type": "builders",
+   "url": "https://sandboxd.io",
+   "repo": "tastyeffectco/sandboxd",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "yes",
+   "different": "Your always-on agents can ask a coding agent to build an app, then use that app themselves.",
+   "weak": null,
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "chat-apps",
+    "container",
+    "key-hiding",
+    "lead-workers",
+    "live-preview",
+    "local-models",
+    "schedules",
+    "undo"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 1012,
+    "licence": "MIT",
+    "release": "v0.3.28",
+    "releaseDate": "2026-11-22",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "quantumbyte",
+   "name": "QuantumByte",
+   "type": "builders",
+   "url": "https://quantumbyte.ai",
+   "repo": "QuantumByteOSS/quantumbyte",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay for an Anthropic key",
+   "local": "not found",
+   "different": "After every turn, a separate read-only checker tests each business rule and shows its proof.",
+   "weak": "Early project; it works only with Anthropic models today.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "live-preview",
+    "resume"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 237,
+    "licence": "Apache-2.0",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-10-23",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "vibesdk",
+   "name": "Cloudflare VibeSDK",
+   "type": "builders",
+   "url": "https://build.cloudflare.dev",
+   "repo": "cloudflare/vibesdk",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free code; Cloudflare account needed, running cost unknown",
+   "local": "not found",
+   "different": "A ready base for making your own app builder, where the agent asks questions when a request is unclear.",
+   "weak": "It runs only on Cloudflare services.",
+   "checked": "2026-12-08",
+   "features": [
+    "live-preview",
+    "ready-check",
+    "undo"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 5498,
+    "licence": "MIT",
+    "release": "v1.5.0",
+    "releaseDate": "2026-02-06",
+    "lastChange": "2026-10-22",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "tinykit",
+   "name": "Tinykit",
+   "type": "builders",
+   "url": "https://tinykit.studio",
+   "repo": "tinykit-studio/tinykit",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "yes",
+   "different": "One small server holds the builder, the database and hundreds of finished apps, each with its own domain.",
+   "weak": "Early alpha; each app is one Svelte file.",
+   "checked": "2026-12-08",
+   "features": [
+    "live-preview",
+    "local-models",
+    "undo"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 534,
+    "licence": "MIT",
+    "release": "v0.0.1",
+    "releaseDate": "2026-01-06",
+    "lastChange": "2026-11-27",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "devin",
+   "name": "Devin",
+   "type": "cloud",
+   "url": "https://devin.ai",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free + paid plans from $20/month; cloud agents need a paid plan",
+   "local": "not found",
+   "different": "It tests the app after the work and sends you a video. Big changes become small ordered pull requests.",
+   "weak": "Even on your own machines, the thinking part still runs in Devin's cloud.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "app-check",
+    "chat-apps",
+    "click-element",
+    "lead-workers",
+    "learn-skills",
+    "live-preview",
+    "net-allowlist",
+    "parallel-tasks",
+    "pick-model",
+    "schedules",
+    "stacked-tasks",
+    "triggers",
+    "voice"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "openhands",
+   "name": "OpenHands",
+   "type": "cloud",
+   "url": "https://github.com/OpenHands/OpenHands",
+   "repo": "OpenHands/OpenHands",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free to host yourself; paid cloud, price not checked",
+   "local": "yes",
+   "different": "One screen controls agents on your laptop, in Docker, on servers and in the cloud.",
+   "weak": "Without Docker, the agent can reach all the files on your computer.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "container",
+    "local-models",
+    "schedules",
+    "triggers"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 95125,
+    "licence": "MIT",
+    "release": "v1.50.0",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "jules",
+   "name": "Jules",
+   "type": "cloud",
+   "url": "https://jules.google",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free (15 tasks a day); more with Google AI plans, price not checked",
+   "local": "not found",
+   "different": "Add a \"jules\" label to a GitHub issue. It writes a plan, does the work and opens a pull request.",
+   "weak": "If you leave the page, the plan is approved by itself after some time.",
+   "checked": "2026-12-08",
+   "features": [
+    "parallel-tasks",
+    "plan-first",
+    "schedules",
+    "steer",
+    "triggers"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "claude-code-cloud",
+   "name": "Claude Code in the cloud",
+   "type": "cloud",
+   "url": "https://claude.ai/code",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "included in Claude plans from $20/month",
+   "local": "not found",
+   "different": "Work moves between your terminal and the cloud. Your GitHub login never enters the cloud machine.",
+   "weak": "It copies code from GitHub, so you must first push your local commits.",
+   "checked": "2026-12-08",
+   "features": [
+    "handoff",
+    "key-hiding",
+    "phone",
+    "steer",
+    "watch-ci"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "opencomputer",
+   "name": "OpenComputer",
+   "type": "cloud",
+   "url": "https://opencomputer.dev",
+   "repo": "diggerhq/opencomputer",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free to host yourself; cloud from $20/month",
+   "local": "not found",
+   "different": "Many agents share one always-ready machine, so work starts fast. You talk to it in Slack.",
+   "weak": "Hosting it yourself needs a cloud machine and Cloudflare. Speed numbers are its own tests.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "app-check",
+    "chat-apps",
+    "container",
+    "live-preview",
+    "parallel-tasks",
+    "steer"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 2037,
+    "licence": "Apache-2.0",
+    "release": "v0.6.0.50",
+    "releaseDate": "2026-11-09",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "useagent",
+   "name": "UseAgent",
+   "type": "cloud",
+   "url": "https://github.com/useagenthq/useagent",
+   "repo": "useagenthq/useagent",
+   "open": "open",
+   "licence": "AGPL-3.0",
+   "price": "free to host yourself; hosted app has a free start, paid price unknown",
+   "local": "not found",
+   "different": "Your keys never reach the agent's computer. One approval allows one exact action, one time.",
+   "weak": "Alpha software. It needs a separate sandbox service, such as Daytona or CubeSandbox.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "chat-apps",
+    "handoff",
+    "key-hiding",
+    "learn-skills",
+    "replay",
+    "resume",
+    "schedules"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 498,
+    "licence": "AGPL-3.0",
+    "release": "v0.2.1",
+    "releaseDate": "2026-12-04",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "optio",
+   "name": "Optio",
+   "type": "cloud",
+   "url": "https://github.com/jonwiggins/optio",
+   "repo": "jonwiggins/optio",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "Fifteen kinds of events can start work, such as a ticket, a failed build or a server alarm.",
+   "weak": "It needs Kubernetes, which is a lot to run for one person.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "chat-apps",
+    "container",
+    "phone",
+    "resume",
+    "schedules",
+    "triggers",
+    "watch-ci",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 1143,
+    "licence": "MIT",
+    "release": "v0.26.12",
+    "releaseDate": "2026-12-06",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "vorflux",
+   "name": "Vorflux",
+   "type": "cloud",
+   "url": "https://vorflux.com",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "pay per use: machines from $0.21/hour plus model cost",
+   "local": "not found",
+   "different": "Each bot has one job, a Slack channel and a budget. It pauses when the budget is used up.",
+   "weak": "You pay for machine hours as well as model use.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "chat-apps",
+    "cost-limit",
+    "daily-summary",
+    "schedules",
+    "triggers",
+    "watch-ci"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "understudy",
+   "name": "Understudy",
+   "type": "computer-use",
+   "url": "https://understudy-ai.github.io/understudy/",
+   "repo": "understudy-ai/understudy",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "not found",
+   "different": "Show it a task once; it learns the goal, not the click positions, and writes a reusable how-to.",
+   "weak": "Control of desktop apps works only on macOS; later learning stages are unfinished.",
+   "checked": "2026-12-08",
+   "features": [
+    "chat-apps",
+    "lead-workers",
+    "learn-skills",
+    "schedules",
+    "teach-by-showing"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 469,
+    "licence": "MIT",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "cua",
+   "name": "Cua",
+   "type": "computer-use",
+   "url": "https://cua.ai",
+   "repo": "trycua/cua",
+   "open": "open",
+   "licence": "MIT; the Cua Spaces app is FSL-1.1-MIT (not open)",
+   "price": "free for one person; Spaces Pro is $18/month",
+   "local": "not found",
+   "different": "Agents use desktop apps in the background, often without moving your mouse, or work in separate virtual computers.",
+   "weak": "Background control depends on the app and system; local macOS machines need a Mac.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "container"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 35029,
+    "licence": "MIT",
+    "release": "cua-spaces-v0.41.64",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "browser-use",
+   "name": "browser-use",
+   "type": "computer-use",
+   "url": "https://browser-use.com",
+   "repo": "browser-use/browser-use",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free code; cloud browser $0.06 per hour",
+   "local": "yes",
+   "different": "The model writes Python that drives a real browser directly, instead of choosing from fixed click tools.",
+   "weak": "The model's own code can read saved passwords; the defaults use the paid cloud.",
+   "checked": "2026-12-08",
+   "features": [
+    "live-preview",
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 123017,
+    "licence": "MIT",
+    "release": "1.0.11",
+    "releaseDate": "2026-12-02",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "skyvern",
+   "name": "Skyvern",
+   "type": "computer-use",
+   "url": "https://www.skyvern.com",
+   "repo": "Skyvern-AI/skyvern",
+   "open": "open",
+   "licence": "AGPL-3.0",
+   "price": "free code; cloud price unknown",
+   "local": "yes",
+   "different": "It looks at web pages like a person, so one saved flow can work on many different sites.",
+   "weak": "AGPL licence; if-then steps in flows are still listed as coming soon.",
+   "checked": "2026-12-08",
+   "features": [
+    "live-preview",
+    "local-models",
+    "visual-flow"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 23635,
+    "licence": "AGPL-3.0",
+    "release": "v1.0.58",
+    "releaseDate": "2026-11-15",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "agent-s",
+   "name": "Agent S",
+   "type": "computer-use",
+   "url": "https://www.simular.ai",
+   "repo": "simular-ai/Agent-S",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free code; paid API price unknown",
+   "local": "yes",
+   "different": "On a Mac, both the agent's sandbox and the model can run fully on your own computer.",
+   "weak": "Its local-model version finished only 21.3% of a very hard test.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 13139,
+    "licence": "Apache-2.0",
+    "release": "v0.3.17",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "skill-recorder",
+   "name": "Microsoft Skill Recorder",
+   "type": "computer-use",
+   "url": "https://github.com/microsoft/skill-recorder",
+   "repo": "microsoft/skill-recorder",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; needs GitHub Copilot or a model key",
+   "local": "not found",
+   "different": "Record your screen once, or load a video, and get an editable how-to file that an agent can repeat.",
+   "weak": "It makes the how-to only; another agent must do the work.",
+   "checked": "2026-12-08",
+   "features": [
+    "learn-skills",
+    "schedules",
+    "teach-by-showing"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 5991,
+    "licence": "MIT",
+    "release": "v0.9.4",
+    "releaseDate": "2026-11-23",
+    "lastChange": "2026-11-25",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "typesafe-computer-use",
+   "name": "typesafe-computer-use",
+   "type": "computer-use",
+   "url": "https://github.com/awlevin/typesafe-computer-use",
+   "repo": "awlevin/typesafe-computer-use",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free code; needs a paid TypeSafe key, about $0.0002 a step",
+   "local": "not found",
+   "different": "Code reads the screen, and a small cheap model only picks the next action from a list.",
+   "weak": "Beta, made for Mac; each decision goes to a closed hosted model.",
+   "checked": "2026-12-08",
+   "features": [
+    "replay",
+    "step-rules"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 1326,
+    "licence": "MIT",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-09-29",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "page-agent",
+   "name": "Page Agent (Alibaba)",
+   "type": "computer-use",
+   "url": "https://alibaba.github.io/page-agent/",
+   "repo": "alibaba/page-agent",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "One script inside your own web page adds an agent that clicks and types there, without screenshots.",
+   "weak": "Made for use inside a page; work across tabs needs a Chrome extension.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 29796,
+    "licence": "MIT",
+    "release": "v1.12.4",
+    "releaseDate": "2026-09-06",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "manus",
+   "name": "Manus",
+   "type": "computer-use",
+   "url": "https://manus.im",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free + paid plans (prices not shown on the page)",
+   "local": "not found",
+   "different": "It splits a long list into one small job per item and starts an agent for each, up to hundreds.",
+   "weak": "Poor fit when steps depend on each other, or for fewer than ten items.",
+   "checked": "2026-12-08",
+   "features": [
+    "chat-apps",
+    "lead-workers",
+    "parallel-tasks",
+    "schedules",
+    "triggers"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "instalanding",
+   "name": "InstaLanding.ai",
+   "type": "design-shelves",
+   "url": "https://instalanding.ai",
+   "repo": "RayVelez27/instalanding.ai",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "needs no model",
+   "different": "98 finished pages, each in one file. The agent keeps the design and changes the words and the brand.",
+   "weak": "Skip art marked “Decoded Rive” until we know who made it. Many pages are too long for a small model.",
+   "checked": "2026-12-08",
+   "features": [],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "our-style-gallery",
+   "name": "Our style gallery",
+   "type": "design-shelves",
+   "url": "../research/2026-12-03-new-app-flow/index.html",
+   "repo": null,
+   "open": "closed",
+   "licence": "our own, private",
+   "price": "free",
+   "local": "needs no model",
+   "different": "90 styles in life-graph. Ordinary code corrects colours that are hard to read. Copies of real brands are left out.",
+   "weak": "It gives colours, letters and spacing, not finished pages.",
+   "checked": "2026-12-08",
+   "features": [],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "awesome-design-skills",
+   "name": "Awesome Design Skills",
+   "type": "design-shelves",
+   "url": "https://github.com/bergside/awesome-design-skills",
+   "repo": "bergside/awesome-design-skills",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "needs no model",
+   "different": "67 styles as text files. One file tells the agent the rules, and one explains the design to people.",
+   "weak": "Some styles are named after real brands. No change since June 2026.",
+   "checked": "2026-12-08",
+   "features": [],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "tweakcn",
+   "name": "tweakcn",
+   "type": "design-shelves",
+   "url": "https://tweakcn.com",
+   "repo": "jnsahaj/tweakcn",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free to run yourself; website price not checked",
+   "local": "needs no model",
+   "different": "You choose colours, letters and corners by eye for the popular shadcn/ui parts.",
+   "weak": "It changes the look of parts. It does not design a whole page.",
+   "checked": "2026-12-08",
+   "features": [],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "shadcn-ui",
+   "name": "shadcn/ui",
+   "type": "design-shelves",
+   "url": "https://ui.shadcn.com",
+   "repo": "shadcn-ui/ui",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "needs no model",
+   "different": "Ready screen parts that become your own code. An agent can search for them and add them.",
+   "weak": "Many websites use it, so they can look the same.",
+   "checked": "2026-12-08",
+   "features": [],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "21st-dev",
+   "name": "21st.dev",
+   "type": "design-shelves",
+   "url": "https://21st.dev",
+   "repo": "21st-dev/magic-mcp",
+   "open": "closed",
+   "licence": "closed service; the small connector is ISC",
+   "price": "paid plans from $8 a month, or $6 when paid yearly",
+   "local": "not found",
+   "different": "An agent can search a large shop of screen parts made by many people.",
+   "weak": "You must sign in, and getting the code can cost money.",
+   "checked": "2026-12-08",
+   "features": [],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "vibe-coding-websites",
+   "name": "Awesome Vibe Coding Websites",
+   "type": "design-shelves",
+   "url": "https://github.com/liyupi/awesome-vibe-coding-websites",
+   "repo": "liyupi/awesome-vibe-coding-websites",
+   "open": "source-available",
+   "licence": "CC BY-NC 4.0 (not for business use)",
+   "price": "free for personal use; paid licence for business",
+   "local": "needs no model",
+   "different": "The same request, built by different AI models, side by side. You can see which model designs better.",
+   "weak": "We may not use it for customer work without paying.",
+   "checked": "2026-12-08",
+   "features": [],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "cursor",
+   "name": "Cursor (now Grok Build)",
+   "type": "editors",
+   "url": "https://cursor.com",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free + paid plans from $8/month; cloud agents from $30/month",
+   "local": "not found",
+   "different": "Point at a part of your running app, draw or speak a note, and the agent changes that code.",
+   "weak": "SpaceX bought Cursor and is renaming it, so names, links and plans are changing.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "app-check",
+    "chat-apps",
+    "click-element",
+    "lead-workers",
+    "live-preview",
+    "net-allowlist",
+    "parallel-tasks",
+    "phone",
+    "search-past",
+    "steer",
+    "triggers",
+    "undo",
+    "voice",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "zed",
+   "name": "Zed",
+   "type": "editors",
+   "url": "https://zed.dev",
+   "repo": "zed-industries/zed",
+   "open": "open",
+   "licence": "GPL-3.0-or-later, with some parts Apache-2.0",
+   "price": "free + paid plans from $10/month",
+   "local": "not found",
+   "different": "A fast editor that runs other companies' agents inside it and charges nothing for that.",
+   "weak": "Outside agents keep their own login, bill and settings, so you set up each one.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "parallel-tasks",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 96541,
+    "licence": "NOASSERTION",
+    "release": "v1.31.0",
+    "releaseDate": "2026-12-02",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "vs-code",
+   "name": "Visual Studio Code",
+   "type": "editors",
+   "url": "https://code.visualstudio.com",
+   "repo": "microsoft/vscode",
+   "open": "open",
+   "licence": "MIT (source code)",
+   "price": "free editor; Copilot plan prices not checked",
+   "local": "yes",
+   "different": "You choose the Copilot, Claude or Codex agent in one editor, and continue the same work on other devices.",
+   "weak": "Its own Local agent will be removed in February 2027. Cloud automations are still a preview.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "local-models",
+    "parallel-tasks",
+    "schedules",
+    "triggers",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 195785,
+    "licence": "MIT",
+    "release": "1.149.0",
+    "releaseDate": "2026-12-02",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "kiro",
+   "name": "Kiro",
+   "type": "editors",
+   "url": "https://kiro.dev",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free + paid plans from $20/month",
+   "local": "not found",
+   "different": "Before coding, it looks for unclear or conflicting requirements. Later it turns the requirements into tests.",
+   "weak": "The free plan has only 50 credits a month and fewer models.",
+   "checked": "2026-12-08",
+   "features": [
+    "line-comments",
+    "memory-files",
+    "parallel-tasks",
+    "phone",
+    "plan-first",
+    "ready-check",
+    "run-tests",
+    "undo"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "antigravity",
+   "name": "Google Antigravity",
+   "type": "editors",
+   "url": "https://antigravity.google",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free; paid use through Google AI plans, price not checked",
+   "local": "not found",
+   "different": "The same agent comes as an app, a terminal tool, an editor, and a Python kit for building your own.",
+   "weak": "The free plan has a usage limit that refills only once a week.",
+   "checked": "2026-12-08",
+   "features": [
+    "lead-workers",
+    "parallel-tasks",
+    "schedules"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "thinkrail",
+   "name": "ThinkRail",
+   "type": "editors",
+   "url": "https://thinkrail.ai",
+   "repo": "JetBrains/thinkrail",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay the model provider",
+   "local": "yes",
+   "different": "Short description files sit beside the code. The agent reads them and updates them when the code changes.",
+   "weak": "It runs only the Pi agent. Extensions in its catalog are not reviewed.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "lead-workers",
+    "line-comments",
+    "local-models",
+    "memory-files",
+    "parallel-tasks",
+    "search-past",
+    "usage-meter",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 8573,
+    "licence": "Apache-2.0",
+    "release": "v0.5.0",
+    "releaseDate": "2026-11-27",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "stagewise",
+   "name": "stagewise",
+   "type": "editors",
+   "url": "https://stagewise.io",
+   "repo": "stagewise-io/stagewise",
+   "open": "open",
+   "licence": "AGPL-3.0",
+   "price": "free with your own key; other prices unknown",
+   "local": "yes",
+   "different": "A browser and code agent in one. The agent can use the page's console and debugger.",
+   "weak": "AGPL licence: if you offer a changed version to others, you must share your code.",
+   "checked": "2026-12-08",
+   "features": [
+    "live-preview",
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 6836,
+    "licence": "AGPL-3.0",
+    "release": "stagewise@1.31.1",
+    "releaseDate": "2026-11-04",
+    "lastChange": "2026-12-05",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "whiteboard",
+   "name": "Whiteboard",
+   "type": "editors",
+   "url": "https://github.com/devdotfast/whiteboard",
+   "repo": "devdotfast/whiteboard",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "Your agent draws its work as diagrams linked to code, and shows which decisions it made without you.",
+   "weak": "You cannot edit files in it. Working across several projects is weak.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "replay"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 3599,
+    "licence": "MIT",
+    "release": "v0.5.2",
+    "releaseDate": "2026-11-09",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "trae",
+   "name": "TRAE",
+   "type": "editors",
+   "url": "https://www.trae.ai",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free + paid plans from $20/month",
+   "local": "not found",
+   "different": "Paid plans run 10 to 20 cloud tasks at the same time through its TraeWork product.",
+   "weak": "Its home and documentation pages could not be read, so only prices are checked.",
+   "checked": "2026-12-08",
+   "features": [
+    "parallel-tasks"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "forge",
+   "name": "Forge",
+   "type": "frameworks",
+   "url": "https://github.com/antoinezambelli/forge",
+   "repo": "antoinezambelli/forge",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "yes",
+   "different": "Put it between your agent and a local model: it repairs broken tool calls and asks the model again.",
+   "weak": "Its headline number is too big: in its own table, 8B models start near 50%, not under 10%.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models",
+    "step-rules"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 2271,
+    "licence": "MIT",
+    "release": "v0.11.0",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "statewright",
+   "name": "Statewright",
+   "type": "frameworks",
+   "url": "https://statewright.ai",
+   "repo": "statewright/statewright",
+   "open": "source-available",
+   "licence": "engine Apache-2.0; gateway FSL-1.1-ALv2 (becomes Apache-2.0 in 2029)",
+   "price": "free if self-hosted; cloud price unknown",
+   "local": "yes",
+   "different": "Each phase of the work allows only certain tools, so an agent cannot edit files while it is reviewing.",
+   "weak": "Proof is small: five test tasks; how strictly it blocks depends on the agent.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "local-models",
+    "pick-model",
+    "run-tests",
+    "step-rules",
+    "visual-flow"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 512,
+    "licence": "NOASSERTION",
+    "release": "claude-v0.4.1",
+    "releaseDate": "2026-11-25",
+    "lastChange": "2026-11-25",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "langgraph",
+   "name": "LangGraph",
+   "type": "frameworks",
+   "url": "https://docs.langchain.com/oss/python/langgraph/",
+   "repo": "langchain-ai/langgraph",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; paid extras (LangSmith), price unknown",
+   "local": "not found",
+   "different": "It saves every step, so you can go back to an old point, change something and continue from there.",
+   "weak": "Low-level: its own README sends people who want quick results to Deep Agents.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "resume",
+    "undo"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 45988,
+    "licence": "MIT",
+    "release": "cli==0.5.0",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "pydantic-ai",
+   "name": "Pydantic AI",
+   "type": "frameworks",
+   "url": "https://pydantic.dev/pydantic-ai",
+   "repo": "pydantic/pydantic-ai",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; paid extras, price unknown",
+   "local": "yes",
+   "different": "Python checks the type of every tool input and every final answer before your code uses it.",
+   "weak": "Surviving a crash in the middle of work usually needs an extra engine like Temporal.",
+   "checked": "2026-12-08",
+   "features": [
+    "fallback",
+    "lead-workers",
+    "local-models",
+    "resume"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 21597,
+    "licence": "MIT",
+    "release": "v2.79.0",
+    "releaseDate": "2026-12-04",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "agentscope",
+   "name": "AgentScope",
+   "type": "frameworks",
+   "url": "https://docs.agentscope.io/",
+   "repo": "agentscope-ai/agentscope",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "Python building blocks plus a ready server and web page for many users, with many kinds of sandbox.",
+   "weak": "Voice talks and fixed step-by-step procedures are still experimental.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "chat-apps",
+    "container",
+    "lead-workers",
+    "local-models",
+    "pick-model",
+    "resume",
+    "schedules",
+    "voice"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 37302,
+    "licence": "Apache-2.0",
+    "release": "v2.0.13",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "axe",
+   "name": "Axe",
+   "type": "frameworks",
+   "url": "https://docs.getaxe.dev",
+   "repo": "jrswab/axe",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "Each agent is one small settings file, run like a normal command from cron, Git hooks or pipes.",
+   "weak": "No scheduler inside; the token limit is off until you set it.",
+   "checked": "2026-12-08",
+   "features": [
+    "container",
+    "cost-limit",
+    "lead-workers",
+    "local-models",
+    "memory-files"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 915,
+    "licence": "Apache-2.0",
+    "release": "v1.13.1",
+    "releaseDate": "2026-12-05",
+    "lastChange": "2026-12-05",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "loop-js",
+   "name": "loop.js",
+   "type": "frameworks",
+   "url": "https://loop-js.mintlify.site/",
+   "repo": "loop-js/loop.js",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay for the model",
+   "local": "not found",
+   "different": "The worker never decides it is done: a separate read-only judge does, and must give a reason.",
+   "weak": "No code changes since August 2026; works only through the Claude Agent SDK.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "cost-limit",
+    "resume",
+    "schedules"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 137,
+    "licence": "Apache-2.0",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-08-30",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "open-multi-agent",
+   "name": "Open Multi-Agent (OMA)",
+   "type": "frameworks",
+   "url": "https://open-multi-agent.com",
+   "repo": "open-multi-agent/open-multi-agent",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "Work can wait for your yes even after a restart, and you can replay the saved run offline.",
+   "weak": "You must build the approval screen and messages yourself.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "lead-workers",
+    "local-models",
+    "replay",
+    "resume"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 7097,
+    "licence": "MIT",
+    "release": "v1.27.0",
+    "releaseDate": "2026-12-04",
+    "lastChange": "2026-12-06",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "ollama",
+   "name": "Ollama",
+   "type": "local",
+   "url": "https://ollama.com",
+   "repo": "ollama/ollama",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; cloud models pay per use or from $20/month",
+   "local": "yes",
+   "different": "One command downloads a model, runs it, and connects it to Claude Code, Codex and others.",
+   "weak": "It now also offers cloud models; check that you picked a local one.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 189564,
+    "licence": "MIT",
+    "release": "v0.40.21",
+    "releaseDate": "2026-12-04",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "llama-cpp",
+   "name": "llama.cpp",
+   "type": "local",
+   "url": "https://github.com/ggml-org/llama.cpp",
+   "repo": "ggml-org/llama.cpp",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "yes",
+   "different": "A small C++ engine for many kinds of computer; grammar rules can force the answer format.",
+   "weak": "You set many options yourself to get good speed.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 138133,
+    "licence": "MIT",
+    "release": "v1.1.1",
+    "releaseDate": "2026-12-04",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "vllm",
+   "name": "vLLM",
+   "type": "local",
+   "url": "https://vllm.ai",
+   "repo": "vllm-project/vllm",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "yes",
+   "different": "It serves many requests at once on one GPU, so several agents can share a model.",
+   "weak": "Made for serving many users; heavier to set up than one small program.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 98458,
+    "licence": "Apache-2.0",
+    "release": "v0.34.0",
+    "releaseDate": "2026-11-16",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "sglang",
+   "name": "SGLang",
+   "type": "local",
+   "url": "https://sglang.io",
+   "repo": "sgl-project/sglang",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "yes",
+   "different": "A fast server made for agent work and model training; it also makes images, video and sound.",
+   "weak": "Aimed at large servers, though it lists RTX 30 to 50 cards.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 39566,
+    "licence": "Apache-2.0",
+    "release": "v1.0.0",
+    "releaseDate": "2026-12-04",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "llama-swap",
+   "name": "llama-swap",
+   "type": "local",
+   "url": "https://llama-swap.ai",
+   "repo": "mostlygeek/llama-swap",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "yes",
+   "different": "One small program starts the model you ask for and stops the old one, for any engine.",
+   "weak": "It does not run models itself; you add llama.cpp, vLLM or another engine.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 6424,
+    "licence": "MIT",
+    "release": "v280",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "lm-studio",
+   "name": "LM Studio",
+   "type": "local",
+   "url": "https://lmstudio.ai/pricing",
+   "repo": null,
+   "open": "closed",
+   "licence": "closed app",
+   "price": "free; cloud plans from $20/month",
+   "local": "yes",
+   "different": "A desktop app to find, download and chat with local models, without using a terminal.",
+   "weak": "The app is closed; its bigger cloud models cost money.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "inferssd",
+   "name": "InferSSD",
+   "type": "local",
+   "url": "https://github.com/wici-ai/inferssd",
+   "repo": "wici-ai/inferssd",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "yes",
+   "different": "It runs models bigger than your memory by reading the needed parts from the SSD.",
+   "weak": "Only for mixture-of-experts models; tested files are 35 GB to 508 GB.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 1223,
+    "licence": "Apache-2.0",
+    "release": "261207.551",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "mem0",
+   "name": "Mem0",
+   "type": "memory",
+   "url": "https://github.com/mem0ai/mem0",
+   "repo": "mem0ai/mem0",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; hosted free plan, bigger plan has no public price",
+   "local": "not found",
+   "different": "A ready memory service for apps with many users; it mixes word search, meaning search and names.",
+   "weak": "Needs an AI model to save facts; the hosted version scores better than the open one.",
+   "checked": "2026-12-08",
+   "features": [
+    "search-past"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 70204,
+    "licence": "Apache-2.0",
+    "release": "ts-v3.3.1",
+    "releaseDate": "2026-09-25",
+    "lastChange": "2026-12-04",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "hindsight",
+   "name": "Hindsight",
+   "type": "memory",
+   "url": "https://github.com/hindsightai/hindsight",
+   "repo": "hindsightai/hindsight",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; hosted version is pay per use",
+   "local": "yes",
+   "different": "It joins many facts into beliefs, and keeps the exact quotes that support each belief.",
+   "weak": "Needs a server, a database and an AI model running.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models",
+    "search-past"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 65439,
+    "licence": "MIT",
+    "release": "v1.3.1",
+    "releaseDate": "2026-12-02",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "graphiti",
+   "name": "Graphiti (from Zep)",
+   "type": "memory",
+   "url": "https://github.com/getzep/graphiti",
+   "repo": "getzep/graphiti",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; Zep hosted product is paid, price not checked",
+   "local": "yes",
+   "different": "Every fact has a start and end date, so you can ask what was true then.",
+   "weak": "You must run a graph database and build the service around it.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models",
+    "search-past"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 33386,
+    "licence": "Apache-2.0",
+    "release": "mcp-v1.1.5",
+    "releaseDate": "2026-11-24",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "total-recall",
+   "name": "Total Recall",
+   "type": "memory",
+   "url": "https://github.com/davegoldblatt/total-recall",
+   "repo": "davegoldblatt/total-recall",
+   "open": "open",
+   "licence": "MIT (README only, no licence file)",
+   "price": "free",
+   "local": "not found",
+   "different": "Notes wait in a daily file; the owner chooses which ones become permanent.",
+   "weak": "Claude Code only; no code change since February 2026.",
+   "checked": "2026-12-08",
+   "features": [
+    "forgetting",
+    "memory-files",
+    "search-past",
+    "write-gate"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 203,
+    "licence": "none shown",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-02-12",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "hippo-memory",
+   "name": "Hippo",
+   "type": "memory",
+   "url": "https://hippo-memory.com",
+   "repo": "kitfunso/hippo-memory",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "needs no model",
+   "different": "Unused memories slowly fade, bad ones get weaker, and saving needs no AI model.",
+   "weak": "In the maker's own test, Hippo gave the same gain with its saving part removed.",
+   "checked": "2026-12-08",
+   "features": [
+    "forgetting",
+    "memory-files",
+    "search-past"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 806,
+    "licence": "MIT",
+    "release": "v3.22.0",
+    "releaseDate": "2026-11-30",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "deja-vu",
+   "name": "deja-vu",
+   "type": "memory",
+   "url": "https://github.com/vshulcz/deja-vu",
+   "repo": "vshulcz/deja-vu",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "It searches the old chat logs of 53 coding agents, so it is useful from day one.",
+   "weak": "Search is by words unless you add a local embedding model.",
+   "checked": "2026-12-08",
+   "features": [
+    "handoff",
+    "search-past",
+    "undo"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 1766,
+    "licence": "MIT",
+    "release": "v0.25.4",
+    "releaseDate": "2026-12-05",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "lingshu",
+   "name": "Lingshu (dsh-memory)",
+   "type": "memory",
+   "url": "https://github.com/FuRongJun-1999/dsh-memory",
+   "repo": "FuRongJun-1999/dsh-memory",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "Ordinary notes save at once, but knowledge needs review, and identity facts need the owner too.",
+   "weak": "Made mainly for DeepSeek Harness; most documents are in Chinese.",
+   "checked": "2026-12-08",
+   "features": [
+    "memory-files",
+    "search-past",
+    "write-gate"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 783,
+    "licence": "MIT",
+    "release": "v0.12.0",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "memsearch",
+   "name": "memsearch",
+   "type": "memory",
+   "url": "https://github.com/zilliztech/memsearch",
+   "repo": "zilliztech/memsearch",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "It turns work you repeat into draft skills, which do nothing until you install them.",
+   "weak": "Skill making is off by default; it saves a summary of every turn.",
+   "checked": "2026-12-08",
+   "features": [
+    "learn-skills",
+    "memory-files",
+    "search-past"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 3014,
+    "licence": "MIT",
+    "release": "v0.4.28",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "agent-memory",
+   "name": "agent-memory",
+   "type": "memory",
+   "url": "https://github.com/tigerless-labs/agent-memory",
+   "repo": "tigerless-labs/agent-memory",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "A night job tidies the memory files, but it can only suggest deleting; you confirm.",
+   "weak": "No packaged release yet; its own test reached about 53% correct.",
+   "checked": "2026-12-08",
+   "features": [
+    "forgetting",
+    "memory-files",
+    "search-past"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 4053,
+    "licence": "MIT",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-11-12",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "coderabbit",
+   "name": "CodeRabbit",
+   "type": "review",
+   "url": "https://www.coderabbit.ai/pricing",
+   "repo": null,
+   "open": "closed",
+   "licence": "closed service",
+   "price": "$1 per 25 changed files (Essentials), $3 per 50 files (Advanced)",
+   "local": "not found",
+   "different": "It reviews a pull request, then can use the app like a person and record what broke.",
+   "weak": "Cost grows with each review; the app test part (Verify) is still in beta.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "app-check"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "greptile",
+   "name": "Greptile",
+   "type": "review",
+   "url": "https://www.greptile.com/pricing",
+   "repo": null,
+   "open": "closed",
+   "licence": "closed service",
+   "price": "free for 1 developer (50 credits/month), then $1 per credit",
+   "local": "not found",
+   "different": "Its TREX part starts your services in a safe room, uses the app, and posts proof.",
+   "weak": "TREX is in beta and costs 3 credits a run; self-hosting is Enterprise only.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "app-check"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "open-code-review",
+   "name": "Open Code Review (Alibaba)",
+   "type": "review",
+   "url": "https://open-codereview.ai",
+   "repo": "alibaba/open-code-review",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay for the model",
+   "local": "not found",
+   "different": "Ordinary code picks the files, rules and line positions; the AI judges the code.",
+   "weak": "With four or more files, the AI also groups them. It misses more real bugs than a general agent.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "line-comments",
+    "step-rules"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 58791,
+    "licence": "Apache-2.0",
+    "release": "v1.14.9",
+    "releaseDate": "2026-12-04",
+    "lastChange": "2026-12-04",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "proofshot",
+   "name": "ProofShot",
+   "type": "review",
+   "url": "https://github.com/AmElmo/proofshot",
+   "repo": "AmElmo/proofshot",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "The agent tests the page in a real browser; you get a video matched with the logs.",
+   "weak": "No code change since April 2026; the agent decides what to test.",
+   "checked": "2026-12-08",
+   "features": [
+    "app-check",
+    "replay"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 874,
+    "licence": "MIT",
+    "release": "v1.6.0",
+    "releaseDate": "2026-04-14",
+    "lastChange": "2026-04-14",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "sphinx",
+   "name": "Sphinx",
+   "type": "review",
+   "url": "https://sphinx-six-theta.vercel.app/",
+   "repo": "parthh01/sphinx",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; uses your AI plan or key",
+   "local": "yes",
+   "different": "It stops your git push until you correctly answer a question about what the change does.",
+   "weak": "Easy to skip; changed code goes to the model you choose, which can be wrong.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models",
+    "owner-quiz"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 515,
+    "licence": "MIT",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-11-28",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "topplecat",
+   "name": "ToppleCat",
+   "type": "review",
+   "url": "https://topplecat.samzhu.dev/",
+   "repo": "samzhu/topplecat",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "not found",
+   "different": "It keeps hidden test cases from the agent, and breaks the code to see if tests notice.",
+   "weak": "Only for Java with JUnit and Gradle; no code change since August 2026.",
+   "checked": "2026-12-08",
+   "features": [
+    "run-tests",
+    "step-rules"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 14,
+    "licence": "Apache-2.0",
+    "release": "0.2.2",
+    "releaseDate": "2026-08-14",
+    "lastChange": "2026-08-14",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "openqodex",
+   "name": "OpenQodex",
+   "type": "review",
+   "url": "https://openqodex.com",
+   "repo": "openqodex/openqodex",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; hosted version is paid, price not checked",
+   "local": "not found",
+   "different": "A script checks that each line the reviewer quotes is really in the code.",
+   "weak": "By default it only warns before a push; it needs an AI login or key.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "step-rules"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 1592,
+    "licence": "Apache-2.0",
+    "release": "openqodex@0.29.0",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "keploy",
+   "name": "Keploy",
+   "type": "review",
+   "url": "https://keploy.io",
+   "repo": "keploy/keploy",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; cloud plan $24 per user/month",
+   "local": "not found",
+   "different": "It records real API and database traffic, then replays it as tests with no real database.",
+   "weak": "It can only replay what you recorded; bugs in the recording become expected results.",
+   "checked": "2026-12-08",
+   "features": [
+    "run-tests"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 20163,
+    "licence": "Apache-2.0",
+    "release": "v3.8.2",
+    "releaseDate": "2026-12-05",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "pr-agent",
+   "name": "PR-Agent",
+   "type": "review",
+   "url": "https://www.pr-agent.ai",
+   "repo": "The-PR-Agent/pr-agent",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "not found",
+   "different": "An old, simple reviewer for GitHub, GitLab, Bitbucket and Azure; a small review can be one AI call.",
+   "weak": "Qodo calls it a legacy project; volunteers maintain it now.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 16950,
+    "licence": "MIT",
+    "release": "v0.51.0",
+    "releaseDate": "2026-11-30",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "litellm",
+   "name": "LiteLLM",
+   "type": "routers",
+   "url": "https://docs.litellm.ai/docs/",
+   "repo": "BerriAI/litellm",
+   "open": "open",
+   "licence": "MIT, except the enterprise folder (own commercial licence)",
+   "price": "free; enterprise licence price not public",
+   "local": "yes",
+   "different": "One address for over 100 model services, with a separate key and money limit per user.",
+   "weak": "Some features need the paid enterprise licence; it is a big program for one person.",
+   "checked": "2026-12-08",
+   "features": [
+    "cost-limit",
+    "fallback",
+    "local-models",
+    "usage-meter"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 64718,
+    "licence": "NOASSERTION",
+    "release": "v1.112.3",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "openrouter",
+   "name": "OpenRouter",
+   "type": "routers",
+   "url": "https://openrouter.ai",
+   "repo": null,
+   "open": "closed",
+   "licence": "closed service",
+   "price": "model price + 5.5% fee on credits (8% on Business plan)",
+   "local": "not found",
+   "different": "One account and one bill for many companies' models; failed tries are not charged.",
+   "weak": "Your prompts pass through their service; free models allow 50 requests a day at first.",
+   "checked": "2026-12-08",
+   "features": [
+    "cost-limit",
+    "fallback",
+    "pick-model",
+    "usage-meter"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "weave-router",
+   "name": "Weave Router (workweave/router)",
+   "type": "routers",
+   "url": "https://github.com/weave-os/router",
+   "repo": "weave-os/router",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free to self-host; Weave Max plan $10/month",
+   "local": "not found",
+   "different": "It chooses a model for each request inside Claude Code, Codex and others, with one install command.",
+   "weak": "The self-hosted chooser is a frozen, basic version; by default it calls Google for embeddings.",
+   "checked": "2026-12-08",
+   "features": [
+    "pick-model",
+    "usage-meter"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 5728,
+    "licence": "Apache-2.0",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "panda-router",
+   "name": "Panda Router (PandaOrchestrator)",
+   "type": "routers",
+   "url": "https://github.com/aicodeking/PandaOrchestrator",
+   "repo": "aicodeking/PandaOrchestrator",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "yes",
+   "different": "A 31 MB model on your CPU guesses each model's chance of success, then gives an order to try.",
+   "weak": "It learned from nine cloud models. For local models it only makes a careful guess.",
+   "checked": "2026-12-08",
+   "features": [
+    "cost-limit",
+    "fallback",
+    "local-models",
+    "pick-model"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 103,
+    "licence": "MIT",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-10-27",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "hiroute",
+   "name": "HiRoute",
+   "type": "routers",
+   "url": "https://github.com/higress-group/HiRoute",
+   "repo": "higress-group/HiRoute",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay for the models",
+   "local": "yes",
+   "different": "It scores the last step, and returns to the strong model when the cheap one did badly.",
+   "weak": "Its accuracy test covers rule following on a reviewed subset, not finished tasks.",
+   "checked": "2026-12-08",
+   "features": [
+    "fallback",
+    "local-models",
+    "pick-model",
+    "usage-meter"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 515,
+    "licence": "Apache-2.0",
+    "release": "v0.6.5",
+    "releaseDate": "2026-11-22",
+    "lastChange": "2026-11-28",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "wayfinder-router",
+   "name": "Wayfinder Router",
+   "type": "routers",
+   "url": "https://github.com/asdecided/WayfinderRouter",
+   "repo": "asdecided/WayfinderRouter",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "yes",
+   "different": "Fixed rules choose the model, with no AI call, and a receipt explains each choice.",
+   "weak": "It is now built first for Omarchy Linux; other systems get less attention.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models",
+    "pick-model",
+    "usage-meter"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 423,
+    "licence": "Apache-2.0",
+    "release": "router-v1.1.0",
+    "releaseDate": "2026-09-06",
+    "lastChange": "2026-11-25",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "automode",
+   "name": "AutoMode for Claude Code",
+   "type": "routers",
+   "url": "https://github.com/mralexivy/AutoMode",
+   "repo": "mralexivy/AutoMode",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; uses your Claude plan",
+   "local": "not found",
+   "different": "It tries a cheaper model on a few of your tasks, and keeps it only where results hold.",
+   "weak": "Claude Code and Claude models only; it may change the model during a chat.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "pick-model",
+    "self-improve-measured"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 273,
+    "licence": "MIT",
+    "release": "v0.12.0",
+    "releaseDate": "2026-11-20",
+    "lastChange": "2026-12-01",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "misceo",
+   "name": "Misceo",
+   "type": "routers",
+   "url": "https://github.com/MaySudo/Misceo",
+   "repo": "MaySudo/Misceo",
+   "open": "closed",
+   "licence": "FSL-1.1-ALv2 on the repo, but the source code is not published",
+   "price": "unknown",
+   "local": "not found",
+   "different": "It checks the cheap model's finished answer first, and asks a strong model if it fails.",
+   "weak": "No source code; no repo update since August 2026; a rejected answer costs two calls.",
+   "checked": "2026-12-08",
+   "features": [
+    "fallback",
+    "pick-model",
+    "usage-meter"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 178,
+    "licence": "NOASSERTION",
+    "release": "v0.1.2",
+    "releaseDate": "2026-08-03",
+    "lastChange": "2026-08-03",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "clawk",
+   "name": "Clawk",
+   "type": "sandboxes",
+   "url": "https://github.com/clawkwork/clawk",
+   "repo": "clawkwork/clawk",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "not found",
+   "different": "One command gives the agent its own throwaway Linux computer, while your keys stay outside.",
+   "weak": "Linux support is experimental; no code change since August 2026.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "key-hiding",
+    "microvm",
+    "net-allowlist",
+    "parallel-tasks",
+    "resume",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 1060,
+    "licence": "Apache-2.0",
+    "release": "v0.4.0",
+    "releaseDate": "2026-08-13",
+    "lastChange": "2026-08-13",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "e2b",
+   "name": "E2B",
+   "type": "sandboxes",
+   "url": "https://e2b.dev",
+   "repo": "e2b-dev/E2B",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free start with $100 credit; Pro $150/month + use",
+   "local": "not found",
+   "different": "Cloud computers for agents, started from your code; pausing keeps the files and the memory.",
+   "weak": "Free plan stops a session after 1 hour; no GPU.",
+   "checked": "2026-12-08",
+   "features": [
+    "microvm",
+    "net-allowlist",
+    "parallel-tasks",
+    "resume"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 15167,
+    "licence": "Apache-2.0",
+    "release": "@e2b/code-interpreter-python@2.11.14",
+    "releaseDate": "2026-11-30",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "onecli",
+   "name": "OneCLI",
+   "type": "sandboxes",
+   "url": "https://onecli.sh",
+   "repo": "onecli/onecli",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free to self-host; hosted price not checked",
+   "local": "not found",
+   "different": "It adds the real key only when a request leaves, so the agent never has the key.",
+   "weak": "Not a safe room by itself; new keys start as always allowed.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "key-hiding"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 3674,
+    "licence": "Apache-2.0",
+    "release": "v3.1.0",
+    "releaseDate": "2026-12-04",
+    "lastChange": "2026-12-04",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "claw-patrol",
+   "name": "Claw Patrol",
+   "type": "sandboxes",
+   "url": "https://clawpatrol.dev",
+   "repo": "denoland/clawpatrol",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "It reads the real traffic, so it can allow a database SELECT but stop a DROP.",
+   "weak": "You must write the rules yourself; it guards traffic, not files.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "key-hiding",
+    "replay"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 1109,
+    "licence": "MIT",
+    "release": "v0.5.15",
+    "releaseDate": "2026-11-20",
+    "lastChange": "2026-11-20",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "nono",
+   "name": "nono",
+   "type": "sandboxes",
+   "url": "https://nono.sh",
+   "repo": "nolabs-ai/nono",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "not found",
+   "different": "Each tool gets its own small sandbox: gh may use a key, but curl may not.",
+   "weak": "Shares your computer's kernel, so it is a thinner wall than a virtual machine.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "key-hiding",
+    "net-allowlist",
+    "undo"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 5264,
+    "licence": "Apache-2.0",
+    "release": "v0.83.0",
+    "releaseDate": "2026-12-03",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "deltabox-lite",
+   "name": "DeltaBox Lite",
+   "type": "sandboxes",
+   "url": "https://github.com/delta-box/deltabox-lite",
+   "repo": "delta-box/deltabox-lite",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "needs no model",
+   "different": "You can look at every file change an agent made, then keep it or throw it away.",
+   "weak": "It does not hide keys yet. By default all internet addresses are open, and we found no saved record.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "net-allowlist",
+    "parallel-tasks",
+    "resume",
+    "undo"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 353,
+    "licence": "Apache-2.0",
+    "release": "v0.5.0",
+    "releaseDate": "2026-11-21",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "smolvm",
+   "name": "smolvm",
+   "type": "sandboxes",
+   "url": "https://smolmachines.com",
+   "repo": "smol-machines/smolvm",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free on your computer; cloud price not checked",
+   "local": "not found",
+   "different": "You can copy a running virtual machine, so several tries continue from the same moment.",
+   "weak": "You decide what to share; every open folder or site makes the wall weaker.",
+   "checked": "2026-12-08",
+   "features": [
+    "key-hiding",
+    "microvm",
+    "net-allowlist",
+    "resume"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 7327,
+    "licence": "Apache-2.0",
+    "release": "v1.40.6",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "openshell",
+   "name": "OpenShell (started by NVIDIA)",
+   "type": "sandboxes",
+   "url": "https://docs.nvidia.com/openshell/latest/",
+   "repo": "ai-openshell/openshell",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "not found",
+   "different": "Before a rule changes, it uses maths to show what new risky access that rule gives.",
+   "weak": "WSL 2 support is experimental; it needs Docker, Podman or virtual machines.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "container",
+    "key-hiding",
+    "net-allowlist"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 22322,
+    "licence": "Apache-2.0",
+    "release": "v0.1.11",
+    "releaseDate": "2026-12-01",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "dgm",
+   "name": "Darwin Gödel Machine",
+   "type": "self-improving",
+   "url": "https://github.com/jennyzzt/dgm",
+   "repo": "jennyzzt/dgm",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay for many model calls",
+   "local": "not found",
+   "different": "The agent rewrites its own code, and each new version must take a coding exam.",
+   "weak": "Research code, not changed since August 2025; kept here for the idea.",
+   "checked": "2026-12-08",
+   "features": [
+    "container",
+    "self-improve-measured"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 2588,
+    "licence": "Apache-2.0",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2025-08-13",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "gepa",
+   "name": "GEPA",
+   "type": "self-improving",
+   "url": "https://github.com/gepa-ai/gepa",
+   "repo": "gepa-ai/gepa",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the models",
+   "local": "not found",
+   "different": "It reads the full log of a failed try, finds why, then improves the prompt or code.",
+   "weak": "You must first write a good score; a weak score gives weak results.",
+   "checked": "2026-12-08",
+   "features": [
+    "learn-skills",
+    "self-improve-measured"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 7743,
+    "licence": "MIT",
+    "release": "v0.1.4",
+    "releaseDate": "2026-07-15",
+    "lastChange": "2026-11-30",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "openevolve",
+   "name": "OpenEvolve",
+   "type": "self-improving",
+   "url": "https://github.com/algorithmicsuperintelligence/openevolve",
+   "repo": "algorithmicsuperintelligence/openevolve",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay for the models",
+   "local": "yes",
+   "different": "It keeps many different versions of a program and mixes the best ones to make better ones.",
+   "weak": "Only works on problems where a program can give a score.",
+   "checked": "2026-12-08",
+   "features": [
+    "best-of-n",
+    "local-models",
+    "self-improve-measured"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 7972,
+    "licence": "Apache-2.0",
+    "release": "v0.4.1",
+    "releaseDate": "2026-11-02",
+    "lastChange": "2026-12-05",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "yoyo-evolve",
+   "name": "yoyo",
+   "type": "self-improving",
+   "url": "https://github.com/yologdev/yoyo-evolve",
+   "repo": "yologdev/yoyo-evolve",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "It changes its own code every few hours in public; failed tests cancel the change.",
+   "weak": "Passing tests does not mean better; it grew to over 158,000 lines.",
+   "checked": "2026-12-08",
+   "features": [
+    "local-models",
+    "run-tests",
+    "schedules",
+    "undo"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 1932,
+    "licence": "MIT",
+    "release": "v0.7.1",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "proteus",
+   "name": "Proteus",
+   "type": "self-improving",
+   "url": "https://github.com/proteus-evolve/Proteus",
+   "repo": "proteus-evolve/Proteus",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the models",
+   "local": "not found",
+   "different": "You plug in your own agent, and hidden tests check if its self-changes really help.",
+   "weak": "A research tool; you must prepare tasks and checks before you get value.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "replay",
+    "resume",
+    "self-improve-measured"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 116,
+    "licence": "MIT",
+    "release": "v1.0.0",
+    "releaseDate": "2026-11-04",
+    "lastChange": "2026-11-14",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "skillclaw",
+   "name": "SkillClaw",
+   "type": "self-improving",
+   "url": "https://github.com/AMAP-ML/SkillClaw",
+   "repo": "AMAP-ML/SkillClaw",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay for the model",
+   "local": "not found",
+   "different": "It merges and cleans the skills that many agents, computers or people have saved.",
+   "weak": "It records your sessions through a proxy; checking new skills is optional.",
+   "checked": "2026-12-08",
+   "features": [
+    "learn-skills"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 2803,
+    "licence": "MIT",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-10-21",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "claude-code",
+   "name": "Claude Code",
+   "type": "terminal",
+   "url": "https://code.claude.com/docs",
+   "repo": "anthropics/claude-code",
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "from $20/month (Pro plan), or pay per use with an API key",
+   "local": "not supported",
+   "different": "A second model can check risky actions for you, so it stops to ask less often.",
+   "weak": "The built-in sandbox covers only shell commands. Its file tools and add-ons run outside it.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "lead-workers",
+    "memory-files",
+    "net-allowlist",
+    "parallel-tasks",
+    "resume",
+    "schedules",
+    "undo",
+    "usage-meter",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 158474,
+    "licence": "none shown",
+    "release": "v2.1.339",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "codex-cli",
+   "name": "Codex CLI",
+   "type": "terminal",
+   "url": "https://learn.chatgpt.com/docs/codex/cli",
+   "repo": "openai/codex",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free with limits on a ChatGPT account; paid plans from $8/month, or an API key",
+   "local": "yes",
+   "different": "Its commands run inside limits set by your operating system, so it can work longer without asking you.",
+   "weak": "Using an API key instead of a ChatGPT plan needs extra setup.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "approvals",
+    "lead-workers",
+    "local-models",
+    "resume",
+    "search-past"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 137602,
+    "licence": "Apache-2.0",
+    "release": "rust-v0.174.0",
+    "releaseDate": "2026-12-04",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "deepseek-harness",
+   "name": "DeepSeek Harness (dsh)",
+   "type": "terminal",
+   "url": "https://deepseek-harness.github.io/deepseek-harness/",
+   "repo": "deepseek-ai/deepseek-harness",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay the model provider",
+   "local": "not found",
+   "different": "Every part is a plugin, so you can replace any piece. It opens in your browser.",
+   "weak": "An early preview with no security audit. Its makers say updates will break things.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "lead-workers",
+    "schedules"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 292158,
+    "licence": "MIT",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-12-05",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "opencode",
+   "name": "OpenCode",
+   "type": "terminal",
+   "url": "https://opencode.ai",
+   "repo": "anomalyco/opencode",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; optional paid model plan, price unknown",
+   "local": "yes",
+   "different": "It works with more than 200 model providers and finds your local Ollama models by itself.",
+   "weak": "Undoing file changes works only inside a Git project.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "local-models",
+    "phone",
+    "plan-first",
+    "undo"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 231735,
+    "licence": "MIT",
+    "release": "v2.4.6",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "pi",
+   "name": "Pi",
+   "type": "terminal",
+   "url": "https://pi.dev",
+   "repo": "earendil-works/pi",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay the model provider",
+   "local": "not found",
+   "different": "It is kept very small on purpose. You ask Pi to build the features you want.",
+   "weak": "It has no permission system. It can do everything your user account can do.",
+   "checked": "2026-12-08",
+   "features": [],
+   "deep_card": false,
+   "facts": {
+    "stars": 126172,
+    "licence": "MIT",
+    "release": "v1.8.0",
+    "releaseDate": "2026-12-03",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "ante",
+   "name": "Ante",
+   "type": "terminal",
+   "url": "https://github.com/AntigmaLabs/ante",
+   "repo": "AntigmaLabs/ante",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "yes",
+   "different": "One small program that also downloads and runs the local model itself, with no key and no internet.",
+   "weak": "It sends logs by default. You must turn this off yourself.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "chat-apps",
+    "lead-workers",
+    "local-models",
+    "resume",
+    "steer"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 2126,
+    "licence": "Apache-2.0",
+    "release": "v0.4.3",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "qwen-code",
+   "name": "Qwen Code",
+   "type": "terminal",
+   "url": "https://github.com/QwenLM/qwen-code",
+   "repo": "QwenLM/qwen-code",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free tool; needs a Qwen plan, an API key or a local model",
+   "local": "yes",
+   "different": "It can give the same task to several models, compare the results, and keep the best one.",
+   "weak": "Comparing models and agent teams are still experimental.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "best-of-n",
+    "chat-apps",
+    "lead-workers",
+    "learn-skills",
+    "local-models",
+    "memory-files",
+    "plan-first",
+    "resume",
+    "schedules",
+    "voice",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 31199,
+    "licence": "Apache-2.0",
+    "release": "sdk-typescript-v0.1.47",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "little-coder",
+   "name": "little-coder",
+   "type": "terminal",
+   "url": "https://github.com/itayinbarr/little-coder",
+   "repo": "itayinbarr/little-coder",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "yes",
+   "different": "Made for small local models. It shows short tool help at the right time and blocks rewriting whole files.",
+   "weak": "No code changes since September 2026. Its command list is not a real sandbox.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "lead-workers",
+    "local-models",
+    "plan-first",
+    "resume",
+    "step-rules"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 2753,
+    "licence": "Apache-2.0",
+    "release": "v1.20.0",
+    "releaseDate": "2026-09-18",
+    "lastChange": "2026-09-18",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "freehand",
+   "name": "FreeHand",
+   "type": "terminal",
+   "url": "https://github.com/microsoft/FreeHand",
+   "repo": "microsoft/FreeHand",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay the model provider",
+   "local": "not found",
+   "different": "It gives a strong model one tool and few instructions, and lets the model manage its own memory.",
+   "weak": "It has no sandbox and does not ask first. Weaker models do worse with it.",
+   "checked": "2026-12-08",
+   "features": [
+    "resume",
+    "undo",
+    "usage-meter"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 6852,
+    "licence": "MIT",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "pablo",
+   "name": "Pablo",
+   "type": "terminal",
+   "url": "https://github.com/Prithvi100x/pablo",
+   "repo": "Prithvi100x/pablo",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "yes",
+   "different": "Give it a check, and it finishes only when that check passes. Changes that make tests worse are refused.",
+   "weak": "Only days old, by one person. Its results come from one laptop and 16 small tasks.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "lead-workers",
+    "local-models",
+    "parallel-tasks",
+    "plan-first",
+    "run-tests",
+    "step-rules",
+    "undo"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 2,
+    "licence": "MIT",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "kleene",
+   "name": "Kleene",
+   "type": "terminal",
+   "url": "https://github.com/vsdudakov/kleene",
+   "repo": "vsdudakov/kleene",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "yes",
+   "different": "Ordinary code decides the steps, the checks and when to stop. The local model only suggests actions.",
+   "weak": "Very new. In the maker's test, the new step system passed 59 of 69 tasks; the older one passed 65.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "approvals",
+    "local-models",
+    "repro-first",
+    "resume",
+    "run-tests",
+    "step-rules"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 2,
+    "licence": "Apache-2.0",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "jcode",
+   "name": "jcode",
+   "type": "terminal",
+   "url": "https://jcode.sh",
+   "repo": "1jehuang/jcode",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free; you pay the model provider",
+   "local": "not found",
+   "different": "Agents share one folder. When one changes a file another has read, that other agent is told.",
+   "weak": "Agents share files and must sort out clashes themselves. Speed numbers are its own tests.",
+   "checked": "2026-12-08",
+   "features": [
+    "lead-workers",
+    "parallel-tasks"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 22390,
+    "licence": "MIT",
+    "release": "v1.5.0",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "sarvam-code",
+   "name": "Sarvam Code",
+   "type": "terminal",
+   "url": "https://www.sarvam.ai/products/coding-agents",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "unknown",
+   "local": "not found",
+   "different": "Three agents share the work: one plans, one writes, one checks. Models are hosted in India.",
+   "weak": "The documentation page still says \"coming soon\". Its cost numbers are its own tests.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "lead-workers",
+    "run-tests"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "n8n",
+   "name": "n8n",
+   "type": "workflow",
+   "url": "https://n8n.io",
+   "repo": "n8n-io/n8n",
+   "open": "source-available",
+   "licence": "Sustainable Use License (fair-code)",
+   "price": "free if self-hosted + cloud plans from 20 euros/month (paid yearly)",
+   "local": "yes",
+   "different": "Draw a flow with boxes and lines, add your own code, and connect more than 1,500 services.",
+   "weak": "Not an open-source licence; the cheapest cloud plan stops a run after five minutes.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "chat-apps",
+    "local-models",
+    "visual-flow"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 213454,
+    "licence": "NOASSERTION",
+    "release": "n8n@3.4.5",
+    "releaseDate": "2026-12-07",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "nod",
+   "name": "Nod (n8n Labs)",
+   "type": "workflow",
+   "url": "https://nod.n8n.io/",
+   "repo": "n8n-io/nod",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; you pay for the model",
+   "local": "yes",
+   "different": "A personal agent, not a flow builder: its server checks risky actions against your request before they happen.",
+   "weak": "A model decides if your message allows the action, and it can be wrong. It stops when the laptop sleeps.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "chat-apps",
+    "container",
+    "cost-limit",
+    "key-hiding",
+    "learn-skills",
+    "local-models",
+    "parallel-tasks",
+    "schedules",
+    "usage-meter",
+    "watch-web",
+    "write-gate"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 7146,
+    "licence": "Apache-2.0",
+    "release": "nod-v0.10.9",
+    "releaseDate": "2026-12-06",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "activepieces",
+   "name": "Activepieces",
+   "type": "workflow",
+   "url": "https://www.activepieces.com",
+   "repo": "activepieces/activepieces",
+   "open": "open",
+   "licence": "MIT; enterprise folders have a commercial licence",
+   "price": "free + paid plans from $20/month",
+   "local": "not found",
+   "different": "Every connector you add for flows also becomes a tool that AI agents can use.",
+   "weak": "Git sync, audit logs and secret managers are only in the top paid plan.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "chat-apps",
+    "visual-flow"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 25951,
+    "licence": "NOASSERTION",
+    "release": "0.94.0-hotfix.1",
+    "releaseDate": "2026-12-01",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "windmill",
+   "name": "Windmill",
+   "type": "workflow",
+   "url": "https://www.windmill.dev",
+   "repo": "windmill-labs/windmill",
+   "open": "open",
+   "licence": "AGPL-3.0 (parts Apache-2.0); enterprise parts are proprietary",
+   "price": "free if self-hosted; paid prices unknown",
+   "local": "not found",
+   "different": "Write a normal script, and it becomes a web form, an API and a scheduled job by itself.",
+   "weak": "Some parts of the code are under a closed enterprise licence.",
+   "checked": "2026-12-08",
+   "features": [
+    "approvals",
+    "live-preview",
+    "schedules",
+    "triggers"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 19025,
+    "licence": "NOASSERTION",
+    "release": "v1.904.1",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "waymark",
+   "name": "Waymark",
+   "type": "workflow",
+   "url": "https://waymark.sh",
+   "repo": "piercefreeman/waymark",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "It saves the exact place of a job in Postgres, so after a crash it continues without re-running the flow code.",
+   "weak": "The authors say: do not use it in production yet.",
+   "checked": "2026-12-08",
+   "features": [
+    "parallel-tasks",
+    "resume",
+    "schedules"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 191,
+    "licence": "MIT",
+    "release": "v0.30.1",
+    "releaseDate": "2026-11-06",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "superplane",
+   "name": "SuperPlane",
+   "type": "workflow",
+   "url": "https://superplane.com",
+   "repo": "superplanehq/superplane",
+   "open": "open",
+   "licence": "Apache-2.0; the ee folder has an enterprise licence",
+   "price": "free if self-hosted; cloud price unknown",
+   "local": "not found",
+   "different": "It scores each issue first, and gives agents only the tasks they can probably finish.",
+   "weak": "Made for GitHub-style teams; unclear tasks stay with people.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "approvals",
+    "ready-check",
+    "run-tests",
+    "schedules",
+    "triggers",
+    "watch-ci"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 10338,
+    "licence": "NOASSERTION",
+    "release": "cli/v1.1.1",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "flowx",
+   "name": "FlowX",
+   "type": "workflow",
+   "url": "https://www.flow-x.work",
+   "repo": "AIpRoBuilder/FlowX",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "not found",
+   "different": "It has no AI inside: your agent writes each step, and FlowX accepts it only when its tests pass.",
+   "weak": "The generated code and its tests run without a sandbox.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "run-tests",
+    "step-rules"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 353,
+    "licence": "Apache-2.0",
+    "release": "v1.0.7",
+    "releaseDate": "2026-12-05",
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "zapier",
+   "name": "Zapier",
+   "type": "workflow",
+   "url": "https://zapier.com",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free + paid plans from $19.99/month (paid yearly)",
+   "local": "not found",
+   "different": "AI tools like Claude can use its app connections, and it suggests repairs when a flow fails.",
+   "weak": "Code steps, AI steps and app actions all use the same monthly task limit.",
+   "checked": "2026-12-08",
+   "features": [
+    "cost-limit",
+    "triggers",
+    "usage-meter"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "orca",
+   "name": "Orca",
+   "type": "workspaces",
+   "url": "https://orca.dev",
+   "repo": "stablyai/orca",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "Bots in Slack, GitHub or Linear start real coding work on your own computer, with your own Claude Code or Codex.",
+   "weak": "A task closes when the worker reports success. The part of the code we read does not require tests.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "chat-apps",
+    "click-element",
+    "lead-workers",
+    "line-comments",
+    "live-preview",
+    "memory-files",
+    "parallel-tasks",
+    "phone",
+    "schedules",
+    "steer",
+    "triggers",
+    "usage-meter",
+    "voice",
+    "watch-ci",
+    "worktrees"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 164908,
+    "licence": "MIT",
+    "release": "v1.4.298",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "pandacode",
+   "name": "PandaCode",
+   "type": "workspaces",
+   "url": "https://github.com/aicodeking/pandacode",
+   "repo": "aicodeking/pandacode",
+   "open": "source-available",
+   "licence": "PandaCode License (MIT plus a rule: public or commercial forks must name and link PandaCode)",
+   "price": "free",
+   "local": "yes",
+   "different": "It can pick a model for each worker by itself. A failed worker is replaced by a stronger model.",
+   "weak": "On most Linux and Windows computers it picks by keywords, which is weaker. New tasks start with full access.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "board",
+    "chat-apps",
+    "click-element",
+    "container",
+    "fallback",
+    "handoff",
+    "lead-workers",
+    "live-preview",
+    "local-models",
+    "parallel-tasks",
+    "phone",
+    "pick-model",
+    "plan-first",
+    "run-tests",
+    "schedules",
+    "sign-in",
+    "steer",
+    "usage-meter",
+    "voice",
+    "worktrees"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 1615,
+    "licence": "NOASSERTION",
+    "release": "v0.3.173",
+    "releaseDate": "2026-12-06",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "t3-code",
+   "name": "T3 Code",
+   "type": "workspaces",
+   "url": "https://t3.codes",
+   "repo": "pingdotgg/t3code",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "One server on your computer. The desktop, web and phone apps all show the same conversations.",
+   "weak": "New conversations start with full access. The team accepts few outside changes.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "handoff",
+    "parallel-tasks",
+    "phone",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 92864,
+    "licence": "MIT",
+    "release": "v0.1.15",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "vibe-kanban",
+   "name": "Vibe Kanban",
+   "type": "workspaces",
+   "url": "https://www.vibekanban.com",
+   "repo": "BloopAI/vibe-kanban",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "not found",
+   "different": "Each card on a board becomes a workspace with its own branch, terminal and running app.",
+   "weak": "The company closed in April 2026. Only the community looks after it now.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "board",
+    "click-element",
+    "line-comments",
+    "live-preview",
+    "parallel-tasks",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 28940,
+    "licence": "Apache-2.0",
+    "release": "v0.1.48.1796459290",
+    "releaseDate": "2026-12-05",
+    "lastChange": "2026-12-05",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "paperclip",
+   "name": "Paperclip",
+   "type": "workspaces",
+   "url": "https://github.com/paperclipai/paperclip",
+   "repo": "paperclipai/paperclip",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "Agents are set up like a company, with bosses, jobs and budgets. Work stops when a budget is used up.",
+   "weak": "Made for running whole businesses, so it is a lot of setup for one developer.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "cost-limit",
+    "lead-workers",
+    "parallel-tasks",
+    "phone",
+    "resume",
+    "schedules",
+    "triggers",
+    "usage-meter",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 120340,
+    "licence": "MIT",
+    "release": "v2026.1207.0",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "conductor",
+   "name": "Conductor",
+   "type": "workspaces",
+   "url": "https://www.conductor.build",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "free on your Mac; cloud needs a Pro plan, price unknown",
+   "local": "not found",
+   "different": "Several people can watch and instruct the same agents live, each agent in its own small cloud machine.",
+   "weak": "The desktop app is only for Mac. Cloud work supports only GitHub.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "any-agent",
+    "microvm",
+    "parallel-tasks",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "emdash-classic",
+   "name": "Emdash Classic",
+   "type": "workspaces",
+   "url": "https://emdash.com",
+   "repo": "generalaction/emdash",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "not found",
+   "different": "It takes tasks from about ten ticket systems, such as Jira, Linear and GitHub, and gives them to an agent.",
+   "weak": "It only gets fixes now. New work goes into Emdash 2.0, which is in early access.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "parallel-tasks",
+    "resume",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 6360,
+    "licence": "Apache-2.0",
+    "release": "v1.2.17",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "paseo",
+   "name": "Paseo",
+   "type": "workspaces",
+   "url": "https://paseo.sh",
+   "repo": "getpaseo/paseo",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free",
+   "local": "not found",
+   "different": "The phone app can do everything the desktop app does. You can also talk to it, and it needs no login.",
+   "weak": "Plugins run with access to your computer, so install only ones you trust.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "lead-workers",
+    "live-preview",
+    "parallel-tasks",
+    "phone",
+    "schedules",
+    "steer",
+    "voice",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 27472,
+    "licence": "NOASSERTION",
+    "release": "v0.20.2",
+    "releaseDate": "2026-12-08",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "sculptor",
+   "name": "Sculptor",
+   "type": "workspaces",
+   "url": "https://github.com/imbue-ai/sculptor",
+   "repo": "imbue-ai/sculptor",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "It has ready steps from idea to review. Each step saves a file that the next step reads.",
+   "weak": "The makers call it an experiment. Expect bugs and big changes.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "any-agent",
+    "memory-files",
+    "parallel-tasks",
+    "plan-first",
+    "repro-first",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 289,
+    "licence": "MIT",
+    "release": "sculptor-v0.50.0",
+    "releaseDate": "2026-11-16",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "agentbox",
+   "name": "Agentbox",
+   "type": "workspaces",
+   "url": "https://agentbox.ac",
+   "repo": "savannahfeder/agentbox",
+   "open": "open",
+   "licence": "GPL-3.0",
+   "price": "free; optional cloud, price unknown",
+   "local": "not found",
+   "different": "Agents wait in an inbox like email. You see one question at a time and answer with one key.",
+   "weak": "It runs only Claude Code and Codex. Windows and Linux users build it themselves.",
+   "checked": "2026-12-08",
+   "features": [
+    "parallel-tasks",
+    "phone",
+    "undo",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 486,
+    "licence": "GPL-3.0",
+    "release": null,
+    "releaseDate": null,
+    "lastChange": "2026-12-07",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "loopforge",
+   "name": "LoopForge",
+   "type": "workspaces",
+   "url": "https://github.com/Tencent/LoopForge",
+   "repo": "Tencent/LoopForge",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "You draw the work as boxes: agent, script, or person. A failed check sends the work back to an earlier box.",
+   "weak": "It controls Docker on your machine, so its makers say it is only for trusted teams.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "approvals",
+    "container",
+    "lead-workers",
+    "live-preview",
+    "replay",
+    "resume",
+    "schedules",
+    "steer",
+    "step-rules",
+    "usage-meter",
+    "visual-flow"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 6509,
+    "licence": "NOASSERTION",
+    "release": "v0.4.5",
+    "releaseDate": "2026-12-06",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "kander",
+   "name": "Kander",
+   "type": "workspaces",
+   "url": "https://github.com/dualface/kander",
+   "repo": "dualface/kander",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "A task cannot move to done until a second agent has reviewed it and every problem has a recorded answer.",
+   "weak": "Small project by one person. The board is only in the terminal.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "any-agent",
+    "board",
+    "handoff",
+    "parallel-tasks",
+    "resume",
+    "step-rules",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 345,
+    "licence": "MIT",
+    "release": "v1.6.3",
+    "releaseDate": "2026-11-25",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "squadra",
+   "name": "Squadra",
+   "type": "workspaces",
+   "url": "https://github.com/dagoSte/squadra",
+   "repo": "dagoSte/squadra",
+   "open": "open",
+   "licence": "MIT",
+   "price": "free",
+   "local": "not found",
+   "different": "For a task marked as a bug fix, the same test must fail on the old code and pass on the new code.",
+   "weak": "Only for Python tests, and the coordinator can allow an exception. Tested only on Mac and similar systems.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "any-agent",
+    "lead-workers",
+    "parallel-tasks",
+    "pick-model",
+    "repro-first",
+    "resume",
+    "run-tests",
+    "step-rules",
+    "usage-meter"
+   ],
+   "deep_card": true,
+   "facts": {
+    "stars": 1268,
+    "licence": "MIT",
+    "release": "v3.16.0",
+    "releaseDate": "2026-11-19",
+    "lastChange": "2026-11-29",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "agent-orchestrator",
+   "name": "Orchestrator.inc (agent-orchestrator)",
+   "type": "workspaces",
+   "url": "https://orchestrator.inc",
+   "repo": "OrchestratorInc/agent-orchestrator",
+   "open": "open",
+   "licence": "Apache-2.0",
+   "price": "free; hosted cloud price unknown",
+   "local": "not found",
+   "different": "Failed checks, review comments and merge conflicts go back to the same agent that wrote the code.",
+   "weak": "It sends usage data that includes your GitHub username.",
+   "checked": "2026-12-08",
+   "features": [
+    "ai-review",
+    "any-agent",
+    "approvals",
+    "board",
+    "handoff",
+    "lead-workers",
+    "live-preview",
+    "parallel-tasks",
+    "phone",
+    "watch-ci",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 15574,
+    "licence": "Apache-2.0",
+    "release": "v0.15.10",
+    "releaseDate": "2026-12-06",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "nodeterm",
+   "name": "nodeterm",
+   "type": "workspaces",
+   "url": "https://nodeterm.dev",
+   "repo": "eneskirca/nodeterm",
+   "open": "source-available",
+   "licence": "BUSL-1.1",
+   "price": "unknown",
+   "local": "not found",
+   "different": "Terminals and agents sit on one big map. You move, group and zoom them instead of using tabs.",
+   "weak": "The licence forbids competing products and removing its usage limits.",
+   "checked": "2026-12-08",
+   "features": [
+    "any-agent",
+    "board",
+    "lead-workers",
+    "parallel-tasks",
+    "phone",
+    "resume",
+    "voice",
+    "worktrees"
+   ],
+   "deep_card": false,
+   "facts": {
+    "stars": 2602,
+    "licence": "NOASSERTION",
+    "release": "v0.5.3",
+    "releaseDate": "2026-11-23",
+    "lastChange": "2026-12-08",
+    "archived": false,
+    "checked": "2026-12-08"
+   }
+  },
+  {
+   "id": "chatgpt-app",
+   "name": "ChatGPT desktop app (with Codex)",
+   "type": "workspaces",
+   "url": "https://learn.chatgpt.com/docs/app",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "not checked",
+   "local": "not found",
+   "different": "One app for chat, longer work and coding. A bell shows chats that run, wait or are new.",
+   "weak": "The sidebar holds chats, projects and coding work together. We read about it, but did not try it.",
+   "checked": "2026-12-08",
+   "features": [
+    "live-preview",
+    "parallel-tasks"
+   ],
+   "deep_card": false,
+   "facts": null
+  },
+  {
+   "id": "claude-desktop",
+   "name": "Claude desktop app",
+   "type": "workspaces",
+   "url": "https://code.claude.com/docs/en/desktop",
+   "repo": null,
+   "open": "closed",
+   "licence": "proprietary",
+   "price": "needs a Claude plan",
+   "local": "not found",
+   "different": "Each coding task is its own conversation. The change, the running app and the terminal open beside it.",
+   "weak": "You arrange the parts yourself, so it can look full. We read about it, but did not try it for this.",
+   "checked": "2026-12-08",
+   "features": [
+    "line-comments",
+    "live-preview",
+    "parallel-tasks"
+   ],
+   "deep_card": false,
+   "facts": null
+  }
+ ],
+ "features": [
+  {
+   "id": "parallel-tasks",
+   "name": "Many tasks at once",
+   "what": "Several tasks run at the same time.",
+   "piece": "tasks",
+   "ours": "partly",
+   "ours_why": "The grid works with example data. life-graph's normal limit is 3 tasks at once.",
+   "local": "partly",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "worktrees",
+   "name": "Own code copy per task",
+   "what": "Each task changes its own copy of the code, not yours.",
+   "piece": "tasks",
+   "ours": "works",
+   "ours_why": "The menu for one task's code copy was tried with example data. life-graph also makes a copy per task.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "board",
+   "name": "Task board",
+   "what": "Tasks are cards, and columns show how far each one is.",
+   "piece": "tasks",
+   "ours": "partly",
+   "ours_why": "The board shows old tasks, and no current life-graph task.",
+   "local": "yes",
+   "value": 1,
+   "effort": 1
+  },
+  {
+   "id": "steer",
+   "name": "Message a working agent",
+   "what": "You send the agent a message while it is still working.",
+   "piece": "tasks",
+   "ours": "partly",
+   "ours_why": "Seen on the life-graph task page. The older chat can interrupt only local tasks.",
+   "local": "yes",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "schedules",
+   "name": "Work at set times",
+   "what": "A task starts by itself at a time you choose.",
+   "piece": "tasks",
+   "ours": "partly",
+   "ours_why": "Night shift works. The Routines screen shows invented rows, and its buttons run nothing.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "triggers",
+   "name": "Work starts from an event",
+   "what": "An issue, a failed build or an alarm starts a task.",
+   "piece": "tasks",
+   "ours": "partly",
+   "ours_why": "The source settings work, but the list of found work was empty.",
+   "local": "yes",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "plan-first",
+   "name": "Approve a plan first",
+   "what": "The agent shows a plan and waits for your yes.",
+   "piece": "tasks",
+   "ours": "works",
+   "ours_why": "Plan review was seen with live data and is used.",
+   "local": "partly",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "ready-check",
+   "name": "Check the task is clear",
+   "what": "Before work starts, the system asks about unclear parts or stops the task.",
+   "piece": "tasks",
+   "ours": "not tested",
+   "ours_why": "Only life-graph has this code. We did not test how well it decides.",
+   "local": "partly",
+   "value": 3,
+   "effort": 2
+  },
+  {
+   "id": "stacked-tasks",
+   "name": "Tasks that build on others",
+   "what": "A big change becomes small changes, and each one builds on the last.",
+   "piece": "tasks",
+   "ours": "partly",
+   "ours_why": "A task can wait for another task. We saw no stacked pull requests.",
+   "local": "yes",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "any-agent",
+   "name": "Use any coding agent",
+   "what": "The system can start agents from different companies.",
+   "piece": "workers",
+   "ours": "works",
+   "ours_why": "The agent list and picker were seen with live data.",
+   "local": "yes",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "lead-workers",
+   "name": "One lead, many workers",
+   "what": "One agent splits the work and gives parts to other agents.",
+   "piece": "workers",
+   "ours": "partly",
+   "ours_why": "life-graph teams work. \"Spawn worker\" in the old panel only adds a browser tab.",
+   "local": "partly",
+   "value": 1,
+   "effort": 3
+  },
+  {
+   "id": "best-of-n",
+   "name": "Several try, choose one",
+   "what": "Several agents do the same task, and the best result is kept.",
+   "piece": "workers",
+   "ours": "partly",
+   "ours_why": "The race screens were tried only with example data. No real use was found.",
+   "local": "partly",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "handoff",
+   "name": "Move work to another agent",
+   "what": "Another agent or account continues the same work.",
+   "piece": "workers",
+   "ours": "not tested",
+   "ours_why": "\"Resume as task\" and the order of backup accounts were never tested.",
+   "local": "partly",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "resume",
+   "name": "Continue after a crash",
+   "what": "Work continues from a saved place after a crash or restart.",
+   "piece": "workers",
+   "ours": "partly",
+   "ours_why": "Parked tasks can continue. The banner for interrupted runs was not tested.",
+   "local": "yes",
+   "value": 3,
+   "effort": 2
+  },
+  {
+   "id": "container",
+   "name": "Closed box for the agent",
+   "what": "The agent runs in a closed box and sees only chosen files.",
+   "piece": "safe-room",
+   "ours": "not tested",
+   "ours_why": "Only life-graph has this code. We read it but did not test it.",
+   "local": "yes",
+   "value": 3,
+   "effort": 2
+  },
+  {
+   "id": "microvm",
+   "name": "Small virtual computer",
+   "what": "The agent gets its own small computer with its own system core.",
+   "piece": "safe-room",
+   "ours": "no",
+   "ours_why": "We found containers, but no small virtual computers.",
+   "local": "yes",
+   "value": 1,
+   "effort": 3
+  },
+  {
+   "id": "net-allowlist",
+   "name": "Only listed sites",
+   "what": "The agent can reach only the sites on your list.",
+   "piece": "safe-room",
+   "ours": "not tested",
+   "ours_why": "Only life-graph has this code. Each task container uses a short site list.",
+   "local": "yes",
+   "value": 3,
+   "effort": 2
+  },
+  {
+   "id": "key-hiding",
+   "name": "Keys stay outside",
+   "what": "The agent can use a service but never sees the real key.",
+   "piece": "safe-room",
+   "ours": "partly",
+   "ours_why": "life-graph hides most keys. But its notes say the agent can read its own login token.",
+   "local": "yes",
+   "value": 3,
+   "effort": 2
+  },
+  {
+   "id": "approvals",
+   "name": "Ask before risky steps",
+   "what": "The agent stops and asks you before a risky step.",
+   "piece": "safe-room",
+   "ours": "works",
+   "ours_why": "Approval cards and permission requests were seen with live data.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "run-tests",
+   "name": "Tests decide, not the model",
+   "what": "A task passes only when real tests pass.",
+   "piece": "checker",
+   "ours": "works",
+   "ours_why": "Check results on the task page were seen with live data.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "repro-first",
+   "name": "Prove the bug first",
+   "what": "A test must fail before the fix and pass after it.",
+   "piece": "checker",
+   "ours": "not tested",
+   "ours_why": "Only life-graph has this code. We did not test it.",
+   "local": "partly",
+   "value": 3,
+   "effort": 2
+  },
+  {
+   "id": "ai-review",
+   "name": "AI review",
+   "what": "A second model reads the change and looks for mistakes.",
+   "piece": "checker",
+   "ours": "works",
+   "ours_why": "Review results and reviewer settings were seen with live data.",
+   "local": "partly",
+   "value": 2,
+   "effort": 1
+  },
+  {
+   "id": "app-check",
+   "name": "Open the app, show proof",
+   "what": "The system opens the app and gives you pictures or a video.",
+   "piece": "checker",
+   "ours": "partly",
+   "ours_why": "life-graph before and after pictures were seen. The old picture tool has no reports.",
+   "local": "partly",
+   "value": 3,
+   "effort": 2
+  },
+  {
+   "id": "line-comments",
+   "name": "Comments on code lines",
+   "what": "You write a note on one line, and the agent gets it.",
+   "piece": "checker",
+   "ours": "partly",
+   "ours_why": "Adding a note works. Sending notes was not tested, and \"resolve\" deletes the note.",
+   "local": "yes",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "step-rules",
+   "name": "Code forces the steps",
+   "what": "Ordinary code decides which step comes next, not the model.",
+   "piece": "checker",
+   "ours": "not tested",
+   "ours_why": "Only life-graph has this code: fixed checks and limited fix rounds. We did not test it.",
+   "local": "yes",
+   "value": 3,
+   "effort": 2
+  },
+  {
+   "id": "owner-quiz",
+   "name": "Check that you understand",
+   "what": "You answer a question about the change before it is accepted.",
+   "piece": "checker",
+   "ours": "no",
+   "ours_why": "We found no such feature.",
+   "local": "partly",
+   "value": 2,
+   "effort": 1
+  },
+  {
+   "id": "undo",
+   "name": "Go back",
+   "what": "You return the files to an earlier moment.",
+   "piece": "checker",
+   "ours": "pretends",
+   "ours_why": "The \"Rewind\" button cuts only the chat. The files do not change. Real file restore was not tested.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "local-models",
+   "name": "Models on your computer",
+   "what": "The agent uses a model that runs on your own computer.",
+   "piece": "router",
+   "ours": "partly",
+   "ours_why": "Only life-graph has this. Its notes show local runs that failed on broken tool calls.",
+   "local": "yes",
+   "value": 3,
+   "effort": 2
+  },
+  {
+   "id": "pick-model",
+   "name": "Choose a model per task",
+   "what": "The system sends each task to a fitting model.",
+   "piece": "router",
+   "ours": "works",
+   "ours_why": "The route of a task and the routing report were seen with live data.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "fallback",
+   "name": "Next model after a failure",
+   "what": "If one model fails, the next one tries.",
+   "piece": "router",
+   "ours": "partly",
+   "ours_why": "The list of models to try was seen. The order of backup accounts was not tested.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "usage-meter",
+   "name": "See usage and cost",
+   "what": "You see how many tokens and how much money were used.",
+   "piece": "router",
+   "ours": "partly",
+   "ours_why": "Spend charts work. The daily budget meter and the chat token count are not real numbers.",
+   "local": "yes",
+   "value": 2,
+   "effort": 1
+  },
+  {
+   "id": "cost-limit",
+   "name": "Stop at a limit",
+   "what": "Work stops when a money or usage limit is reached.",
+   "piece": "router",
+   "ours": "partly",
+   "ours_why": "The settings are there. We did not see a limit stop real work.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "memory-files",
+   "name": "Memory as readable files",
+   "what": "Memory is saved as text files that you can open and change.",
+   "piece": "memory",
+   "ours": "no",
+   "ours_why": "life-graph keeps memory in a database. You see it on screens, not in files.",
+   "local": "yes",
+   "value": 1,
+   "effort": 2
+  },
+  {
+   "id": "search-past",
+   "name": "Search old work",
+   "what": "You or the agent can search old sessions and saved facts.",
+   "piece": "memory",
+   "ours": "partly",
+   "ours_why": "Session search works with live data. The advanced memory search was not tested.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "forgetting",
+   "name": "Old facts fade",
+   "what": "Facts that nobody uses slowly become less important.",
+   "piece": "memory",
+   "ours": "not tested",
+   "ours_why": "Only life-graph has this code. A night job lowers the weight of old facts.",
+   "local": "yes",
+   "value": 2,
+   "effort": 1
+  },
+  {
+   "id": "learn-skills",
+   "name": "Save a how-to",
+   "what": "After hard work, the system saves the steps for next time.",
+   "piece": "memory",
+   "ours": "not tested",
+   "ours_why": "Approving skills was never tested. The quarantine list was seen with live data.",
+   "local": "partly",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "write-gate",
+   "name": "Check before remembering",
+   "what": "A rule or a person checks a fact before it is saved.",
+   "piece": "memory",
+   "ours": "partly",
+   "ours_why": "1,301 facts wait for review. The screen can reach only the first 50.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "watch-ci",
+   "name": "Fix failing checks",
+   "what": "When checks fail on GitHub, the agent gets the error and tries a fix.",
+   "piece": "watcher",
+   "ours": "partly",
+   "ours_why": "The settings were seen. No real use was found.",
+   "local": "partly",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "watch-web",
+   "name": "Watch for new things",
+   "what": "The system looks for new tools and page changes, and tells you.",
+   "piece": "watcher",
+   "ours": "partly",
+   "ours_why": "Findings arrive, but the screen shows 50. The one page monitor is paused after failures.",
+   "local": "yes",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "self-improve-measured",
+   "name": "Improve itself, with a score",
+   "what": "The system changes itself and keeps only what scores better.",
+   "piece": "watcher",
+   "ours": "not tested",
+   "ours_why": "Only life-graph has this code, for prompts. It is off by default.",
+   "local": "partly",
+   "value": 1,
+   "effort": 3
+  },
+  {
+   "id": "phone",
+   "name": "Use it on your phone",
+   "what": "You can see work and answer questions on your phone.",
+   "piece": "screen",
+   "ours": "partly",
+   "ours_why": "The phone screen works with example data. Many pages have no phone button.",
+   "local": "yes",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "click-element",
+   "name": "Point at the page",
+   "what": "You click a part of the page and say what to change.",
+   "piece": "screen",
+   "ours": "no",
+   "ours_why": "We cannot point at one part of a page. We can only write a note about the page.",
+   "local": "yes",
+   "value": 2,
+   "effort": 3
+  },
+  {
+   "id": "live-preview",
+   "name": "See the running app",
+   "what": "You see the app running next to the task.",
+   "piece": "screen",
+   "ours": "partly",
+   "ours_why": "The website preview works with example data. The task preview shows two fixed addresses.",
+   "local": "yes",
+   "value": 2,
+   "effort": 2
+  },
+  {
+   "id": "voice",
+   "name": "Talk to it",
+   "what": "You speak, and your words become text.",
+   "piece": "screen",
+   "ours": "works",
+   "ours_why": "The microphone button was seen with live data. Speaking was tried with example data.",
+   "local": "yes",
+   "value": 1,
+   "effort": 1
+  },
+  {
+   "id": "chat-apps",
+   "name": "Use a chat app",
+   "what": "You give tasks or get answers in Telegram, Slack or WhatsApp.",
+   "piece": "screen",
+   "ours": "partly",
+   "ours_why": "The Telegram status was seen with live data. No real use was found.",
+   "local": "yes",
+   "value": 1,
+   "effort": 2
+  },
+  {
+   "id": "replay",
+   "name": "See what it did",
+   "what": "Afterwards, you can read each step the agent took.",
+   "piece": "screen",
+   "ours": "works",
+   "ours_why": "The timeline, agent steps and old sessions were seen with live data.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "daily-summary",
+   "name": "Daily summary",
+   "what": "Once a day, you get a short list of finished work and questions.",
+   "piece": "screen",
+   "ours": "works",
+   "ours_why": "The morning report was seen with live data. Phone messages are not proven.",
+   "local": "yes",
+   "value": 3,
+   "effort": 1
+  },
+  {
+   "id": "visual-flow",
+   "name": "Draw the steps",
+   "what": "You draw a job as boxes joined by lines.",
+   "piece": "screen",
+   "ours": "no",
+   "ours_why": "We found no drawing screen for jobs.",
+   "local": "yes",
+   "value": 1,
+   "effort": 3
+  },
+  {
+   "id": "teach-by-showing",
+   "name": "Learn by watching you",
+   "what": "You do a job once, and the system learns the steps.",
+   "piece": "screen",
+   "ours": "no",
+   "ours_why": "We found no such feature.",
+   "local": "partly",
+   "value": 1,
+   "effort": 3
+  },
+  {
+   "id": "sign-in",
+   "name": "Sign-in button for every AI tool",
+   "what": "You press one button, and your browser opens the real sign-in page.",
+   "piece": "workers",
+   "ours": "partly",
+   "ours_why": "Only Claude and Codex have one today. The sign-in screen was not tested in the check.",
+   "local": "yes",
+   "value": 2,
+   "effort": 2
+  }
+ ],
+ "debates": [
+  {
+   "id": "a-v2",
+   "title": "A small new core, or keep fixing today's race-app?",
+   "question": "Today's race-app is big, and much of it is unused or untested. Do we repair it, or make a small new core?",
+   "status": "decided",
+   "decision": {
+    "choice": "A small new core (v2)",
+    "date": "2026-12-08",
+    "why": "You want to own the system, understand it, and run it on local models."
+   }
+  },
+  {
+   "id": "b-language",
+   "title": "Python or TypeScript for the core?",
+   "question": "The core holds the tasks, starts workers and runs checks. You must be able to read it and explain it in interviews. Which language should it use?",
+   "status": "decided",
+   "decision": {
+    "choice": "Python for the core, TypeScript for the screen. Go or Rust later, when we measure a need",
+    "date": "2026-12-08",
+    "why": "The owner's idea: look to the future, and use each language where it excels. The owner then asked Claude to decide. Two languages are easier to explain, test and fix with a local model. The parts stay separate, so one part can be replaced later.",
+    "by": "Claude"
+   }
+  },
+  {
+   "id": "c-done",
+   "title": "Who decides a task is done: the model, tests, or a person?",
+   "question": "A worker often says 'done' when the work is wrong. One possible rule: the model never judges its own work. Ordinary code and tests do. Is that rule right?",
+   "status": "decided",
+   "decision": {
+    "choice": "Like a junior and a senior",
+    "date": "2026-12-08",
+    "why": "The task says clearly what result is expected. Tests make sure we got it. The worker must convince the orchestrator that the task is finished, like a junior convinces a senior or a manager. The worker convinces with proof, not with words. A hard critic can check the quality."
+   }
+  },
+  {
+   "id": "d-clear-task",
+   "title": "One short line from you: who makes the task clear?",
+   "question": "You type one short line, such as 'show unpaid students'. The worker needs a clear expected result. Who turns your line into that?",
+   "status": "decided",
+   "decision": {
+    "choice": "The AI makes it clear by asking questions",
+    "date": "2026-12-08",
+    "why": "The owner chose this. How many questions, and what happens without an answer, is still a suggestion."
+   }
+  },
+  {
+   "id": "e-safe-room",
+   "title": "How strong must the safe room be?",
+   "question": "A worker runs commands. A mistake, or a trick hidden in a web page, can do harm. How strong is the wall around it?",
+   "status": "decided",
+   "decision": {
+    "choice": "A container with no keys and only listed websites",
+    "date": "2026-12-08",
+    "by": "Claude",
+    "why": "It makes common accidents much less harmful, and it is simple enough to explain. If the room cannot start, the task stops."
+   }
+  },
+  {
+   "id": "f-one-worker",
+   "title": "One worker at a time, or many?",
+   "question": "Many tools run ten agents at once. We have one graphics card. How many workers should v2 start with?",
+   "status": "decided",
+   "decision": {
+    "choice": "One worker at a time",
+    "date": "2026-12-08",
+    "by": "Claude",
+    "why": "First we make one worker reliable. With two, it is harder to see which one made a mistake. The task list will still be safe for two, so we can add one later."
+   }
+  },
+  {
+   "id": "g-own-worker",
+   "title": "Our own worker, or an existing one?",
+   "question": "A worker asks a model what to do, does it, and tells the model the result. Then it repeats. We can write a small loop, or start a program that others made.",
+   "status": "decided",
+   "decision": {
+    "choice": "Both: our own small loop for the local model, existing programs for hard tasks",
+    "date": "2026-12-08",
+    "by": "Claude",
+    "why": "You learn the heart of an agent, and hard tasks still get a strong worker. Both kinds run in the safe room and follow the same rules."
+   }
+  },
+  {
+   "id": "h-local-model",
+   "title": "Which local model does the daily work?",
+   "question": "The graphics card has 16 GB. Only one good model fits at a time. Which one should do most of the work?",
+   "status": "decided",
+   "decision": {
+    "choice": "Start with Qwen4-35B-A3B, then keep it only if it passes our test",
+    "date": "2026-12-08",
+    "by": "Claude",
+    "why": "It is already here, so the first test is free. The model's name is one setting, so changing it is easy. We trust our 20 tasks more than public scores."
+   }
+  },
+  {
+   "id": "i-files-database",
+   "title": "Plain files or a database for tasks?",
+   "question": "v2 must remember every task after a restart. Where does it write this down?",
+   "status": "decided",
+   "decision": {
+    "choice": "SQLite for the task list, plain files for the proof",
+    "date": "2026-12-08",
+    "by": "Claude",
+    "why": "A damaged list would be very bad, so it goes into SQLite. Pictures, logs and test results go into one folder per task, so you can open them. Memory stays in life-graph."
+   }
+  },
+  {
+   "id": "j-paid-model",
+   "title": "When may a task use a paid model?",
+   "question": "The local model will fail sometimes. A paid model may succeed, but it costs money. Who decides?",
+   "status": "decided",
+   "decision": {
+    "choice": "Local model first, then subscriptions, then pay-per-use with my yes",
+    "date": "2026-12-08",
+    "why": "The owner's rule. When the local model fails, v2 may use the subscriptions we already have. If none is available, it may use a pay-per-use API, but only after the owner says yes. The owner decides this, for example when there are free credits."
+   }
+  },
+  {
+   "id": "k-remember",
+   "title": "What may v2 remember without asking you?",
+   "question": "Memory helps the next task. But one wrong or private note can do harm for a long time.",
+   "status": "decided",
+   "decision": {
+    "choice": "Only facts with clear proof",
+    "date": "2026-12-08",
+    "why": "The owner was shown all five suggestions and changed only the one about paid models, so this one stands. It saves what you clearly told it to remember, and project facts that code or tests prove. It asks about guesses and about people. It never saves orders from web pages, or passwords. Every note shows where it came from, with a delete button."
+   }
+  },
+  {
+   "id": "l-own-code",
+   "title": "May v2 change its own code?",
+   "question": "You want a system that repairs itself. But a system that changes its own rules can turn off its own safety checks.",
+   "status": "decided",
+   "decision": {
+    "choice": "It may suggest, you say yes",
+    "date": "2026-12-08",
+    "why": "The owner was shown all five suggestions and changed only the one about paid models, so this one stands. It works on a copy of itself. It may not touch the checker, the safe room, the spending limits or the keys. Those change only when you ask for it. Going back to the old version must be one step."
+   }
+  },
+  {
+   "id": "m-night",
+   "title": "What may happen at night while you sleep?",
+   "question": "At night the graphics card has nothing to do. But nobody is awake to stop a mistake.",
+   "status": "decided",
+   "decision": {
+    "choice": "Prepare only",
+    "date": "2026-12-08",
+    "why": "The owner was shown all five suggestions and changed only the one about paid models, so this one stands. It works only on tasks that are already clear and have your yes to start. It may read, change its own copy, and test. It may not put anything online, send messages, delete, or spend money. In the morning you see one short page."
+   }
+  },
+  {
+   "id": "n-screen",
+   "title": "Screen first on the computer or on the phone?",
+   "question": "We will make one screen first. You already said: web first. Which size do we design first?",
+   "status": "decided",
+   "decision": {
+    "choice": "Web page, computer size first",
+    "date": "2026-12-08",
+    "why": "The owner was shown all five suggestions and changed only the one about paid models, so this one stands. This follows your words: web first. Every page must also work in one narrow column from the first day. Later, the phone gets one small page: look, then yes or no."
+   }
+  }
+ ],
+ "best": [
+  {
+   "piece": "tasks",
+   "picks": [
+    {
+     "tool": "kander",
+     "why": "A card is done only after a second agent's review, or a written reason to skip it. It is a small board in the terminal.",
+     "source": "https://github.com/dualface/kander"
+    },
+    {
+     "tool": "waymark",
+     "why": "It saves jobs in Postgres, so they continue after a crash. Study the idea only: it is not ready for real use.",
+     "source": "https://github.com/piercefreeman/waymark"
+    }
+   ]
+  },
+  {
+   "piece": "workers",
+   "picks": [
+    {
+     "tool": "little-coder",
+     "why": "It is made for small local models. It keeps the starting text short, about 7,000 tokens.",
+     "source": "https://github.com/itayinbarr/little-coder"
+    },
+    {
+     "tool": "forge",
+     "why": "It repairs the broken tool calls that small models write.",
+     "source": "https://github.com/antoinezambelli/forge"
+    },
+    {
+     "tool": "pablo",
+     "why": "It can finish only when a real check passes. It is very new, so take the ideas first.",
+     "source": "https://github.com/Prithvi100x/pablo"
+    }
+   ]
+  },
+  {
+   "piece": "safe-room",
+   "picks": [
+    {
+     "tool": "nono",
+     "why": "One program, no root rights, and it works on WSL2. Each tool gets its own limits for files, network and keys.",
+     "source": "https://github.com/nolabs-ai/nono"
+    },
+    {
+     "tool": "deltabox-lite",
+     "why": "You see each file change, then keep it or throw it away.",
+     "source": "https://github.com/delta-box/deltabox-lite"
+    },
+    {
+     "tool": "onecli",
+     "why": "It adds the key outside the agent. The agent never sees the key.",
+     "source": "https://github.com/onecli/onecli"
+    }
+   ]
+  },
+  {
+   "piece": "checker",
+   "picks": [
+    {
+     "tool": "open-code-review",
+     "why": "Ordinary code picks the files and rules. The model gets one small job, which suits a small model.",
+     "source": "https://github.com/alibaba/open-code-review"
+    },
+    {
+     "tool": "squadra",
+     "why": "A bug fix needs a special test. It must fail on the old code and pass on the new.",
+     "source": "https://github.com/dagoSte/squadra"
+    },
+    {
+     "tool": "loop-js",
+     "why": "A separate read-only judge decides if the work is done. A 'no' must have a reason.",
+     "source": "https://github.com/loop-js/loop.js"
+    }
+   ]
+  },
+  {
+   "piece": "router",
+   "picks": [
+    {
+     "tool": "wayfinder-router",
+     "why": "Fixed rules choose the model, so choosing costs no AI call. A receipt explains each choice.",
+     "source": "https://github.com/asdecided/WayfinderRouter"
+    },
+    {
+     "tool": "llama-swap",
+     "why": "One program and one settings file. It loads the local model you ask for, when you ask.",
+     "source": "https://github.com/mostlygeek/llama-swap"
+    }
+   ]
+  },
+  {
+   "piece": "memory",
+   "picks": [
+    {
+     "tool": "hippo-memory",
+     "why": "Saving needs no AI model, and unused memories fade. life-graph already has fading too.",
+     "source": "https://github.com/kitfunso/hippo-memory"
+    },
+    {
+     "tool": "deja-vu",
+     "why": "It searches the chat logs that agents already saved. It needs no AI model.",
+     "source": "https://github.com/vshulcz/deja-vu"
+    }
+   ]
+  },
+  {
+   "piece": "watcher",
+   "picks": [
+    {
+     "tool": "agent-orchestrator",
+     "why": "It sends a failed check back to the worker that owns the branch.",
+     "source": "https://github.com/OrchestratorInc/agent-orchestrator"
+    },
+    {
+     "tool": "axe",
+     "why": "Each agent is one small settings file. Cron or a Git hook starts it, so nothing runs all day.",
+     "source": "https://github.com/jrswab/axe"
+    }
+   ]
+  },
+  {
+   "piece": "screen",
+   "picks": [
+    {
+     "tool": "pizza-bot",
+     "why": "It is an inbox. Finished work and questions for you are in two separate lists.",
+     "source": "https://github.com/pizza-bot-app/pizza-bot"
+    },
+    {
+     "tool": "agentbox",
+     "why": "You see only the agents that need you, with the most important first. Ideas only: the licence is GPL.",
+     "source": "https://github.com/savannahfeder/agentbox"
+    }
+   ]
+  }
+ ],
+ "watched": [
+  {
+   "name": "ChatGPT and Codex",
+   "tool": "chatgpt-app",
+   "watch": "How chat, long work and coding fit in one simple page.",
+   "where": "https://learn.chatgpt.com/docs/changelog",
+   "often": "Every week",
+   "feed": {
+    "kind": "rss",
+    "url": "https://learn.chatgpt.com/docs/changelog/rss.xml"
+   }
+  },
+  {
+   "name": "Claude Code",
+   "tool": "claude-desktop",
+   "watch": "New ways to run, check and limit agents. This feed covers Claude Code, not all of Claude.",
+   "where": "https://code.claude.com/docs/en/changelog",
+   "often": "Every week",
+   "feed": {
+    "kind": "rss",
+    "url": "https://code.claude.com/docs/en/changelog/rss.xml"
+   }
+  },
+  {
+   "name": "Google Antigravity",
+   "tool": "antigravity",
+   "watch": "How plans and results are shown for review. Is an inbox coming?",
+   "where": "https://antigravity.google/docs/changelog/",
+   "often": "Every 2 weeks, by hand",
+   "feed": null
+  },
+  {
+   "name": "VS Code agents",
+   "tool": "vs-code",
+   "watch": "The inbox for agent sessions, and what moves out of it.",
+   "where": "https://code.visualstudio.com/updates",
+   "often": "Every month",
+   "feed": {
+    "kind": "rss",
+    "url": "https://code.visualstudio.com/feed.xml"
+   }
+  },
+  {
+   "name": "Cursor (now Grok Build)",
+   "tool": "cursor",
+   "watch": "The agents window, design mode, and what changes with the new name.",
+   "where": "https://cursor.com/changelog",
+   "often": "Every 2 weeks",
+   "feed": {
+    "kind": "rss",
+    "url": "https://cursor.com/changelog/rss.xml"
+   }
+  },
+  {
+   "name": "Kiro",
+   "tool": "kiro",
+   "watch": "How it finds unclear requirements and makes tests from them.",
+   "where": "https://kiro.dev/changelog",
+   "often": "Every month",
+   "feed": {
+    "kind": "rss",
+    "url": "https://kiro.dev/changelog/feed.rss"
+   }
+  },
+  {
+   "name": "Orca",
+   "tool": "orca",
+   "watch": "Bots, schedules and how it shows many agents.",
+   "where": "https://github.com/stablyai/orca/releases",
+   "often": "Every 2 weeks",
+   "feed": {
+    "kind": "github",
+    "repo": "stablyai/orca"
+   }
+  },
+  {
+   "name": "PandaCode",
+   "tool": "pandacode",
+   "watch": "Its model router and its rules for a second try. Ideas only.",
+   "where": "https://github.com/aicodeking/pandacode/releases",
+   "often": "Every 2 weeks",
+   "feed": {
+    "kind": "github",
+    "repo": "aicodeking/pandacode"
+   }
+  },
+  {
+   "name": "Nod",
+   "tool": "nod",
+   "watch": "Its check before risky actions, and memory with a quote.",
+   "where": "https://github.com/n8n-io/nod/releases",
+   "often": "Every month",
+   "feed": {
+    "kind": "github",
+    "repo": "n8n-io/nod"
+   }
+  },
+  {
+   "name": "Forge",
+   "tool": "forge",
+   "watch": "Better repair of tool calls from small models.",
+   "where": "https://github.com/antoinezambelli/forge/releases",
+   "often": "Every month",
+   "feed": {
+    "kind": "github",
+    "repo": "antoinezambelli/forge"
+   }
+  },
+  {
+   "name": "Kleene",
+   "tool": "kleene",
+   "watch": "Does its step system pass its own tests now? It has no releases yet, so look by hand.",
+   "where": "https://github.com/vsdudakov/kleene",
+   "often": "Every month, by hand",
+   "feed": null
+  },
+  {
+   "name": "Squadra",
+   "tool": "squadra",
+   "watch": "Proof rules for work that is not a bug fix.",
+   "where": "https://github.com/dagoSte/squadra/releases",
+   "often": "Every month",
+   "feed": {
+    "kind": "github",
+    "repo": "dagoSte/squadra"
+   }
+  },
+  {
+   "name": "Pizza Bot",
+   "tool": "pizza-bot",
+   "watch": "How it sorts finished work and questions.",
+   "where": "https://github.com/pizza-bot-app/pizza-bot/releases",
+   "often": "Every month",
+   "feed": {
+    "kind": "github",
+    "repo": "pizza-bot-app/pizza-bot"
+   }
+  },
+  {
+   "name": "llama.cpp",
+   "tool": "llama-cpp",
+   "watch": "Faster local models, and answers in a forced format.",
+   "where": "https://github.com/ggml-org/llama.cpp/releases",
+   "often": "Every month",
+   "feed": {
+    "kind": "github",
+    "repo": "ggml-org/llama.cpp"
+   }
+  },
+  {
+   "name": "Qwen models",
+   "tool": null,
+   "watch": "A new model that fits a 16 GB card.",
+   "where": "https://huggingface.co/Qwen",
+   "often": "Every month",
+   "feed": {
+    "kind": "models",
+    "url": "https://huggingface.co/api/models?author=Qwen&sort=createdAt&direction=-1&limit=15"
+   }
+  }
+ ]
+}
