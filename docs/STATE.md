@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-09 11:44 UTC` from `master` @ `9cc8f7b`
+Generated `2026-12-09 16:03 UTC` from `master` @ `6539276`
 
 ---
 
@@ -24,7 +24,7 @@ Generated `2026-12-09 11:44 UTC` from `master` @ `9cc8f7b`
 | Agent tools | **15** |
 | Scheduled jobs | **47** |
 | Config settings | **495** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8343** in 825 files |
+| Test functions | **8355** in 826 files |
 | Dashboard pages | **23** |
 | Python | 727 files, 213,730 lines |
 
@@ -1157,6 +1157,7 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 | `autonomous-app-development` | Unclassified | — |
 | `bills-from-mail` | Unclassified | — |
 | `capture-spine` | Built | `life_graph/services/capture.py` |
+| `code-groups` | Built | `tests/unit/test_code_groups.py` |
 | `connector-contacts` | Unclassified | — |
 | `connector-github` | Unclassified | — |
 | `connector-tasks` | Unclassified | — |
@@ -1208,10 +1209,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 650 | 7228 |
+| `tests/unit/` | 651 | 7240 |
 | `tests/integration/` | 174 | 1103 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **825** | **8343** |
+| **total** | **826** | **8355** |
 
 ---
 
