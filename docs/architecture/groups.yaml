@@ -1,0 +1,674 @@
+# The five code groups of life-graph — the map (owner's decision 2026-12-09, step 1).
+#
+# Plain-words explanation and today's numbers: docs/architecture/groups.md.
+# Checked by tests/unit/test_code_groups.py (logic in scripts/code_groups.py):
+#   - every module under life_graph/, every table and every API router has a group here;
+#   - an import may only go where `may_import` allows; today's exceptions are listed,
+#     each with a reason, in docs/architecture/border-allowlist.txt, which may only shrink.
+#
+# How a module finds its group: its own entry, else the nearest package above it.
+# A package entry is used only where the WHOLE directory belongs to one group; mixed
+# directories (services/, api/, core/, workers/, tools/, models/, config/, kernel/,
+# watchers/, ...) list every file, so a new file there has no group until you add one.
+#
+# Groups:
+#   base     shared by everything: auth, tenants, approvals, notifications, LLM routing,
+#            scheduler and jobs, audit, config, storage, kernel, agent runtime, app wiring
+#   life     the personal assistant: memory, chat, brief, connectors, money, study,
+#            documents, reminders, entities, the phone app, capture, profile
+#   factory  building software: dev tasks, drivers, sandboxes, design, skills, sites,
+#            releases, quality
+#   watch    keeping up with the world: tech watch, research, feature ideas, page
+#            monitors, LLM offers, tool watch, tech radar
+#   hobby    lore, atlas, Sangam world, creative studio — no code in this repo today;
+#            only its tables share the database (see external_tables)
+
+# Which other groups a group may import (its own group is always allowed).
+may_import:
+  base: []
+  life: [base]
+  factory: [base]
+  watch: [base]          # plus the life modules listed under life_library
+  hobby: [base]
+
+# Watch may READ life's library — search the owner's memories for context — through
+# these modules only; anything else in life is a crossing. (Decision 2026-12-09.
+# Nothing in watch uses it yet; watch writes its own tables: findings, offers, facts.)
+life_library:
+  - life_graph.services.memory.retrieval
+  - life_graph.storage.hybrid
+
+# The switchboard: these modules plug every group together (app start-up, the
+# shared providers, the job list, model and config re-exports). They are base,
+# and their own imports are not checked — wiring everything is their job.
+wiring:
+  - life_graph.main
+  - life_graph.runtime
+  - life_graph.mcp_server
+  - life_graph.api.dependencies
+  - life_graph.workers.settings
+  - life_graph.workers.tasks
+  - life_graph.tools.load
+  - life_graph.tools
+  - life_graph.models.db
+  - life_graph.models
+  - life_graph.config
+  - life_graph.autonomy.router
+  - life_graph.cli.root
+  - life_graph.services
+  - life_graph.api
+  - life_graph.cli
+  - life_graph.cli.__main__
+  - life_graph.core
+  - life_graph.kernel
+  - life_graph.watchers
+  - life_graph.watchers.framework    # the registry that starts every watcher
+  - life_graph.storage               # re-exports the stores
+
+# Wiring whose names are NOT followed: config's Settings combines every domain's
+# settings, and reading a setting is not a dependency on that domain.
+opaque_wiring:
+  - life_graph.config
+  - life_graph.watchers.framework    # WatcherFramework is a real class every watcher uses
+
+# Modules that are another module at run time (api/dependencies.py swaps itself
+# for runtime in sys.modules).
+aliases:
+  life_graph.api.dependencies: life_graph.runtime
+
+modules:
+  # ── package root ──
+  life_graph: base
+  life_graph.main: base
+  life_graph.runtime: base
+  life_graph.mcp_server: base
+
+  # ── whole packages ──
+  life_graph.agents: base               # the agent loop every persona runs on
+  life_graph.autonomy: base             # approvals, audit log, autonomy ladder, kill switch
+  life_graph.cli: base
+  life_graph.cli.harvest_transcripts: life
+  life_graph.cold_start: life           # first memories from the owner's existing data
+  life_graph.connectors: life           # Gmail, calendar, contacts, GitHub, bills
+  life_graph.connectors.locality: base  # does this run stay on the machine? (privacy rule)
+  life_graph.drivers: factory           # coding-agent drivers and the dispatcher
+  life_graph.drivers.host_exec: base    # killing a process group; used by approvals and tools
+  life_graph.evals: life                # memory benchmarks (recall, contradiction)
+  life_graph.extraction: life           # facts out of text, for memory
+  life_graph.integrations: base
+  life_graph.integrations.claude_code: life   # Claude Code sessions into memory
+  life_graph.integrations.telegram: life      # chatting with Jarvis from Telegram
+  life_graph.integrations.webhook: base
+  life_graph.jobs: life                 # nightly consolidation, graph migration
+  life_graph.jobs.scheduler: life     # schedules memory consolidation and decay
+  life_graph.llm: base
+  life_graph.scoring: life              # importance, recall ranking, decay of memories
+  life_graph.self_improving: life       # improves the memory-extraction prompts
+  life_graph.storage: base
+  life_graph.storage.graph: life       # the memory knowledge graph (Apache AGE)
+  life_graph.storage.hybrid: life      # graph + vector memory search
+  life_graph.storage.postgres: life    # the memory store
+  life_graph.storage.protocol: life    # the memory store's interface
+  life_graph.templates: factory         # app templates for new projects
+
+  # ── api/ (routes) ──
+  life_graph.api: base
+  life_graph.api.admin: base
+  life_graph.api.advisor: life
+  life_graph.api.agent: life            # outside agents reading/writing memory
+  life_graph.api.agent_accounts: factory
+  life_graph.api.agent_context: base
+  life_graph.api.agent_messages: base
+  life_graph.api.agent_tasks: base
+  life_graph.api.agent_workflows: base
+  life_graph.api.approval_identity: base
+  life_graph.api.approvals: base
+  life_graph.api.assistant: life
+  life_graph.api.auth: base
+  life_graph.api.brief: life
+  life_graph.api.capture: life
+  life_graph.api.connectors: life
+  life_graph.api.context: life
+  life_graph.api.conversations: life
+  life_graph.api.dependencies: base
+  life_graph.api.design: factory
+  life_graph.api.dev_automation: factory
+  life_graph.api.device_access: base    # what a phone token may call (auth)
+  life_graph.api.devices: life
+  life_graph.api.drivers: factory
+  life_graph.api.drivers_automation: factory
+  life_graph.api.drivers_keep: factory
+  life_graph.api.evidence: life
+  life_graph.api.graph: life
+  life_graph.api.health: base
+  life_graph.api.identity: life
+  life_graph.api.ingest_transcript: life
+  life_graph.api.integrations_telegram: life
+  life_graph.api.intentions: life
+  life_graph.api.internal_sync: base
+  life_graph.api.interview: life
+  life_graph.api.jarvis: life
+  life_graph.api.judgment: life
+  life_graph.api.kernel: base
+  life_graph.api.llm_offers: watch
+  life_graph.api.mcp_http: base
+  life_graph.api.memories: life
+  life_graph.api.memory_links: life
+  life_graph.api.memory_page: life
+  life_graph.api.middleware: base
+  life_graph.api.model_health: base
+  life_graph.api.morning_report: life
+  life_graph.api.multimodal: life
+  life_graph.api.observability: base
+  life_graph.api.openapi_examples: base
+  life_graph.api.preferences: life
+  life_graph.api.procedures: life
+  life_graph.api.product_overview: factory
+  life_graph.api.product_releases: factory
+  life_graph.api.push: base
+  life_graph.api.quality: factory
+  life_graph.api.questions: base
+  life_graph.api.research: watch
+  life_graph.api.responses: base
+  life_graph.api.search: life
+  life_graph.api.sessions: life
+  life_graph.api.sites: factory
+  life_graph.api.skill_catalog: factory
+  life_graph.api.skills: factory
+  life_graph.api.token_meta: base
+  life_graph.api.transcript_ingest: life
+  life_graph.api.url_guard: base
+  life_graph.api.vault: base
+  life_graph.api.watchers: base         # the watcher framework's API, for every watcher
+  life_graph.api.web_research: watch
+  life_graph.api.websocket: base
+
+  # ── config/ (one settings module per domain) ──
+  life_graph.config: base
+  life_graph.config.agents: base
+  life_graph.config.assistant: life
+  life_graph.config.browser: factory
+  life_graph.config.core: base
+  life_graph.config.design: factory
+  life_graph.config.drivers: factory
+  life_graph.config.llm: base
+  life_graph.config.memory: life
+  life_graph.config.products: factory
+  life_graph.config.research: watch
+  life_graph.config.skills: factory
+  life_graph.config.storage: base
+
+  # ── core/ ──
+  life_graph.core: base
+  life_graph.core.aliases: life
+  life_graph.core.budget: base
+  life_graph.core.embedding_model: base
+  life_graph.core.errors: base
+  life_graph.core.events: base
+  life_graph.core.evidence: life
+  life_graph.core.logging: base
+  life_graph.core.memory_manager: life
+  life_graph.core.metrics: base
+  life_graph.core.pagination: base
+  life_graph.core.personal_run: base
+  life_graph.core.plugins: base
+  life_graph.core.rate_limit: base
+  life_graph.core.redaction: base
+  life_graph.core.router: base
+  life_graph.core.run_taint: base
+  life_graph.core.said_at: life
+  life_graph.core.shadow: base
+  life_graph.core.slots: life
+  life_graph.core.startup_guards: base
+  life_graph.core.task_context: base
+  life_graph.core.tenant: base
+  life_graph.core.trust: base
+  life_graph.core.utils: base
+
+  # ── kernel/ ──
+  life_graph.kernel: base
+  life_graph.kernel.ambient: base
+  life_graph.kernel.chief_router: base
+  life_graph.kernel.notification_engine: base
+  life_graph.kernel.persona_files: base
+  life_graph.kernel.personas: base
+  life_graph.kernel.process_manager: base
+  life_graph.kernel.project_registry: factory   # registered codebases
+  life_graph.kernel.propose_contract: base
+  life_graph.kernel.recovery: base
+  life_graph.kernel.scheduler: base
+
+  # ── models/ (tables are classified one by one under `tables`) ──
+  life_graph.models: base
+  life_graph.models.agent_accounts: factory
+  life_graph.models.agents: base        # mixed: kernel, agent network and driver tables
+  life_graph.models.assistant: life     # mixed: also watch's offers, findings, monitors
+  life_graph.models.authorization: base
+  life_graph.models.base: base
+  life_graph.models.db: base
+  life_graph.models.dev_automation: factory
+  life_graph.models.dev_groups: factory
+  life_graph.models.dev_outcomes: factory
+  life_graph.models.judgment: life
+  life_graph.models.memory: life
+  life_graph.models.quality: factory
+  life_graph.models.releases: factory
+  life_graph.models.schemas: base
+  life_graph.models.sites: factory
+  life_graph.models.skills: factory
+  life_graph.models.tenancy: base
+  life_graph.models.vault: base
+
+  # ── services/ — packages ──
+  life_graph.services: base
+  life_graph.services.agent_accounts: factory
+  life_graph.services.design: factory
+  life_graph.services.dev: factory
+  life_graph.services.finance: life
+  life_graph.services.jarvis: life
+  life_graph.services.llm: base
+  life_graph.services.llm.model_eval: watch
+  life_graph.services.llm.offers: watch
+  life_graph.services.memory: life
+  life_graph.services.morning_report: life
+  life_graph.services.notifications: base
+  life_graph.services.notifications.due: life       # the owner's due items
+  life_graph.services.skills: factory
+  life_graph.services.tool_library: watch
+
+  # ── services/ — single files ──
+  life_graph.services.action_proposal_bridge: life
+  life_graph.services.adversarial_advisor: life
+  life_graph.services.agent_bridge: life
+  life_graph.services.agent_insights: factory
+  life_graph.services.agent_messaging: base
+  life_graph.services.ambient_context: life
+  life_graph.services.app_health: factory
+  life_graph.services.approvals: base
+  life_graph.services.assistant_chat: life
+  life_graph.services.assistant_daily: life
+  life_graph.services.autonomous_approvals: base
+  life_graph.services.bootstrap: factory
+  life_graph.services.brief: life
+  life_graph.services.browser_egress_proxy: factory
+  life_graph.services.browser_errand: life          # an errand done FOR the owner
+  life_graph.services.browser_sandbox_driver: factory
+  life_graph.services.calibration: life
+  life_graph.services.capture: life
+  life_graph.services.capture_processors: life
+  life_graph.services.chat_history: life
+  life_graph.services.chat_stream: life
+  life_graph.services.chat_turn: life
+  life_graph.services.claude_code_sessions: life    # coding sessions as memory sessions
+  life_graph.services.commitments: life
+  life_graph.services.context: life
+  life_graph.services.contradiction: life
+  life_graph.services.conversation: life
+  life_graph.services.cross_system_sync: base
+  life_graph.services.decision_lifecycle: life
+  life_graph.services.delegation: base
+  life_graph.services.destination_validator: base
+  life_graph.services.devices: base     # phone tokens: authentication
+  life_graph.services.distillation: life
+  life_graph.services.documents: life
+  life_graph.services.embeddings: base
+  life_graph.services.entities: life
+  life_graph.services.episodes: life
+  life_graph.services.evidence_store: life
+  life_graph.services.failure_mining: life
+  life_graph.services.feature_ideas: watch
+  life_graph.services.findings_bridge: life
+  life_graph.services.form_fill: life
+  life_graph.services.governor: base
+  life_graph.services.identity: life
+  life_graph.services.impact: life
+  life_graph.services.intentions: life
+  life_graph.services.interview: life
+  life_graph.services.judgment: life
+  life_graph.services.lead: base        # which model and tools a run gets (LLM routing)
+  life_graph.services.mcp_bridge: base
+  life_graph.services.merge_suggestions: life
+  life_graph.services.multi_model_advisor: life
+  life_graph.services.multimodal: life
+  life_graph.services.night_shift: factory
+  life_graph.services.nudge_pick: life
+  life_graph.services.nudges: life
+  life_graph.services.observability: base
+  life_graph.services.outcome_resolver: life
+  life_graph.services.owner_enforcement: base
+  life_graph.services.page_monitors: watch
+  life_graph.services.persona_context: base
+  life_graph.services.prediction_detection: life
+  life_graph.services.preference_graph: life
+  life_graph.services.preference_store: life
+  life_graph.services.profile_card: life
+  life_graph.services.recurrence: life
+  life_graph.services.redaction: base
+  life_graph.services.reminders: life
+  life_graph.services.research_engine: watch
+  life_graph.services.results_loop: factory
+  life_graph.services.safe_fetch: base
+  life_graph.services.sandbox_images: factory
+  life_graph.services.saved_by_tool: life
+  life_graph.services.scheduled_asks: life
+  life_graph.services.scrub: base
+  life_graph.services.session_lifecycle: life
+  life_graph.services.shared_context: base
+  life_graph.services.skill_distiller: factory
+  life_graph.services.source_trust: watch
+  life_graph.services.sources: watch
+  life_graph.services.spend_guardrails: base
+  life_graph.services.study: life
+  life_graph.services.study_nudge: life
+  life_graph.services.synthesis: life
+  life_graph.services.tamil_decisions: life
+  life_graph.services.temporary_chats: life
+  life_graph.services.tool_observation: life
+  life_graph.services.transcript_distiller: life
+  life_graph.services.transcript_extractor: life
+  life_graph.services.triggers: life
+  life_graph.services.turn_trace: life
+  life_graph.services.vault: base
+  life_graph.services.web_pages: watch
+  life_graph.services.web_research: watch
+  life_graph.services.worker_templates: watch   # researcher, topic and offer readers
+  life_graph.services.workers: base     # short-lived LLM workers; used by watch and tools
+  life_graph.services.workflow_engine: base
+
+  # ── tools/ (agent tools) ──
+  life_graph.tools: base
+  life_graph.tools._guards: base
+  life_graph.tools.approvals: base
+  life_graph.tools.assistant: life
+  life_graph.tools.browser: base
+  life_graph.tools.calculator: base
+  life_graph.tools.code: factory
+  life_graph.tools.datetime_tool: base
+  life_graph.tools.delegate: base
+  life_graph.tools.edit_match: factory
+  life_graph.tools.errand: life
+  life_graph.tools.filesystem: base
+  life_graph.tools.git: factory
+  life_graph.tools.load: base
+  life_graph.tools.memory_search: life
+  life_graph.tools.registry: base
+  life_graph.tools.reminders: life
+  life_graph.tools.run_tests: factory
+  life_graph.tools.run_tests_mcp: factory
+  life_graph.tools.schedules: life
+  life_graph.tools.shell_allowlist: base
+  life_graph.tools.system_inspect: base
+  life_graph.tools.terminal: base
+  life_graph.tools.web_search: watch
+
+  # ── watchers/ ──
+  life_graph.watchers: base                       # the watcher framework itself
+  life_graph.watchers.agent_transcripts: life     # the owner's AI chats into memory
+  life_graph.watchers.app_uptime_watcher: factory
+  life_graph.watchers.base: base
+  life_graph.watchers.channels: base
+  life_graph.watchers.code_quality_watcher: factory
+  life_graph.watchers.dependency_watcher: factory
+  life_graph.watchers.digest: base
+  life_graph.watchers.framework: base
+  life_graph.watchers.models: base
+  life_graph.watchers.notification_engine: base
+  life_graph.watchers.origination: base
+  life_graph.watchers.page_monitor_watcher: watch
+  life_graph.watchers.provision: base
+  life_graph.watchers.schemas: base
+  life_graph.watchers.scrapers: watch
+  life_graph.watchers.server_health_watcher: base
+  life_graph.watchers.tech_radar_watcher: watch
+  life_graph.watchers.tool_watch_watcher: watch
+
+  # ── workers/ (background jobs) ──
+  life_graph.workers: base
+  life_graph.workers.capture_sweep: life
+  life_graph.workers.claude_code_sessions: life
+  life_graph.workers.cleanup: life
+  life_graph.workers.decay: life
+  life_graph.workers.dev_automation: factory
+  life_graph.workers.dev_runner: factory
+  life_graph.workers.distill: life
+  life_graph.workers.distill_transcript: life
+  life_graph.workers.due_notifications: life
+  life_graph.workers.embeddings: life
+  life_graph.workers.episodes: life
+  life_graph.workers.form_fill: life
+  life_graph.workers.ingest_capture: life
+  life_graph.workers.job_codec: base
+  life_graph.workers.llm_offers: watch
+  life_graph.workers.memory_check: life
+  life_graph.workers.model_health: factory
+  life_graph.workers.morning_report: life
+  life_graph.workers.nudges: life
+  life_graph.workers.product_health: factory
+  life_graph.workers.quality: factory
+  life_graph.workers.reembed: life
+  life_graph.workers.review_lessons: factory
+  life_graph.workers.runtime_health: factory
+  life_graph.workers.sandbox_images: factory
+  life_graph.workers.settings: base
+  life_graph.workers.study_nudge: life
+  life_graph.workers.tasks: base
+  life_graph.workers.telegram: life
+  life_graph.workers.temporary_chats: life
+  life_graph.workers.watcher_queue: base
+  life_graph.workers.web_research: watch
+
+# Every table the code defines (ORM models and migrations), in both schemas.
+tables:
+  # base — tenants, jobs, approvals, notifications, audit, agent runtime
+  tenant_configs: base
+  tenant_usage: base
+  tenant_webhooks: base
+  budget_spend: base
+  job_runs: base
+  scheduled_jobs: base
+  notifications: base
+  notification_channels: base
+  push_subscriptions: base
+  push_action_tokens: base
+  push_log: base
+  telegram_bindings: base
+  telegram_pairing_codes: base
+  approvals: base
+  approval_queue: base
+  audit_log: base
+  action_safety_rules: base
+  auto_actions: base
+  autonomy_levels: base
+  trust_scores: base
+  shadow_enrollments: base
+  shadow_runs: base
+  capabilities: base
+  standing_rules: base
+  vault_secrets: base
+  devices: base
+  device_pairing_codes: base
+  agent_personas: base
+  agent_sessions: base
+  agent_tasks: base
+  agent_messages: base
+  shared_context: base
+  workflows: base
+  workflow_steps: base
+  workflow_runs: base
+  workflow_step_runs: base
+  cross_system_syncs: base
+  watch_configs: base
+  watch_events: base
+  watcher_runs: base
+  watcher_notifications: base
+  # life — memory, chat, judgment, money, study, documents, phone
+  memories: life
+  memory_links: life
+  memory_sessions: life
+  sessions: life
+  intentions: life
+  knowledge_gaps: life
+  procedures: life
+  capture_events: life
+  corrections: life
+  external_sessions: life
+  conversations: life
+  conversation_messages: life
+  entities: life
+  memory_entities: life
+  preferences: life
+  evidence: life
+  interview_questions: life
+  decisions: life
+  predictions: life
+  calibration_snapshots: life
+  challenges: life
+  advisor_sessions: life
+  connector_accounts: life
+  connector_items: life
+  documents: life
+  invoices: life
+  money_budgets: life
+  money_category_rules: life
+  money_transactions: life
+  review_cards: life
+  study_reviews: life
+  eval_suites: life
+  eval_cases: life
+  eval_runs: life
+  eval_results: life
+  extraction_traces: life
+  prompt_versions: life
+  optimization_runs: life
+  nightly_run_log: life
+  # factory — dev tasks, drivers, projects, products, skills
+  projects: factory
+  agent_run_steps: factory
+  driver_stats: factory
+  verification_runs: factory
+  autonomy_policies: factory
+  dev_task_events: factory
+  dev_task_artifacts: factory
+  dev_task_groups: factory
+  dev_outcome_log: factory
+  dev_automation_settings: factory
+  dev_automation_breakers: factory
+  dev_backlog: factory
+  dev_intake_sources: factory
+  dev_schedules: factory
+  dev_schedule_runs: factory
+  pr_watches: factory
+  agent_accounts: factory
+  agent_account_limits: factory
+  quality_snapshots: factory
+  quality_audits: factory
+  product_releases: factory
+  site_flows: factory
+  skill_catalog: factory
+  skill_bench_runs: factory
+  # watch — tech watch, research, offers, monitors
+  tech_radar: watch
+  tool_facts: watch
+  topic_findings: watch
+  research_runs: watch
+  llm_offers: watch
+  llm_catalog_snapshots: watch
+  page_monitors: watch
+
+# Tables in the live database that no life-graph code defines. Documented, not checked.
+external_tables:
+  lore_nodes: hobby          # written by moolam-chronicles' studio scripts
+  lore_edges: hobby
+  rag_chunks: hobby
+  ingestion_catalog: hobby
+  _ag_label_vertex: life     # Apache AGE: the memory knowledge graph (storage/graph.py)
+  _ag_label_edge: life
+  Concept: life
+  Decision: life
+  Domain: life
+  Entity: life
+  Person: life
+  Preference: life
+  Project: life
+  Technology: life
+  conflicts_with: life
+  decided: life
+  knows: life
+  part_of: life
+  prefers: life
+  related_to: life
+  supersedes: life
+  uses: life
+  alembic_version: base
+
+# Every APIRouter, as module:variable.
+routers:
+  life_graph.main:v1_router: base
+  life_graph.api.admin:router: base
+  life_graph.api.advisor:router: life
+  life_graph.api.agent:router: life
+  life_graph.api.agent_accounts:router: factory
+  life_graph.api.agent_context:router: base
+  life_graph.api.agent_messages:router: base
+  life_graph.api.agent_tasks:router: base
+  life_graph.api.agent_workflows:router: base
+  life_graph.api.approvals:router: base
+  life_graph.api.assistant:router: life
+  life_graph.api.brief:router: life
+  life_graph.api.capture:router: life
+  life_graph.api.connectors:router: life
+  life_graph.api.context:router: life
+  life_graph.api.conversations:router: life
+  life_graph.api.design:router: factory
+  life_graph.api.dev_automation:router: factory
+  life_graph.api.devices:router: life
+  life_graph.api.drivers:router: factory
+  life_graph.api.drivers_automation:router: factory
+  life_graph.api.drivers_keep:router: factory
+  life_graph.api.evidence:router: life
+  life_graph.api.graph:router: life
+  life_graph.api.health:router: base
+  life_graph.api.identity:router: life
+  life_graph.api.ingest_transcript:router: life
+  life_graph.api.integrations_telegram:router: life
+  life_graph.api.intentions:router: life
+  life_graph.api.internal_sync:router: base
+  life_graph.api.interview:router: life
+  life_graph.api.jarvis:router: life
+  life_graph.api.judgment:router: life
+  life_graph.api.kernel:router: base
+  life_graph.api.llm_offers:router: watch
+  life_graph.api.memories:router: life
+  life_graph.api.memory_links:router: life
+  life_graph.api.memory_page:router: life
+  life_graph.api.model_health:router: base
+  life_graph.api.morning_report:router: life
+  life_graph.api.multimodal:router: life
+  life_graph.api.observability:router: base
+  life_graph.api.preferences:router: life
+  life_graph.api.procedures:router: life
+  life_graph.api.product_overview:router: factory
+  life_graph.api.product_releases:router: factory
+  life_graph.api.push:router: base
+  life_graph.api.quality:router: factory
+  life_graph.api.questions:router: base
+  life_graph.api.research:router: watch
+  life_graph.api.search:router: life
+  life_graph.api.sessions:router: life
+  life_graph.api.sites:router: factory
+  life_graph.api.skill_catalog:router: factory
+  life_graph.api.skills:router: factory
+  life_graph.api.transcript_ingest:router: life
+  life_graph.api.vault:router: base
+  life_graph.api.watchers:router: base
+  life_graph.api.web_research:router: watch
+  life_graph.autonomy.router:router: base
+  life_graph.autonomy.approvals.router:router: base
+  life_graph.autonomy.audit.router:router: base
+  life_graph.autonomy.levels.router:router: base
+  life_graph.autonomy.pipeline.router:router: base
+  life_graph.autonomy.policy.router:router: base
+  life_graph.autonomy.safety.router:router: base
+  life_graph.autonomy.shadow.router:router: base
+  life_graph.autonomy.trust.router:router: base
+  life_graph.self_improving.router:router: life

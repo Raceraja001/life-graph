@@ -1,0 +1,172 @@
+# Imports that cross a border between the five code groups TODAY
+# (docs/architecture/groups.md). Format: importer -> imported  # reason.
+# This list may only shrink: tests/unit/test_code_groups.py fails on a
+# crossing that is not here, and on a line here that no longer happens
+# (strike it off: python scripts/code_groups.py --prune-allowlist).
+
+# ── base -> factory: 46 ──
+life_graph.api.approvals -> life_graph.services.dev.review_lessons  # approval route maps factory's owner-only error to a 403: OwnerOnlyApprovalError
+life_graph.api.kernel -> life_graph.kernel.project_registry  # kernel API also validates project settings and runs chat turns: CommandApprovalError, SettingApprovalError, get_project_registry, redact_commands
+life_graph.api.kernel -> life_graph.services.design.house_rules  # kernel API also validates project settings and runs chat turns: clean
+life_graph.api.kernel -> life_graph.services.dev.quality.config  # kernel API also validates project settings and runs chat turns: validate
+life_graph.api.kernel -> life_graph.services.dev.tasks  # kernel API also validates project settings and runs chat turns: tasks
+life_graph.api.kernel -> life_graph.services.dev.ui_recipe  # kernel API also validates project settings and runs chat turns: validate
+life_graph.api.kernel -> life_graph.services.dev.ui_target  # kernel API also validates project settings and runs chat turns: clean_design_system
+life_graph.api.kernel -> life_graph.services.dev.verifiers  # kernel API also validates project settings and runs chat turns: verifier_chain
+life_graph.api.push -> life_graph.services.dev.ui_artifacts  # push test shows a dev task's UI screenshot: ui_artifacts
+life_graph.api.questions -> life_graph.services.dev.questions  # questions feed reads agents' questions from dev tasks: questions
+life_graph.autonomy.pipeline.service -> life_graph.drivers.dispatcher  # AutoFix pipeline dispatches to coding drivers and checks project commands: DispatchError, TaskDispatcher
+life_graph.autonomy.pipeline.service -> life_graph.kernel.project_registry  # AutoFix pipeline dispatches to coding drivers and checks project commands: command_sha256
+life_graph.autonomy.pipeline.service -> life_graph.models.agents.Project  # AutoFix pipeline dispatches to coding drivers and checks project commands: Project
+life_graph.autonomy.policy.router -> life_graph.models.agents.AutonomyPolicy  # autonomy policy is per project, for dev tasks: AutonomyPolicy
+life_graph.autonomy.policy.router -> life_graph.models.agents.Project  # autonomy policy is per project, for dev tasks: Project
+life_graph.autonomy.policy.router -> life_graph.services.dev.autonomy_policy  # autonomy policy is per project, for dev tasks: autonomy_policy
+life_graph.autonomy.safety.router -> life_graph.services.dev.tasks  # safety rules endpoint reads dev task state: tasks
+life_graph.services.approvals -> life_graph.drivers.dispatcher  # the approvals feed resolves each kind by calling its owner directly: _parse_tasks
+life_graph.services.approvals -> life_graph.kernel.project_registry  # the approvals feed resolves each kind by calling its owner directly: approved_command, command_sha256, pinned_command_mismatch, unapproved_commands
+life_graph.services.approvals -> life_graph.models.agents.Project  # the approvals feed resolves each kind by calling its owner directly: Project
+life_graph.services.approvals -> life_graph.services.dev.acceptance  # the approvals feed resolves each kind by calling its owner directly: acceptance
+life_graph.services.approvals -> life_graph.services.dev.autonomy_policy  # the approvals feed resolves each kind by calling its owner directly: with_policy_note
+life_graph.services.approvals -> life_graph.services.dev.change_policy  # the approvals feed resolves each kind by calling its owner directly: auto_gate, review_if_unreviewed
+life_graph.services.approvals -> life_graph.services.dev.deploy.flow  # the approvals feed resolves each kind by calling its owner directly: flow
+life_graph.services.approvals -> life_graph.services.dev.flaky_ci  # the approvals feed resolves each kind by calling its owner directly: flaky_ci
+life_graph.services.approvals -> life_graph.services.dev.github_pr  # the approvals feed resolves each kind by calling its owner directly: FailingChecksError, PullRequestError, merge_approval_fields, merge_pull_request …
+life_graph.services.approvals -> life_graph.services.dev.local_merge  # the approvals feed resolves each kind by calling its owner directly: merge_locally, pr_mode
+life_graph.services.approvals -> life_graph.services.dev.objection_override  # the approvals feed resolves each kind by calling its owner directly: objection_override
+life_graph.services.approvals -> life_graph.services.dev.outcome_log  # the approvals feed resolves each kind by calling its owner directly: DECIDERS, decided_by_for
+life_graph.services.approvals -> life_graph.services.dev.outcomes  # the approvals feed resolves each kind by calling its owner directly: DevOutcomeRecorder
+life_graph.services.approvals -> life_graph.services.dev.product_spec_flow  # the approvals feed resolves each kind by calling its owner directly: product_spec_flow
+life_graph.services.approvals -> life_graph.services.dev.production_findings  # the approvals feed resolves each kind by calling its owner directly: file_fix_task
+life_graph.services.approvals -> life_graph.services.dev.review_lessons  # the approvals feed resolves each kind by calling its owner directly: review_lessons
+life_graph.services.approvals -> life_graph.services.dev.site.flow  # the approvals feed resolves each kind by calling its owner directly: flow
+life_graph.services.approvals -> life_graph.services.dev.task_events  # the approvals feed resolves each kind by calling its owner directly: task_events
+life_graph.services.approvals -> life_graph.services.dev.tasks  # the approvals feed resolves each kind by calling its owner directly: tasks
+life_graph.services.approvals -> life_graph.services.dev.teams  # the approvals feed resolves each kind by calling its owner directly: teams
+life_graph.services.approvals -> life_graph.services.dev.ui_mockup_decision  # the approvals feed resolves each kind by calling its owner directly: apply_decision, reason_of
+life_graph.services.llm.claude_cli_reply -> life_graph.drivers.claude_code  # reuses the Claude Code driver's tool-deny constants: _DENIABLE_CLI_TOOLS, _RESTRICTIVE_PERMISSION_MODE
+life_graph.services.notifications.approval_push -> life_graph.services.dev.ui_artifacts  # approval push attaches a dev task's UI screenshot: ui_artifacts
+life_graph.services.notifications.decision_hash -> life_graph.services.dev.github_pr  # hash covers a dev task's landed diff: landed_diff
+life_graph.services.observability -> life_graph.drivers.registry  # system read models count memories and dev tasks: driver_registry
+life_graph.services.observability -> life_graph.services.dev.runtime_health  # system read models count memories and dev tasks: runtime_health
+life_graph.services.observability -> life_graph.services.dev.tasks  # system read models count memories and dev tasks: RUNNER_LOCK_KEY, _kind_filter
+life_graph.services.persona_context -> life_graph.models.agents.Project  # persona context lists projects, memories and skills: Project
+life_graph.services.persona_context -> life_graph.services.skill_distiller  # persona context lists projects, memories and skills: skill_body, skill_clause, skill_title
+
+# ── base -> life: 39 ──
+life_graph.api.admin -> life_graph.core.memory_manager  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): MemoryManager, get_memory_manager
+life_graph.api.admin -> life_graph.extraction.llm  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): get_memory_manager
+life_graph.api.admin -> life_graph.extraction.pipeline  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): get_memory_manager
+life_graph.api.admin -> life_graph.jobs.consolidation  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): get_job_scheduler
+life_graph.api.admin -> life_graph.jobs.scheduler  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): get_job_scheduler
+life_graph.api.admin -> life_graph.models.memory.Intention  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): Intention
+life_graph.api.admin -> life_graph.models.memory.KnowledgeGap  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): KnowledgeGap
+life_graph.api.admin -> life_graph.models.memory.Memory  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): Memory
+life_graph.api.admin -> life_graph.models.memory.MemorySession  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): MemorySession
+life_graph.api.admin -> life_graph.models.memory.Session  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): Session
+life_graph.api.admin -> life_graph.scoring.importance  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): get_memory_manager
+life_graph.api.admin -> life_graph.services.contradiction  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): get_memory_manager
+life_graph.api.admin -> life_graph.services.memory.metamemory  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): MetamemoryTracker, get_metamemory
+life_graph.api.admin -> life_graph.services.memory.micro_consolidation  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): get_micro_consolidator
+life_graph.api.admin -> life_graph.storage.postgres  # admin routes mix tenant ops with memory admin (stats, gaps, consolidation): PostgresMemoryStore, get_memory_manager, get_store
+life_graph.api.kernel -> life_graph.services.chat_turn  # kernel API also validates project settings and runs chat turns: ChatStreamRequest, ChatTurnError, SSE_HEADERS, prepare_turn …
+life_graph.kernel.process_manager -> life_graph.connectors.chat_context  # process manager runs chat turns with memory, sources and traces: context_for
+life_graph.kernel.process_manager -> life_graph.services.chat_stream  # process manager runs chat turns with memory, sources and traces: get_chat_stream_bus
+life_graph.kernel.process_manager -> life_graph.services.memory.changes  # process manager runs chat turns with memory, sources and traces: changes
+life_graph.kernel.process_manager -> life_graph.services.memory.context  # process manager runs chat turns with memory, sources and traces: memory_block
+life_graph.kernel.process_manager -> life_graph.services.turn_trace  # process manager runs chat turns with memory, sources and traces: build_trace, tool_ok
+life_graph.services.approvals -> life_graph.models.memory.Memory  # the approvals feed resolves each kind by calling its owner directly: Memory
+life_graph.services.approvals -> life_graph.self_improving.models.OptimizationRun  # the approvals feed resolves each kind by calling its owner directly: OptimizationRun
+life_graph.services.approvals -> life_graph.self_improving.models.PromptVersion  # the approvals feed resolves each kind by calling its owner directly: PromptVersion
+life_graph.services.approvals -> life_graph.services.entities  # the approvals feed resolves each kind by calling its owner directly: entities
+life_graph.services.approvals -> life_graph.services.memory.links  # the approvals feed resolves each kind by calling its owner directly: links
+life_graph.services.approvals -> life_graph.services.memory.supersession  # the approvals feed resolves each kind by calling its owner directly: supersession
+life_graph.services.cross_system_sync -> life_graph.models.judgment.Preference  # sync exports memories and preferences: Preference
+life_graph.services.cross_system_sync -> life_graph.models.memory.Memory  # sync exports memories and preferences: Memory
+life_graph.services.llm.compute_router -> life_graph.models.memory.CaptureEvent  # owner-presence check reads capture and chat rows: CaptureEvent
+life_graph.services.llm.compute_router -> life_graph.models.memory.ConversationMessage  # owner-presence check reads capture and chat rows: ConversationMessage
+life_graph.services.notifications.actions -> life_graph.connectors.bills  # notification buttons act on bills, nudges and reminders directly: mark_paid
+life_graph.services.notifications.actions -> life_graph.models.memory.Intention  # notification buttons act on bills, nudges and reminders directly: Intention
+life_graph.services.notifications.actions -> life_graph.services.notifications.due  # notification buttons act on bills, nudges and reminders directly: SOURCE_TYPE, snooze_metadata
+life_graph.services.notifications.actions -> life_graph.services.nudges  # notification buttons act on bills, nudges and reminders directly: nudges
+life_graph.services.notifications.actions -> life_graph.services.reminders  # notification buttons act on bills, nudges and reminders directly: say_when
+life_graph.services.observability -> life_graph.models.memory.Memory  # system read models count memories and dev tasks: Memory
+life_graph.services.persona_context -> life_graph.models.memory.Memory  # persona context lists projects, memories and skills: Memory
+life_graph.watchers.channels.telegram_channel -> life_graph.integrations.telegram.client  # watcher channel sends through the Telegram bridge: TelegramClient, TelegramError
+
+# ── base -> watch: 3 ──
+life_graph.api.watchers -> life_graph.watchers.models.TechRadarItem  # watcher API returns tech-radar rows: TechRadarItem
+life_graph.kernel.process_manager -> life_graph.services.sources  # process manager runs chat turns with memory, sources and traces: sources
+life_graph.services.approvals -> life_graph.services.llm.offers  # the approvals feed resolves each kind by calling its owner directly: apply_adoption
+
+# ── factory -> life: 15 ──
+life_graph.api.skills -> life_graph.models.memory.Memory  # skills list reads distilled recipes stored as memories: Memory
+life_graph.drivers.context -> life_graph.models.judgment.Preference  # coding-agent context includes the owner's preferences and procedures: Preference
+life_graph.drivers.context -> life_graph.models.memory.Memory  # coding-agent context includes the owner's preferences and procedures: Memory
+life_graph.drivers.context -> life_graph.models.memory.Procedure  # coding-agent context includes the owner's preferences and procedures: Procedure
+life_graph.drivers.context -> life_graph.services.calibration  # coding-agent context includes the owner's preferences and procedures: latest_snapshot
+life_graph.services.dev.automation.wiring -> life_graph.models.memory.Intention  # dev automation reads intentions as backlog items: Intention
+life_graph.services.dev.code_graph -> life_graph.cold_start.code_analyzer  # shares cold start's list of vendored dirs: VENDORED_DIRS
+life_graph.services.dev.outcomes -> life_graph.services.capture  # dev outcomes are captured into memory: CaptureService
+life_graph.services.dev.project_learning -> life_graph.cold_start.code_analyzer  # project learning reuses cold start's code, config and git analysers: CodeAnalyzer
+life_graph.services.dev.project_learning -> life_graph.cold_start.config_parser  # project learning reuses cold start's code, config and git analysers: ConfigParser
+life_graph.services.dev.project_learning -> life_graph.cold_start.git_analyzer  # project learning reuses cold start's code, config and git analysers: GitAnalyzer
+life_graph.services.results_loop -> life_graph.services.capture  # driver results go through the capture spine: CaptureService
+life_graph.services.skill_distiller -> life_graph.models.memory.Memory  # recipes are stored and searched as memories: Memory
+life_graph.services.skill_distiller -> life_graph.storage.hybrid  # recipes are stored and searched as memories: HybridQueryEngine
+life_graph.workers.review_lessons -> life_graph.services.morning_report.service  # reuses the morning report's tenant list: tenants
+
+# ── factory -> watch: 2 ──
+life_graph.watchers.dependency_watcher -> life_graph.watchers.scrapers.npm  # dependency watcher uses watch's npm/PyPI scrapers: check_npm_version
+life_graph.watchers.dependency_watcher -> life_graph.watchers.scrapers.pypi  # dependency watcher uses watch's npm/PyPI scrapers: check_pypi_version
+
+# ── life -> factory: 30 ──
+life_graph.api.assistant -> life_graph.services.app_health  # assistant API also serves app health and page monitors: app_health
+life_graph.cli.harvest_transcripts -> life_graph.services.skill_distiller  # transcript harvest also distills coding recipes: SkillDistillationEngine
+life_graph.services.brief -> life_graph.services.night_shift  # the brief pulls night-shift, tech-watch and tool-watch lines directly: night_shift
+life_graph.services.jarvis.memory -> life_graph.models.agents.Project  # phone memory screen lists distilled coding recipes: Project
+life_graph.services.jarvis.memory -> life_graph.services.skill_distiller  # phone memory screen lists distilled coding recipes: FACT_TYPE, SOURCE_TYPE
+life_graph.services.jarvis.today -> life_graph.services.app_health  # phone Today screen shows app health and the night shift: app_health
+life_graph.services.jarvis.today -> life_graph.services.night_shift  # phone Today screen shows app health and the night shift: night_shift
+life_graph.services.memory.write_guard -> life_graph.services.dev.automation.wiring  # uses dev automation's EventNotifier to tell the owner: EventNotifier
+life_graph.services.merge_suggestions -> life_graph.services.dev.automation.wiring  # uses dev automation's EventNotifier to tell the owner: EventNotifier
+life_graph.services.morning_report.collect -> life_graph.drivers.escalation  # morning report reads dev work directly: escalation
+life_graph.services.morning_report.collect -> life_graph.models.agents.Project  # morning report reads dev work directly: Project
+life_graph.services.morning_report.collect -> life_graph.models.dev_automation.DevScheduleRun  # morning report reads dev work directly: DevScheduleRun
+life_graph.services.morning_report.collect -> life_graph.models.dev_outcomes.DevOutcomeLog  # morning report reads dev work directly: DevOutcomeLog
+life_graph.services.morning_report.collect -> life_graph.services.dev.keep_sample  # morning report reads dev work directly: keep_sample
+life_graph.services.morning_report.collect -> life_graph.services.dev.quality.trends  # morning report reads dev work directly: trends
+life_graph.services.morning_report.collect -> life_graph.services.dev.tasks  # morning report reads dev work directly: get_dev_task, list_dev_tasks
+life_graph.services.morning_report.collect -> life_graph.services.night_shift  # morning report reads dev work directly: night_shift
+life_graph.services.morning_report.collect -> life_graph.services.skills.bench  # morning report reads dev work directly: bench
+life_graph.services.morning_report.service -> life_graph.services.dev.automation.clock  # morning report reuses dev automation's clock, store and health checks: local_parts
+life_graph.services.morning_report.service -> life_graph.services.dev.automation.settings  # morning report reuses dev automation's clock, store and health checks: parse_hhmm, tenant_zone
+life_graph.services.morning_report.service -> life_graph.services.dev.automation.store  # morning report reuses dev automation's clock, store and health checks: SqlStore
+life_graph.services.morning_report.service -> life_graph.services.dev.automation.wiring  # morning report reuses dev automation's clock, store and health checks: EventNotifier
+life_graph.services.morning_report.service -> life_graph.services.dev.model_health  # morning report reuses dev automation's clock, store and health checks: model_health
+life_graph.services.morning_report.service -> life_graph.services.sandbox_images  # morning report reuses dev automation's clock, store and health checks: sandbox_images
+life_graph.services.morning_report.service -> life_graph.workers.runtime_health  # morning report reuses dev automation's clock, store and health checks: _alert_tenants
+life_graph.services.morning_report.stale_prs -> life_graph.services.dev.pr_feedback_signals  # reuses the PR failing-check parser: parse_failing_checks
+life_graph.tools.assistant -> life_graph.services.app_health  # assistant tools include app health and page monitors: app_health
+life_graph.tools.errand -> life_graph.services.browser_sandbox_driver  # browser errand runs in the factory's sandbox: IsolatedBrowserDriver, MODE_ISOLATED, MODE_MOCK, SANDBOX_OFFLINE …
+life_graph.tools.errand -> life_graph.services.dev.sandbox  # browser errand runs in the factory's sandbox: SandboxUnavailableError
+life_graph.watchers.agent_transcripts.watcher -> life_graph.services.skill_distiller  # transcript watcher also distills coding recipes: SkillDistillationEngine
+
+# ── life -> watch: 7 ──
+life_graph.api.assistant -> life_graph.models.assistant.PageMonitor  # assistant API also serves app health and page monitors: PageMonitor
+life_graph.api.assistant -> life_graph.services.page_monitors  # assistant API also serves app health and page monitors: page_monitors
+life_graph.services.assistant_daily -> life_graph.services.llm.offers  # daily sweep includes the LLM-offers section: offers
+life_graph.services.brief -> life_graph.services.web_research  # the brief pulls night-shift, tech-watch and tool-watch lines directly: digest_lines
+life_graph.services.brief -> life_graph.watchers.tool_watch_watcher  # the brief pulls night-shift, tech-watch and tool-watch lines directly: brief_lines
+life_graph.tools.assistant -> life_graph.models.assistant.PageMonitor  # assistant tools include app health and page monitors: PageMonitor
+life_graph.tools.assistant -> life_graph.services.page_monitors  # assistant tools include app health and page monitors: page_monitors
+
+# ── watch -> factory: 1 ──
+life_graph.services.llm.model_eval -> life_graph.tools.code  # model evaluation runs the code tool: code
+
+# ── watch -> life: 6 ──
+life_graph.api.research -> life_graph.services.evidence_store  # research engine provider is built from life's evidence and preference stores: get_research_engine
+life_graph.api.research -> life_graph.services.multi_model_advisor  # research engine provider is built from life's evidence and preference stores: get_research_engine
+life_graph.api.research -> life_graph.services.preference_store  # research engine provider is built from life's evidence and preference stores: get_research_engine
+life_graph.services.research_engine -> life_graph.models.judgment.Evidence  # research stores its results as life's evidence and preferences: Evidence
+life_graph.services.research_engine -> life_graph.models.judgment.Preference  # research stores its results as life's evidence and preferences: Preference
+life_graph.services.sources -> life_graph.services.findings_bridge  # reuses findings_bridge's JSON tail parser: trailing_json_array

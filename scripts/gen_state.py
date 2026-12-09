@@ -448,6 +448,7 @@ def collect_specs() -> dict[str, Any]:
         "personal-model-tuning": ("life_graph/tuning/cycle.py", "Built"),
         # Finish line is the per-minute cron that runs intake, schedules and the digest.
         "dev-automation": ("life_graph/workers/dev_automation.py", "Built"),
+        "code-groups": ("tests/unit/test_code_groups.py", "Built"),
     }
     # Specs that describe a different product (Uzhavu SaaS / commercial work).
     other_product = {"razorpay-upi", "whatsapp-bot", "template-gallery"}
