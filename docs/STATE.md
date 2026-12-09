@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-09 10:38 UTC` from `master` @ `14e5a57`
+Generated `2026-12-09 10:58 UTC` from `master` @ `9991c79`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-12-09 10:38 UTC` from `master` @ `14e5a57`
 
 | | |
 |---|---|
-| HTTP operations | **492** across 428 paths, 53 tags |
-| Database tables | **110** |
-| Migrations | **79** (head: `079_topic_findings_library`) |
+| HTTP operations | **493** across 429 paths, 53 tags |
+| Database tables | **111** |
+| Migrations | **80** (head: `080_tool_facts`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
-| Scheduled jobs | **46** |
+| Scheduled jobs | **47** |
 | Config settings | **492** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8330** in 822 files |
+| Test functions | **8337** in 824 files |
 | Dashboard pages | **23** |
-| Python | 726 files, 213,098 lines |
+| Python | 727 files, 213,653 lines |
 
 ---
 
 ## HTTP API
 
-492 operations, grouped by OpenAPI tag.
+493 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -437,6 +437,19 @@ Generated `2026-12-09 10:38 UTC` from `master` @ `14e5a57`
 | GET | `/api/v1/kernel/automation/settings` | The automation settings (intake, schedules, digest, breaker) |
 | PUT | `/api/v1/kernel/automation/settings` | Replace the automation settings (owner) |
 
+### `research` — 8
+
+| Method | Path | Summary |
+|---|---|---|
+| POST | `/api/v1/research` | Answer a question from web pages read now, with sources |
+| GET | `/api/v1/research/runs` | List research runs |
+| GET | `/api/v1/research/runs/{run_id}` | Get research run detail |
+| POST | `/api/v1/research/trigger` | Trigger a research cycle |
+| GET | `/api/v1/tech-watch` | What the tech watch found new on your topics |
+| GET | `/api/v1/tech-watch/ideas` | Ideas for Jarvis: features other apps shipped, judged |
+| GET | `/api/v1/tech-watch/tools` | The tool watch: what changed on the v2 library's tools |
+| POST | `/api/v1/tech-watch/{finding_id}/decision` | Consider, rule out or dismiss an idea |
+
 ### `procedures` — 7
 
 | Method | Path | Summary |
@@ -460,18 +473,6 @@ Generated `2026-12-09 10:38 UTC` from `master` @ `14e5a57`
 | POST | `/api/v1/push/subscriptions` | Save a browser push subscription |
 | POST | `/api/v1/push/test` | Send a test push notification to the caller's tenant |
 | GET | `/api/v1/push/vapid-key` | Get the public VAPID key |
-
-### `research` — 7
-
-| Method | Path | Summary |
-|---|---|---|
-| POST | `/api/v1/research` | Answer a question from web pages read now, with sources |
-| GET | `/api/v1/research/runs` | List research runs |
-| GET | `/api/v1/research/runs/{run_id}` | Get research run detail |
-| POST | `/api/v1/research/trigger` | Trigger a research cycle |
-| GET | `/api/v1/tech-watch` | What the tech watch found new on your topics |
-| GET | `/api/v1/tech-watch/ideas` | Ideas for Jarvis: features other apps shipped, judged |
-| POST | `/api/v1/tech-watch/{finding_id}/decision` | Consider, rule out or dismiss an idea |
 
 ### `conversations` — 6
 
@@ -795,7 +796,7 @@ Generated `2026-12-09 10:38 UTC` from `master` @ `14e5a57`
 
 ## Database tables
 
-110 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
+111 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
 
 | Table | Columns | Tenant | Created by |
 |---|---:|:---:|---|
@@ -898,6 +899,7 @@ Generated `2026-12-09 10:38 UTC` from `master` @ `14e5a57`
 | `tenant_configs` | 8 | ✓ | `004_webhooks_tenants_dedup` |
 | `tenant_usage` | 7 | ✓ | `003_multi_tenancy` |
 | `tenant_webhooks` | 9 | ✓ | `004_webhooks_tenants_dedup` |
+| `tool_facts` | 6 | ✓ | `080_tool_facts` |
 | `topic_findings` | 22 | ✓ | `051_topic_findings` |
 | `trust_scores` | 22 | ✓ | `018_autonomous_ai` |
 | `vault_secrets` | 14 | ✓ | `058_vault_secrets` |
@@ -1055,7 +1057,7 @@ Generated `2026-12-09 10:38 UTC` from `master` @ `14e5a57`
 
 ## Scheduled jobs
 
-46 ARQ cron jobs (times are UTC).
+47 ARQ cron jobs (times are UTC).
 
 | Job | Schedule | Function |
 |---|---|---|
@@ -1091,6 +1093,7 @@ Generated `2026-12-09 10:38 UTC` from `master` @ `14e5a57`
 | `run_quality_trends` | daily at settings.quality_trends_hour_utc:10 | `life_graph.workers.quality.run_quality_trends` |
 | `run_skills_bench` | hourly at :07,:22,:37,:52 | `life_graph.workers.tasks.run_skills_bench` |
 | `run_tech_watch` | 22:00 | `life_graph.workers.web_research.run_tech_watch` |
+| `run_tool_watch` | Sun 21:00 | `life_graph.workers.web_research.run_tool_watch` |
 | `run_watchers` | hourly at :00 | `life_graph.workers.tasks.run_watchers` |
 | `send_approval_escalations` | every 30 min | `life_graph.workers.tasks.send_approval_escalations` |
 | `send_memory_check` | daily at (settings.brief_hour_utc - 1) % 24:50 | `life_graph.workers.memory_check.send_memory_check` |
@@ -1193,9 +1196,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-79 revisions, head `079_topic_findings_library`.
+80 revisions, head `080_tool_facts`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks` · `075_skill_catalog` · `076_quality_trends_audits` · `077_product_releases` · `078_site_flows` · `079_topic_findings_library`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks` · `075_skill_catalog` · `076_quality_trends_audits` · `077_product_releases` · `078_site_flows` · `079_topic_findings_library` · `080_tool_facts`
 
 ---
 
@@ -1205,10 +1208,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 648 | 7216 |
-| `tests/integration/` | 173 | 1102 |
+| `tests/unit/` | 649 | 7222 |
+| `tests/integration/` | 174 | 1103 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **822** | **8330** |
+| **total** | **824** | **8337** |
 
 ---
 
