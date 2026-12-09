@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import or_, select
 
 from life_graph.config import settings
+from life_graph.services import tool_library
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -133,7 +134,6 @@ async def scan_topic(
     from life_graph.models.assistant import TopicFinding
     from life_graph.services import web_pages
     from life_graph.services.source_trust import source_trust
-    from life_graph.services.tool_library import find_tool
     from life_graph.services.worker_templates import topic_reader, validate_finding
     from life_graph.services.workers import WorkerError, json_array, run_worker
 
@@ -191,7 +191,9 @@ async def scan_topic(
             # A known tool's news is a change to it; an unknown one is new
             # (AC-10.15). Models are not tools: a models topic names none.
             tool = (
-                None if kind == "model" else find_tool(f["title"], f["summary"] or "", f["source"])
+                None
+                if kind == "model"
+                else tool_library.find_tool(f["title"], f["summary"] or "", f["source"])
             )
             row = (
                 insert(TopicFinding)
@@ -278,9 +280,7 @@ async def digest_lines(session: AsyncSession, tenant_id: str, *, mark: bool = Tr
         .scalars()
         .all()
     )
-    from life_graph.services.tool_library import load
-
-    library = load()
+    library = tool_library.load()
     specs = settings.tech_watch_topic_specs
     per = settings.tech_watch_digest_per_topic
     by: dict[str, list[Any]] = {}

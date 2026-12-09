@@ -30,6 +30,8 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import and_, or_, select
 
+from life_graph.services import tool_library
+
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -128,9 +130,7 @@ LIBRARY_HEADING = "\n\nLIBRARY FEATURES (id: name — what it is (ours: how far 
 
 def assessor_brief() -> str:
     """The brief: the rules, what Life Graph does, and the v2 library's features (AC-10.15)."""
-    from life_graph.services.tool_library import features_brief
-
-    library = features_brief()
+    library = tool_library.features_brief()
     return ASSESSOR_BRIEF + capabilities() + (LIBRARY_HEADING + library if library else "")
 
 
@@ -263,9 +263,7 @@ async def assess(
             if str(k.id) not in todo_ids
         ]
 
-    from life_graph.services.tool_library import load
-
-    library = load()
+    library = tool_library.load()
     library_features = set(library.feature_by_id)
     brief = assessor_brief()
     assessed = 0
