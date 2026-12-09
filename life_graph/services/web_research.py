@@ -286,6 +286,13 @@ async def digest_lines(session: AsyncSession, tenant_id: str, *, mark: bool = Tr
     by: dict[str, list[Any]] = {}
     already: list[Any] = []
     for row in rows:
+        tools_topic = (specs.get(row.topic) or {}).get("kind") != "model"
+        if tools_topic and row.library_tool is None and library.tools:
+            # Stored before the library was imported (or before it knew the
+            # tool): name it now, so an old Claude Code release is not "new".
+            tool = tool_library.find_tool(row.title, row.summary or "", row.source_url, library)
+            if tool:
+                row.library_tool = tool.id
         if library_already_knows(row, library):
             already.append(row)  # nothing new to the owner: sent quietly, never shown
         elif len(by.setdefault(row.topic, [])) < per:
@@ -306,6 +313,8 @@ async def digest_lines(session: AsyncSession, tenant_id: str, *, mark: bool = Tr
             row.sent_at = now
         if lines or already:
             await session.commit()
+    else:
+        await session.rollback()  # a preview changes nothing, not even the names
     return lines
 
 

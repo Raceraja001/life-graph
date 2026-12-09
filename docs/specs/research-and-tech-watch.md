@@ -106,7 +106,8 @@ it to the watchers, so they keep it up to date and report only what is new.
 - **AC-10.16** In the Monday digest a known tool's finding reads as a change to it, with
   what we have: "OpenCode (in the library): Plan mode added [we don't have this; library
   feature: ..., ours: no]". On a tools topic an unknown tool reads "New, not yet looked
-  at: ...". A models topic reads as before. *(unit + integration test)*
+  at: ...". A models topic reads as before. A finding stored before the library knew its
+  tool is named when the digest is built. *(unit + integration test)*
 - **AC-10.17** A finding whose tool the library already records with that feature is not
   news: it is marked sent without being shown. *(unit + integration test)*
 
