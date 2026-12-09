@@ -110,7 +110,36 @@ it to the watchers, so they keep it up to date and report only what is new.
 - **AC-10.17** A finding whose tool the library already records with that feature is not
   news: it is marked sent without being shown. *(unit + integration test)*
 
+### Tool watch: the library's tools on GitHub (2026-12-09)
+
+A port of race-app's `docs/v2/watch.ts` into `watchers/tool_watch_watcher.py`.
+
+- **AC-10.18** Weekly (Sundays 21:00 UTC, `workers/web_research.run_tool_watch`, for the
+  `tech_watch_tenants`), every library tool with a repository is checked on GitHub: stars,
+  latest release, licence, archived, last push. The facts are kept per repository
+  (`tool_facts`, migration 080); the first run compares with the library's own last facts.
+  *(unit + integration test)*
+- **AC-10.19** News, in plain words: a new release, a licence change, archived (or active
+  again), and a stars trend worth a look (+10% and at least 500 stars, or 5,000 stars; a
+  drop of 5% and at least 200). A few new stars are not news. A repository GitHub does not
+  answer for keeps its old facts and is never reported as changed. *(unit + integration test)*
+- **AC-10.20** GitHub is asked through `gh` (`driver_gh_bin`, its own login; the code never
+  sees a token). Without a working `gh` it uses the public API without a login, one call a
+  second, and stops at the rate limit. The watcher runs through the watcher lifecycle (run
+  record, events, auto-disable after 5 failures) but not from the hourly watcher cron: it
+  is weekly, and its events are not queued as notifications. *(unit test)*
+- **AC-10.21** Monday's "Tech watch" section ends with "Tools we watch (GitHub, last 7
+  days):" and the week's changes, the most serious first, at most 12.
+  `GET /api/v1/tech-watch/tools?days=7` lists the changes and the last run's summary.
+  *(integration test)*
+
 ## Data
+
+`tool_facts` (migration 080): `tenant_id`, `repo` (unique per tenant), `tool_id`, `facts`
+JSONB (`stars`, `licence`, `release`, `releaseDate`, `lastChange`, `archived`, `checked`,
+as race-app's `live-facts.json`), `checked_at`. Changes are `watch_events` of watcher
+`tool_watch` (`details.kind`: archived / licence / active / release / stars_up /
+stars_down, or `summary`).
 
 ```sql
 CREATE TABLE topic_findings (

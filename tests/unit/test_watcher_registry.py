@@ -35,6 +35,8 @@ from life_graph.watchers.dependency_watcher import DependencyWatcher
 from life_graph.watchers.page_monitor_watcher import PageMonitorWatcher
 from life_graph.watchers.server_health_watcher import ServerHealthWatcher
 from life_graph.watchers.tech_radar_watcher import TechRadarWatcher
+from life_graph.watchers.tool_watch_watcher import ToolWatchWatcher
+from life_graph.workers import settings as worker_settings
 from life_graph.workers import tasks
 
 ALL_WATCHERS = [
@@ -45,7 +47,14 @@ ALL_WATCHERS = [
     PageMonitorWatcher,
     AppUptimeWatcher,
     AgentTranscriptWatcher,
+    ToolWatchWatcher,
 ]
+
+# Watchers deliberately NOT in the hourly map, each run by a cron of its own.
+# The tool watch is weekly and reports only in Monday's brief: in the hourly
+# map it would run every hour and its events would also be queued as
+# notifications (docs/specs/research-and-tech-watch.md, AC-10.20).
+OWN_CRON = {ToolWatchWatcher.name: "life_graph.workers.web_research.run_tool_watch"}
 
 
 def _registered_names() -> set[str]:
@@ -81,11 +90,20 @@ def _registered_names() -> set[str]:
 
 def test_every_implemented_watcher_is_registered():
     registered = _registered_names()
-    missing = sorted(w.name for w in ALL_WATCHERS if w.name not in registered)
+    missing = sorted(
+        w.name for w in ALL_WATCHERS if w.name not in registered and w.name not in OWN_CRON
+    )
     assert not missing, (
         f"implemented but unreachable from the hourly cron: {missing} — "
         "a WatchConfig naming one of these is skipped in silence"
     )
+
+
+def test_a_watcher_with_its_own_cron_is_scheduled_and_not_hourly():
+    jobs = {getattr(c, "name", "") for c in worker_settings.WorkerSettings.cron_jobs}
+    for name, job in OWN_CRON.items():
+        assert name not in _registered_names(), f"{name} has its own cron; keep it out of the map"
+        assert f"cron:{job}" in jobs, f"{name}'s cron {job} is not scheduled"
 
 
 def test_registry_has_no_unknown_names():

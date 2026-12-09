@@ -710,15 +710,24 @@ class BriefComposer:
             return []
 
     async def _tech_watch_lines(self, tenant_id: str) -> list[str]:
-        """Monday's tech-watch digest (services/web_research.py, Job 10)."""
+        """Monday's tech-watch digest (services/web_research.py, Job 10), then
+        what changed this week on the v2 library's tools (the tool watch)."""
+        lines: list[str] = []
         try:
             from life_graph.services.web_research import digest_lines
 
             async with self._session_factory() as session:
-                return await digest_lines(session, tenant_id)
+                lines += await digest_lines(session, tenant_id)
         except Exception:
             logger.warning("Tech watch lines failed for %s", tenant_id, exc_info=True)
-            return []
+        try:
+            from life_graph.watchers.tool_watch_watcher import brief_lines
+
+            async with self._session_factory() as session:
+                lines += await brief_lines(session, tenant_id)
+        except Exception:
+            logger.warning("Tool watch lines failed for %s", tenant_id, exc_info=True)
+        return lines
 
     async def _assistant_lines(self, tenant_id: str) -> list[str]:
         """Documents, budgets, study cards, invoices (services/assistant_daily.py)."""

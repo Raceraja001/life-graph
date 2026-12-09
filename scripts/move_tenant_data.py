@@ -194,6 +194,7 @@ LEAVE_OPERATIONAL: dict[str, str] = {
     "topic_findings": "tech-watch job output",
     "llm_offers": "free-LLM-offer job output",
     "tech_radar": "tech-radar job output",
+    "tool_facts": "tool-watch job output (public GitHub facts)",
 }
 
 #: Tables with no tenant_id that follow a moved table through a foreign key.

@@ -420,6 +420,8 @@ async def run_watchers(ctx: dict) -> dict:
     #   ad-hoc watchers         __init__(config, session_factory)
     #                           execute() -> list[dict], no lifecycle
     # dispatch_watcher() below handles both.
+    # Not here on purpose: tool_watch (watchers/tool_watch_watcher.py) is
+    # weekly, run by its own cron (workers/web_research.run_tool_watch).
     watcher_map = {
         ServerHealthWatcher.name: ServerHealthWatcher,
         CodeQualityWatcher.name: CodeQualityWatcher,

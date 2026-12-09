@@ -1,7 +1,7 @@
 """SQLAlchemy 2.0 ORM models for Era 6: Ambient AI watchers.
 
-Six models: WatchConfig, WatchEvent, WatcherRun, TechRadarItem,
-WatcherNotification, NotificationChannel.
+Seven models: WatchConfig, WatchEvent, WatcherRun, TechRadarItem,
+WatcherNotification, NotificationChannel, ToolFacts.
 """
 
 from __future__ import annotations
@@ -169,6 +169,26 @@ class TechRadarItem(Base):
 
     def __repr__(self) -> str:
         return f"<TechRadarItem(id={self.id!s:.8}, title={self.title[:30]!r}, score={self.score})>"
+
+
+class ToolFacts(Base):
+    """The last GitHub facts of one v2-library tool (watchers/tool_watch_watcher.py).
+
+    ``facts``: stars, licence, release, releaseDate, lastChange, archived,
+    checked — the shape race-app's ``live-facts.json`` uses (migration 080)."""
+
+    __tablename__ = "tool_facts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    repo: Mapped[str] = mapped_column(String(200), nullable=False)
+    tool_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    facts: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
+    checked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+    __table_args__ = (Index("uq_tool_facts_tenant_repo", "tenant_id", "repo", unique=True),)
 
 
 class WatcherNotification(Base):

@@ -15,6 +15,8 @@ from sqlalchemy import select
 from life_graph.api.responses import success_response
 from life_graph.core.tenant import get_current_tenant_id
 from life_graph.storage.database import async_session
+from life_graph.watchers.models import ToolFacts, WatchEvent
+from life_graph.watchers.tool_watch_watcher import KINDS, WATCHER_NAME
 
 router = APIRouter(tags=["research"])
 
@@ -51,6 +53,59 @@ async def list_findings(
             await session.execute(query.order_by(TopicFinding.found_at.desc()).limit(limit))
         ).scalars()
         return success_response(data=[to_dict(r) for r in rows])
+
+
+@router.get("/tech-watch/tools", summary="The tool watch: what changed on the v2 library's tools")
+async def tool_watch(days: int = Query(7, ge=1, le=90)):
+    """The tool watch's changes (release, licence, archived, stars trend) in the
+    last *days*, its last summary, and how many repositories have facts."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import func
+
+    tenant = get_current_tenant_id()
+    since = datetime.now(UTC) - timedelta(days=days)
+    async with async_session() as session:
+        events = (
+            (
+                await session.execute(
+                    select(WatchEvent)
+                    .where(
+                        WatchEvent.tenant_id == tenant,
+                        WatchEvent.watcher_name == WATCHER_NAME,
+                        WatchEvent.created_at >= since,
+                    )
+                    .order_by(WatchEvent.created_at.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        known, last = (
+            await session.execute(
+                select(func.count(), func.max(ToolFacts.checked_at)).where(
+                    ToolFacts.tenant_id == tenant
+                )
+            )
+        ).one()
+    changes = [e for e in events if (e.details or {}).get("kind") in KINDS]
+    summary = next((e for e in events if (e.details or {}).get("kind") == "summary"), None)
+    return success_response(
+        data={
+            "repos_with_facts": known,
+            "last_checked": last.isoformat() if last else None,
+            "last_run": (summary.summary if summary else None),
+            "changes": [
+                {
+                    "text": e.summary or e.title,
+                    "severity": e.severity,
+                    "found_at": e.created_at.isoformat() if e.created_at else None,
+                    **{k: e.details.get(k) for k in ("kind", "tool", "repo", "old", "new", "url")},
+                }
+                for e in sorted(changes, key=lambda e: KINDS[e.details["kind"]])
+            ],
+        }
+    )
 
 
 @router.get("/tech-watch/ideas", summary="Ideas for Jarvis: features other apps shipped, judged")
