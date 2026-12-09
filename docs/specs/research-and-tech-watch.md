@@ -77,6 +77,26 @@ The owner: "always search for new features in mega apps and bring them here". A 
   the list and the brief, and its link shows under the first one's `also_from`.
   *(integration test)*
 
+### Reading on the local model (2026-12-09)
+
+All three free cloud models the research envelope used had left OpenRouter (Nemotron 3
+Super went paid; Laguna and north-mini-code were withdrawn), so every reading failed and
+nothing new was found after 2026-11-19. The owner chose the local model.
+
+- **AC-10.22** A page is marked seen only after a reader really read it. A page that could
+  not be fetched, or whose reading failed (model error, timeout, no answer), is tried
+  again on the next run. The run reports `read` and `unread`. *(unit test)*
+- **AC-10.23** `tech_watch_reader` (default `local`) picks who reads the pages and judges
+  the feature ideas: `local` = the local runtime through `chat_local_only` (the same route
+  as the mail and episode summaries; model `tech_watch_local_model`, else
+  `lm_synthesis_model`), one call at a time, each capped at
+  `tech_watch_local_timeout_seconds`; `cloud` = the research envelope, as before.
+  `dev_cloud_models` (the night shift's) is not used or changed. The page limits stay:
+  `tech_watch_max_pages` per topic, two pages per call. *(unit test)*
+- Pages marked seen by failed readings before this change are not un-marked: the seen
+  sets are plain Redis sets with no time per page (and the 30-day expiry is renewed on
+  every run), so they cannot be told apart from pages read well before 2026-11-19.
+
 ### The v2 library (2026-12-09)
 
 The owner's research on agent tools, gathered in race-app (`docs/v2/content`): every tool

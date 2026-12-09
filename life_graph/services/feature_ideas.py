@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import and_, or_, select
 
 from life_graph.services import tool_library
+from life_graph.services.web_research import ask_reader
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -202,7 +203,7 @@ async def assess(
     these rules change); decided ones keep their verdict."""
     from life_graph.models.assistant import TopicFinding
     from life_graph.services.source_trust import source_trust
-    from life_graph.services.workers import WorkerError, json_array, run_worker
+    from life_graph.services.workers import WorkerError, json_array
 
     pending = (
         TopicFinding.status == "new"
@@ -271,24 +272,23 @@ async def assess(
         chunk = todo[i : i + BATCH]
         findings = [{"id": fid, "title": t, "summary": s, "source": u} for fid, t, s, u in chunk]
         try:
-            result = await run_worker(
-                "research",
+            text, error = await ask_reader(
                 brief=brief,
                 inputs=json.dumps({"FINDINGS": findings, "KNOWN IDEAS": known}, ensure_ascii=False),
-                tools=(),
                 tenant_id=tenant_id,
                 reasoning=False,
             )
         except WorkerError as exc:
             logger.info("feature ideas stopped: %s", exc)
             break
+        if error:  # left unassessed: judged again on the next run
+            logger.warning("feature ideas assessment failed: %s", error)
+            continue
         ids = {fid for fid, *_ in chunk}
         known_ids = {k["id"] for k in known}
         verdicts = [
             v
-            for v in (
-                validate(x, ids, known_ids, library_features) for x in json_array(result.text)
-            )
+            for v in (validate(x, ids, known_ids, library_features) for x in json_array(text))
             if v
         ]
         if not verdicts:
