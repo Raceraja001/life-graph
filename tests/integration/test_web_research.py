@@ -53,6 +53,11 @@ def _fake_web(monkeypatch, pages: dict[str, str], findings: list[dict], calls: l
     monkeypatch.setattr(web_pages, "candidates", candidates)
     monkeypatch.setattr(web_pages, "read", read)
     monkeypatch.setattr(workers, "run_worker", run_worker)
+    # These tests fake the research-envelope worker: read through it (the
+    # local reader has its own tests).
+    from life_graph.config import settings as _settings
+
+    monkeypatch.setattr(_settings, "tech_watch_reader", "cloud")
 
 
 @pytest.mark.asyncio
@@ -77,7 +82,7 @@ async def test_tech_watch_stores_once_and_digest_sends_once(monkeypatch, client)
     _fake_web(monkeypatch, pages, findings, calls)
 
     first = await web_research.scan_topic(async_session, TENANT, TOPIC, ["q"])
-    assert first == {"searched": 3, "read": 3, "found": 4, "stored": 4}
+    assert first == {"searched": 3, "read": 3, "unread": 0, "found": 4, "stored": 4}
     assert len(calls) == 2  # two pages per reader call
     again = await web_research.scan_topic(async_session, TENANT, TOPIC, ["q"])
     assert again["stored"] == 0  # one row per item per page per topic
@@ -131,6 +136,11 @@ async def test_research_api(monkeypatch, client):
     monkeypatch.setattr(web_pages, "candidates", candidates)
     monkeypatch.setattr(web_pages, "read", read)
     monkeypatch.setattr(workers, "run_worker", run_worker)
+    # These tests fake the research-envelope worker: read through it (the
+    # local reader has its own tests).
+    from life_graph.config import settings as _settings
+
+    monkeypatch.setattr(_settings, "tech_watch_reader", "cloud")
 
     resp = await client.post("/api/v1/research", json={"question": "Groq free limits?"})
     assert resp.status_code == 200

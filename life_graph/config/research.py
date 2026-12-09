@@ -71,6 +71,15 @@ class ResearchSettings(BaseModel):
         '"coding agent CLI new version {month}"]}}'
     )
     tech_watch_max_pages: int = 6  # new pages read per topic per day
+    # Who reads the tech watch's pages and judges its feature ideas (owner,
+    # 2026-12-09: the free cloud models it used had all gone): "local" = the
+    # local runtime (lm_studio_url, the same route the mail and episode
+    # summaries use), one call at a time; "cloud" = the research envelope's
+    # free cloud models, as before. Not dev_cloud_models: the night shift
+    # keeps its own setting.
+    tech_watch_reader: str = "local"
+    tech_watch_local_model: str = ""  # empty = lm_synthesis_model
+    tech_watch_local_timeout_seconds: int = 300  # one reading call
     tech_watch_digest_per_topic: int = 6  # findings per topic in the Monday brief
 
     @property

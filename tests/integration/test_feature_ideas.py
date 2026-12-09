@@ -84,6 +84,11 @@ def _fake(monkeypatch, assessed: list):
     monkeypatch.setattr(web_pages, "candidates", candidates)
     monkeypatch.setattr(web_pages, "read", read)
     monkeypatch.setattr(workers, "run_worker", run_worker)
+    # These tests fake the research-envelope worker: read through it (the
+    # local reader has its own tests).
+    from life_graph.config import settings as _settings
+
+    monkeypatch.setattr(_settings, "tech_watch_reader", "cloud")
 
 
 @pytest.mark.asyncio

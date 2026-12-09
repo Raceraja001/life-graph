@@ -16,6 +16,7 @@ pages it is handed, and its reply is validated against those pages.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
@@ -23,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import or_, select
 
 from life_graph.config import settings
-from life_graph.services import tool_library
+from life_graph.services import tool_library, workers
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -33,6 +34,54 @@ logger = logging.getLogger(__name__)
 NOT_FOUND = "I could not find this in the pages I read."
 _PAGES_PER_WORKER = 2
 _SEEN_KEY = "lg:techwatch:seen:{tenant_id}:{topic}"
+# One reading call at a time on the local model: the GPU is shared with the
+# mail summaries, chat and the coding agents.
+_LOCAL_READS = asyncio.Lock()
+_LOCAL_MAX_TOKENS = 6000
+
+
+async def ask_reader(
+    *, brief: str, inputs: str, tenant_id: str, reasoning: bool = False
+) -> tuple[str, str | None]:
+    """One tech-watch reading or judging call: (reply, error or None).
+
+    ``tech_watch_reader`` "local" (the default) asks the local runtime through
+    ``chat_local_only``, one call at a time; "cloud" runs a worker in the
+    research envelope as before. An empty reply is an error: the caller must
+    not count the pages as read.
+
+    Raises:
+        WorkerError: "cloud" and no free model is available.
+    """
+    if settings.tech_watch_reader == "cloud":
+        result = await workers.run_worker(
+            "research",
+            brief=brief,
+            inputs=inputs,
+            tools=(),
+            tenant_id=tenant_id,
+            reasoning=reasoning,
+        )
+        error = result.error or (None if result.text.strip() else "empty reply")
+        return result.text, error
+    from life_graph.runtime import get_lm_client
+
+    model = settings.tech_watch_local_model or settings.lm_synthesis_model
+    messages = [{"role": "system", "content": brief}, {"role": "user", "content": inputs}]
+    async with _LOCAL_READS:
+        try:
+            text = await asyncio.wait_for(
+                get_lm_client().chat_local_only(
+                    messages, model=model, temperature=0.1, max_tokens=_LOCAL_MAX_TOKENS
+                ),
+                timeout=settings.tech_watch_local_timeout_seconds,
+            )
+        except TimeoutError:
+            return "", f"local model timed out after {settings.tech_watch_local_timeout_seconds}s"
+        except Exception as exc:  # noqa: BLE001 - reported, the pages stay unread
+            return "", f"local model failed: {type(exc).__name__}"
+    # chat_local_only returns "" when the call failed (it logs why).
+    return text, None if text.strip() else "local model gave no answer"
 
 
 # ── Job 6: research on demand ────────────────────────────────
@@ -135,7 +184,7 @@ async def scan_topic(
     from life_graph.services import web_pages
     from life_graph.services.source_trust import source_trust
     from life_graph.services.worker_templates import topic_reader, validate_finding
-    from life_graph.services.workers import WorkerError, json_array, run_worker
+    from life_graph.services.workers import WorkerError, json_array
 
     key = _SEEN_KEY.format(tenant_id=tenant_id, topic=_topic_slug(topic))
     redis, seen = await web_pages.seen(key)
@@ -146,29 +195,33 @@ async def scan_topic(
     pages = await web_pages.read(urls)
     reader = topic_reader(topic)
     findings: list[dict] = []
+    # Only pages a reader really read are marked seen: a page whose fetch or
+    # reading failed (model error, timeout, no answer) is tried again next run
+    # (AC-10.22).
+    read_ok: list[str] = []
     batch = list(pages.items())
     for i in range(0, len(batch), _PAGES_PER_WORKER):
         chunk = batch[i : i + _PAGES_PER_WORKER]
         try:
-            result = await run_worker(
-                reader.envelope,
+            text, error = await ask_reader(
                 brief=reader.brief,
                 inputs=web_pages.as_inputs(chunk),
-                tools=reader.tools,
                 tenant_id=tenant_id,
                 reasoning=reader.reasoning,
             )
         except WorkerError as exc:
             logger.info("tech watch reading stopped: %s", exc)
             break
-        if result.error or not result.text.strip():
-            logger.info("topic reader on %s: %s", [u for u, _ in chunk], result.error or "empty")
+        if error:
+            logger.warning("topic reader on %s: %s", [u for u, _ in chunk], error)
+            continue
+        read_ok += [u for u, _ in chunk]
         sources = {u for u, _ in chunk}
         findings += [
             f
             for f in (
                 validate_finding(x, sources, kind=kind, max_memory_gb=max_memory_gb)
-                for x in json_array(result.text)
+                for x in json_array(text)
             )
             if f
         ]
@@ -214,8 +267,14 @@ async def scan_topic(
             if (await session.execute(row)).first():
                 stored += 1
         await session.commit()
-    await web_pages.mark_seen(redis, key, urls)
-    return {"searched": len(urls), "read": len(pages), "found": len(findings), "stored": stored}
+    await web_pages.mark_seen(redis, key, read_ok)
+    return {
+        "searched": len(urls),
+        "read": len(read_ok),
+        "unread": len(urls) - len(read_ok),
+        "found": len(findings),
+        "stored": stored,
+    }
 
 
 async def tech_watch(
