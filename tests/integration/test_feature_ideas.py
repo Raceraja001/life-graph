@@ -123,7 +123,7 @@ async def test_feature_watch_rates_assesses_lists_decides_and_briefs(monkeypatch
     async with async_session() as s:
         lines = await web_research.digest_lines(s, TENANT, mark=False)
     assert lines[0] == f"{TOPIC}:" and len(lines) == 3
-    assert any("[part for Jarvis: A temporary chat with a PIN.]" in line for line in lines)
+    assert any("[we have part of this; idea: A temporary chat with a PIN.]" in line for line in lines)
     assert not any("MoMo" in line or "lock chats with a PIN" in line for line in lines)
 
     r = await client.post(f"/api/v1/tech-watch/{idea['id']}/decision", json={"decision": "consider"})

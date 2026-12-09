@@ -97,6 +97,19 @@ it to the watchers, so they keep it up to date and report only what is new.
   "orca whales"); ordinary words ("Forge", "Pi") and a repository's bare name ("router")
   never match in text. *(unit test)*
 
+- **AC-10.15** On a tools topic (not `kind: "model"`), each stored finding records the
+  library tool it names (`topic_findings.library_tool`, migration 079; null = a tool not
+  looked at yet). The feature-watch assessor's brief carries the library's features with
+  how far Life Graph has each ("ours"), and the assessor names the one a finding is
+  (`library_feature`; an id not in the library is dropped). A known tool's name replaces
+  the model's guess of the app. *(unit + integration test)*
+- **AC-10.16** In the Monday digest a known tool's finding reads as a change to it, with
+  what we have: "OpenCode (in the library): Plan mode added [we don't have this; library
+  feature: ..., ours: no]". On a tools topic an unknown tool reads "New, not yet looked
+  at: ...". A models topic reads as before. *(unit + integration test)*
+- **AC-10.17** A finding whose tool the library already records with that feature is not
+  news: it is marked sent without being shown. *(unit + integration test)*
+
 ## Data
 
 ```sql
@@ -111,6 +124,9 @@ CREATE TABLE topic_findings (
     published_on DATE,
     found_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     sent_at     TIMESTAMPTZ,           -- when it went out in a digest
+    -- (later columns: trust, is_feature, app, fit, suggestion, worth, duplicate_of, ...)
+    library_tool    VARCHAR(80),       -- 079: the v2-library tool it names, null = unknown
+    library_feature VARCHAR(80),       -- 079: the v2-library feature the assessor matched
     UNIQUE (tenant_id, topic, dedup_key)
 );
 ```
