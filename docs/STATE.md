@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-09 11:17 UTC` from `master` @ `850d914`
+Generated `2026-12-09 11:44 UTC` from `master` @ `9cc8f7b`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-09 11:17 UTC` from `master` @ `850d914`
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **47** |
-| Config settings | **492** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8337** in 824 files |
+| Config settings | **495** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8343** in 825 files |
 | Dashboard pages | **23** |
-| Python | 727 files, 213,662 lines |
+| Python | 727 files, 213,730 lines |
 
 ---
 
@@ -1208,16 +1208,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 649 | 7222 |
+| `tests/unit/` | 650 | 7228 |
 | `tests/integration/` | 174 | 1103 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **824** | **8337** |
+| **total** | **825** | **8343** |
 
 ---
 
 ## Configuration
 
-492 settings, all overridable by environment variable.
+495 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1405,6 +1405,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_TECH_WATCH_TENANTS` | `''` |
 | `LIFE_GRAPH_TECH_WATCH_TOPICS` | `'{"Open models that fit 16 GB": {"kind": "model", "max_me…` |
 | `LIFE_GRAPH_TECH_WATCH_MAX_PAGES` | `6` |
+| `LIFE_GRAPH_TECH_WATCH_READER` | `'local'` |
+| `LIFE_GRAPH_TECH_WATCH_LOCAL_MODEL` | `''` |
+| `LIFE_GRAPH_TECH_WATCH_LOCAL_TIMEOUT_SECONDS` | `300` |
 | `LIFE_GRAPH_TECH_WATCH_DIGEST_PER_TOPIC` | `6` |
 | `LIFE_GRAPH_SKILLS_MOUNT_ENABLED` | `True` |
 | `LIFE_GRAPH_SKILLS_MAX_BYTES` | `20000` |
