@@ -54,6 +54,7 @@ def test_not_a_feature_carries_no_fit_or_suggestion():
         "worth": None,
         "why": None,
         "same_as": None,
+        "library_feature": None,
     }
     # Anything but a JSON true is not a feature; an unknown fit is dropped.
     assert validate({"id": "b", "is_feature": "yes"}, {"b"})["is_feature"] is False

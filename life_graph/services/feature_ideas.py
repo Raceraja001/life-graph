@@ -110,20 +110,40 @@ ASSESSOR_BRIEF = (
     " feature needs one; else null,\n"
     '  "why": one short clause saying why that worth; else null,\n'
     '  "same_as": the id of a finding in this list or in KNOWN IDEAS that is the same'
-    " feature reported again (same app, same thing, other words); else null.\n"
+    " feature reported again (same app, same thing, other words); else null,\n"
+    '  "library_feature": the id of the feature in the LIBRARY FEATURES list below that'
+    " this finding is an example of, or null if none is the same thing.\n"
     'How to choose the fit: "have" only if the capability list names this feature;'
     ' "part" only if it names a piece of it (say which piece in the suggestion); "new"'
     ' if the list does not mention it or says Life Graph has "no" such thing. Do not'
     ' call a feature "part" just because Life Graph has chat, memory or agents.\n'
+    'The LIBRARY FEATURES list is the owner\'s own research: "ours" says how far'
+    ' Life Graph has each one ("works" = have, "partly" = part, "no", "not tested"'
+    ' or "pretends" = new). Use it with the capability list to choose the fit.\n'
     "Reply with ONLY a JSON array with one object per finding.\n\n"
     "What Life Graph does:\n"
 )
+LIBRARY_HEADING = "\n\nLIBRARY FEATURES (id: name — what it is (ours: how far we have it)):\n"
 
 
-def validate(item: Any, ids: set[str], known: set[str] = frozenset()) -> dict[str, Any] | None:
+def assessor_brief() -> str:
+    """The brief: the rules, what Life Graph does, and the v2 library's features (AC-10.15)."""
+    from life_graph.services.tool_library import features_brief
+
+    library = features_brief()
+    return ASSESSOR_BRIEF + capabilities() + (LIBRARY_HEADING + library if library else "")
+
+
+def validate(
+    item: Any,
+    ids: set[str],
+    known: set[str] = frozenset(),
+    library_features: set[str] = frozenset(),
+) -> dict[str, Any] | None:
     """One assessment, normalised — or None if it does not name a finding of this batch.
 
-    ``same_as`` must name another finding of the batch or a *known* idea."""
+    ``same_as`` must name another finding of the batch or a *known* idea;
+    ``library_feature`` a feature of the v2 library."""
     if not isinstance(item, dict) or str(item.get("id")) not in ids:
         return None
     fid = str(item["id"])
@@ -134,6 +154,7 @@ def validate(item: Any, ids: set[str], known: set[str] = frozenset()) -> dict[st
     why = str(item.get("why") or "").strip()[:MAX_SUGGESTION] or None
     app = str(item.get("app") or "").strip()[:80] or None
     same = str(item.get("same_as") or "").strip()
+    feature = str(item.get("library_feature") or "").strip()
     return {
         "id": fid,
         "is_feature": is_feature,
@@ -143,7 +164,28 @@ def validate(item: Any, ids: set[str], known: set[str] = frozenset()) -> dict[st
         "worth": worth if is_feature and worth in WORTHS else None,
         "why": why if is_feature and worth in WORTHS else None,
         "same_as": same if is_feature and same != fid and same in (ids | known) else None,
+        "library_feature": feature if is_feature and feature in library_features else None,
     }
+
+
+def _apply(row: Any, v: dict[str, Any], library: Any) -> None:
+    """Store one validated verdict on its finding; code rules over the model's word."""
+    row.is_feature, row.app, row.fit, row.suggestion = (
+        v["is_feature"],
+        v["app"],
+        v["fit"],
+        v["suggestion"],
+    )
+    row.worth, row.worth_why = v["worth"], v["why"]
+    if v["is_feature"] and is_leisure(row.title):
+        row.worth, row.worth_why = "low", "shopping, games or entertainment"
+    row.duplicate_of = uuid.UUID(v["same_as"]) if v["same_as"] else None
+    row.library_feature = v["library_feature"]
+    # The library names the tool in code; the model's guess of the app does
+    # not override it (AC-10.15).
+    tool = library.by_id.get(row.library_tool) if row.library_tool else None
+    if tool:
+        row.app = tool.short_name[:80]
 
 
 async def assess(
@@ -221,6 +263,11 @@ async def assess(
             if str(k.id) not in todo_ids
         ]
 
+    from life_graph.services.tool_library import load
+
+    library = load()
+    library_features = set(library.feature_by_id)
+    brief = assessor_brief()
     assessed = 0
     for i in range(0, len(todo), BATCH):
         chunk = todo[i : i + BATCH]
@@ -228,7 +275,7 @@ async def assess(
         try:
             result = await run_worker(
                 "research",
-                brief=ASSESSOR_BRIEF + capabilities(),
+                brief=brief,
                 inputs=json.dumps({"FINDINGS": findings, "KNOWN IDEAS": known}, ensure_ascii=False),
                 tools=(),
                 tenant_id=tenant_id,
@@ -239,7 +286,13 @@ async def assess(
             break
         ids = {fid for fid, *_ in chunk}
         known_ids = {k["id"] for k in known}
-        verdicts = [v for v in (validate(x, ids, known_ids) for x in json_array(result.text)) if v]
+        verdicts = [
+            v
+            for v in (
+                validate(x, ids, known_ids, library_features) for x in json_array(result.text)
+            )
+            if v
+        ]
         if not verdicts:
             continue
         async with session_factory() as session:
@@ -247,16 +300,7 @@ async def assess(
                 row = await session.get(TopicFinding, uuid.UUID(v["id"]))
                 if row is None or row.tenant_id != tenant_id:
                     continue
-                row.is_feature, row.app, row.fit, row.suggestion = (
-                    v["is_feature"],
-                    v["app"],
-                    v["fit"],
-                    v["suggestion"],
-                )
-                row.worth, row.worth_why = v["worth"], v["why"]
-                if v["is_feature"] and is_leisure(row.title):
-                    row.worth, row.worth_why = "low", "shopping, games or entertainment"
-                row.duplicate_of = uuid.UUID(v["same_as"]) if v["same_as"] else None
+                _apply(row, v, library)
                 assessed += 1
             await session.commit()
             # Later ones in this batch become known for the next batch.

@@ -48,7 +48,13 @@ _AMBIGUOUS = frozenset(
     }
 )
 # Short forms pages use that are not in the tool's name.
-_EXTRA_ALIASES: dict[str, tuple[str, ...]] = {"vs-code": ("VS Code",), "t3-code": ("T3Code",)}
+_EXTRA_ALIASES: dict[str, tuple[str, ...]] = {
+    "vs-code": ("VS Code",),
+    "t3-code": ("T3Code",),
+    # The apps are better known by the product's name than the library's.
+    "chatgpt-app": ("ChatGPT", "Codex"),
+    "claude-desktop": ("Claude",),
+}
 # Hosts that many tools share: a link there says nothing about which tool.
 _SHARED_HOSTS = frozenset(
     {"github.com", "www.github.com", "gitlab.com", "huggingface.co", "arxiv.org", "x.com"}

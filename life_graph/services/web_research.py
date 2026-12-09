@@ -133,6 +133,7 @@ async def scan_topic(
     from life_graph.models.assistant import TopicFinding
     from life_graph.services import web_pages
     from life_graph.services.source_trust import source_trust
+    from life_graph.services.tool_library import find_tool
     from life_graph.services.worker_templates import topic_reader, validate_finding
     from life_graph.services.workers import WorkerError, json_array, run_worker
 
@@ -187,11 +188,17 @@ async def scan_topic(
     stored = 0
     async with session_factory() as session:
         for f in findings:
+            # A known tool's news is a change to it; an unknown one is new
+            # (AC-10.15). Models are not tools: a models topic names none.
+            tool = (
+                None if kind == "model" else find_tool(f["title"], f["summary"] or "", f["source"])
+            )
             row = (
                 insert(TopicFinding)
                 .values(
                     tenant_id=tenant_id,
                     topic=topic,
+                    library_tool=tool.id if tool else None,
                     dedup_key=finding_key(f["source"], f["title"]),
                     title=f["title"],
                     summary=f["summary"],
@@ -271,25 +278,73 @@ async def digest_lines(session: AsyncSession, tenant_id: str, *, mark: bool = Tr
         .scalars()
         .all()
     )
+    from life_graph.services.tool_library import load
+
+    library = load()
+    specs = settings.tech_watch_topic_specs
     per = settings.tech_watch_digest_per_topic
     by: dict[str, list[Any]] = {}
+    already: list[Any] = []
     for row in rows:
-        if len(by.setdefault(row.topic, [])) < per:
+        if library_already_knows(row, library):
+            already.append(row)  # nothing new to the owner: sent quietly, never shown
+        elif len(by.setdefault(row.topic, [])) < per:
             by[row.topic].append(row)
     lines: list[str] = []
     now = datetime.now(UTC)
     for topic, picked in by.items():
+        if not picked:
+            continue
+        tools_topic = (specs.get(topic) or {}).get("kind") != "model"
         lines.append(f"{topic}:")
         for row in picked:
-            idea = (
-                f" [{row.fit} for Jarvis: {row.suggestion}]" if row.fit and row.suggestion else ""
-            )
-            lines.append(f"  - {row.title}{idea} — {row.source_url}")
+            lines.append(f"  - {digest_text(row, library, tools_topic=tools_topic)}")
             if mark:
                 row.sent_at = now
-    if mark and lines:
-        await session.commit()
+    if mark:
+        for row in already:
+            row.sent_at = now
+        if lines or already:
+            await session.commit()
     return lines
+
+
+_FIT_WORDS = {
+    "new": "we don't have this",
+    "part": "we have part of this",
+    "have": "we have this",
+}
+
+
+def library_already_knows(row: Any, library: Any) -> bool:
+    """The library already records this tool having this feature: not news (AC-10.17)."""
+    tool = library.by_id.get(row.library_tool) if row.library_tool else None
+    return bool(tool and row.library_feature and row.library_feature in tool.features)
+
+
+def digest_text(row: Any, library: Any, *, tools_topic: bool = True) -> str:
+    """One finding in plain words (AC-10.16).
+
+    A tool the v2 library knows reads as a change to it: "OpenCode (in the
+    library): Plan mode added — we don't have this". On a tools topic, a tool
+    the library does not know is marked "New, not yet looked at". A models
+    topic reads as before."""
+    tool = library.by_id.get(row.library_tool) if row.library_tool else None
+    feature = library.feature_by_id.get(row.library_feature) if row.library_feature else None
+    text = row.title
+    if tool:
+        text = f"{tool.short_name} (in the library): {text}"
+    elif tools_topic and library.tools:
+        text = f"New, not yet looked at: {text}"
+    notes = []
+    if row.fit in _FIT_WORDS:
+        notes.append(_FIT_WORDS[row.fit])
+    if feature:
+        notes.append(f"library feature: {feature['name']}, ours: {feature.get('ours')}")
+    if row.fit and row.suggestion:
+        notes.append(f"idea: {row.suggestion}")
+    note = f" [{'; '.join(notes)}]" if notes else ""
+    return f"{text}{note} — {row.source_url}"
 
 
 def to_dict(row: Any) -> dict[str, Any]:
@@ -312,4 +367,6 @@ def to_dict(row: Any) -> dict[str, Any]:
         "worth_why": row.worth_why,
         "duplicate_of": str(row.duplicate_of) if row.duplicate_of else None,
         "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+        "library_tool": row.library_tool,
+        "library_feature": row.library_feature,
     }

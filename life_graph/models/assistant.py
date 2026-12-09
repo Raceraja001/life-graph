@@ -380,6 +380,10 @@ class TopicFinding(Base):
     # The same feature as an earlier finding: shown once, with both sources.
     duplicate_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The v2 library (services/tool_library, migration 079): the tool the
+    # finding names (null = not looked at yet) and the library feature it is.
+    library_tool: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    library_feature: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
     __table_args__ = (
         Index("uq_topic_findings_key", "tenant_id", "topic", "dedup_key", unique=True),

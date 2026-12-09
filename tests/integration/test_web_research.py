@@ -96,7 +96,9 @@ async def test_tech_watch_stores_once_and_digest_sends_once(monkeypatch, client)
     async with async_session() as s:
         lines = await web_research.digest_lines(s, TENANT)
     assert lines[0] == f"{TOPIC}:" and len(lines) == 3
-    assert lines[1].startswith("  - Agent ") and " — https://news.example.com/" in lines[1]
+    # A tool the v2 library has not looked at yet is marked so (AC-10.16).
+    assert lines[1].startswith("  - New, not yet looked at: Agent ")
+    assert " — https://news.example.com/" in lines[1]
     async with async_session() as s:
         rest = await web_research.digest_lines(s, TENANT)
     assert len(rest) == 3  # the two left over
@@ -137,3 +139,69 @@ async def test_research_api(monkeypatch, client):
     assert data["sources"] == [{"url": page, "title": "Groq limits"}]
     assert data["claims"] == reply and data["model"] == "m"
     assert (await client.post("/api/v1/research", json={"question": "x"})).status_code == 422
+
+
+@pytest.mark.asyncio
+@skip_on_db_error
+async def test_tech_watch_names_library_tools_and_skips_what_the_library_knows(monkeypatch):
+    """AC-10.15 to AC-10.17 against the database, with the real imported library."""
+    from life_graph.services import web_research
+    from life_graph.services.tool_library import load
+    from life_graph.storage.database import async_session
+
+    library = load()
+    tool = next(t for t in library.tools if t.features and t.repo and "(" not in t.name)
+    tenant = f"watchlib_{uuid.uuid4().hex[:8]}"
+    today = date.today().isoformat()
+    pages = {"https://news.example.com/lib": "releases"}
+    findings = [
+        {
+            "title": f"{tool.name} adds a thing",
+            "summary": "s",
+            "source": "https://news.example.com/lib",
+            "published_on": today,
+            "kind": "tool",
+        },
+        {
+            "title": f"{tool.name} adds the known thing",
+            "summary": "s",
+            "source": "https://news.example.com/lib",
+            "published_on": today,
+            "kind": "tool",
+        },
+        {
+            "title": "Frobnicator 1.0 released",
+            "summary": "s",
+            "source": "https://news.example.com/lib",
+            "published_on": today,
+            "kind": "tool",
+        },
+    ]
+    _fake_web(monkeypatch, pages, findings, [])
+    out = await web_research.scan_topic(async_session, tenant, TOPIC, ["q"], kind="tool")
+    assert out["stored"] == 3, out
+
+    from sqlalchemy import select
+
+    from life_graph.models.assistant import TopicFinding
+
+    async with async_session() as s:
+        rows = (
+            (await s.execute(select(TopicFinding).where(TopicFinding.tenant_id == tenant)))
+            .scalars()
+            .all()
+        )
+        by_title = {r.title: r for r in rows}
+        assert by_title[f"{tool.name} adds a thing"].library_tool == tool.id
+        assert by_title["Frobnicator 1.0 released"].library_tool is None
+        # The library already records this tool with this feature: not news.
+        by_title[f"{tool.name} adds the known thing"].library_feature = tool.features[0]
+        await s.commit()
+    async with async_session() as s:
+        lines = await web_research.digest_lines(s, tenant)
+    assert lines[0] == f"{TOPIC}:" and len(lines) == 3
+    assert any(line.startswith(f"  - {tool.short_name} (in the library): ") for line in lines)
+    assert any(line.startswith("  - New, not yet looked at: Frobnicator") for line in lines)
+    assert not any("known thing" in line for line in lines)
+    async with async_session() as s:
+        assert await web_research.digest_lines(s, tenant) == []  # the known one was marked sent too

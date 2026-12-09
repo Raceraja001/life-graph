@@ -23,13 +23,42 @@ TODAY = date.today().isoformat()
 OFFICIAL = "https://help.openai.com/notes"
 TRACKER = "https://releasebot.io/updates/openai/chatgpt"
 LURE = "https://github.com/mapchancellorhaul/open-webui-2026"
-PAGES = {OFFICIAL: "locked chats; MoMo payments", TRACKER: "lock chats; try-on", LURE: "Open WebUI 2026"}
+PAGES = {
+    OFFICIAL: "locked chats; MoMo payments",
+    TRACKER: "lock chats; try-on",
+    LURE: "Open WebUI 2026",
+}
 FINDINGS = [
-    {"title": "ChatGPT adds locked chats", "summary": "hide chats behind a PIN", "source": OFFICIAL, "published_on": TODAY},
-    {"title": "ChatGPT accepts MoMo payments", "summary": "a payment method for subscriptions", "source": OFFICIAL, "published_on": TODAY},
-    {"title": "ChatGPT can now lock chats with a PIN", "summary": "the same, other words", "source": TRACKER, "published_on": TODAY},
-    {"title": "ChatGPT adds virtual try-on for clothes", "summary": "see an outfit on you", "source": TRACKER, "published_on": TODAY},
-    {"title": "Open WebUI 2026 for Windows released", "summary": "download", "source": LURE, "published_on": TODAY},
+    {
+        "title": "ChatGPT adds locked chats",
+        "summary": "hide chats behind a PIN",
+        "source": OFFICIAL,
+        "published_on": TODAY,
+    },
+    {
+        "title": "ChatGPT accepts MoMo payments",
+        "summary": "a payment method for subscriptions",
+        "source": OFFICIAL,
+        "published_on": TODAY,
+    },
+    {
+        "title": "ChatGPT can now lock chats with a PIN",
+        "summary": "the same, other words",
+        "source": TRACKER,
+        "published_on": TODAY,
+    },
+    {
+        "title": "ChatGPT adds virtual try-on for clothes",
+        "summary": "see an outfit on you",
+        "source": TRACKER,
+        "published_on": TODAY,
+    },
+    {
+        "title": "Open WebUI 2026 for Windows released",
+        "summary": "download",
+        "source": LURE,
+        "published_on": TODAY,
+    },
 ]
 
 
@@ -114,23 +143,36 @@ async def test_feature_watch_rates_assesses_lists_decides_and_briefs(monkeypatch
     ]
     assert (ideas[1]["worth"], ideas[1]["worth_why"]) == ("low", "shopping, games or entertainment")
     idea = ideas[0]
-    assert (idea["trust"], idea["fit"], idea["worth"], idea["worth_why"]) == ("official", "part", "high", "privacy")
+    assert (idea["trust"], idea["fit"], idea["worth"], idea["worth_why"]) == (
+        "official",
+        "part",
+        "high",
+        "privacy",
+    )
     assert idea["also_from"] == [TRACKER]  # both sources, one idea
-    flagged = (await client.get("/api/v1/tech-watch/ideas", params={"status": "flagged"})).json()["data"]
+    flagged = (await client.get("/api/v1/tech-watch/ideas", params={"status": "flagged"})).json()[
+        "data"
+    ]
     assert [f["trust"] for f in flagged] == ["suspicious"]
 
     # The brief: the two features once each, with fit and suggestion; no pricing, no repeat, no lure.
     async with async_session() as s:
         lines = await web_research.digest_lines(s, TENANT, mark=False)
     assert lines[0] == f"{TOPIC}:" and len(lines) == 3
-    assert any("[part for Jarvis: A temporary chat with a PIN.]" in line for line in lines)
+    assert any(
+        "[we have part of this; idea: A temporary chat with a PIN.]" in line for line in lines
+    )
     assert not any("MoMo" in line or "lock chats with a PIN" in line for line in lines)
 
-    r = await client.post(f"/api/v1/tech-watch/{idea['id']}/decision", json={"decision": "consider"})
+    r = await client.post(
+        f"/api/v1/tech-watch/{idea['id']}/decision", json={"decision": "consider"}
+    )
     assert r.status_code == 200 and r.json()["data"]["status"] == "considering"
     open_now = (await client.get("/api/v1/tech-watch/ideas")).json()["data"]
     assert [i["title"] for i in open_now] == ["ChatGPT adds virtual try-on for clothes"]
-    considering = (await client.get("/api/v1/tech-watch/ideas", params={"status": "considering"})).json()["data"]
+    considering = (
+        await client.get("/api/v1/tech-watch/ideas", params={"status": "considering"})
+    ).json()["data"]
     assert [c["id"] for c in considering] == [idea["id"]]
 
     await client.post(f"/api/v1/tech-watch/{idea['id']}/decision", json={"decision": "not_for_us"})
@@ -138,10 +180,20 @@ async def test_feature_watch_rates_assesses_lists_decides_and_briefs(monkeypatch
         left = await web_research.digest_lines(s, TENANT, mark=False)
     assert not any("adds locked chats" in line for line in left)  # ruled out: not sent
 
-    assert (await client.post(f"/api/v1/tech-watch/{idea['id']}/decision", json={"decision": "build it"})).status_code == 422
-    assert (await client.post(f"/api/v1/tech-watch/{uuid.uuid4()}/decision", json={"decision": "dismiss"})).status_code == 404
+    assert (
+        await client.post(
+            f"/api/v1/tech-watch/{idea['id']}/decision", json={"decision": "build it"}
+        )
+    ).status_code == 422
+    assert (
+        await client.post(
+            f"/api/v1/tech-watch/{uuid.uuid4()}/decision", json={"decision": "dismiss"}
+        )
+    ).status_code == 404
     other = await client.post(
-        f"/api/v1/tech-watch/{idea['id']}/decision", json={"decision": "dismiss"}, headers={"X-Tenant-ID": "someone_else"}
+        f"/api/v1/tech-watch/{idea['id']}/decision",
+        json={"decision": "dismiss"},
+        headers={"X-Tenant-ID": "someone_else"},
     )
     assert other.status_code == 404  # another tenant's finding
 
@@ -164,8 +216,21 @@ async def test_redo_judges_undecided_ideas_again_and_keeps_decided_ones(monkeypa
                 ("ChatGPT adds lockable folders", "new", None),  # the model gave no worth
             ]
         ):
-            s.add(TopicFinding(tenant_id=tenant, topic=TOPIC, dedup_key=f"k{i}", title=title, summary="s", worth=worth,
-                               source_url=OFFICIAL, published_on=date.today(), status=status, is_feature=True, fit="new"))
+            s.add(
+                TopicFinding(
+                    tenant_id=tenant,
+                    topic=TOPIC,
+                    dedup_key=f"k{i}",
+                    title=title,
+                    summary="s",
+                    worth=worth,
+                    source_url=OFFICIAL,
+                    published_on=date.today(),
+                    status=status,
+                    is_feature=True,
+                    fit="new",
+                )
+            )
         await s.commit()
 
     first = await feature_ideas.assess(async_session, tenant, TOPIC)
