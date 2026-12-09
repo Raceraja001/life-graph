@@ -26,7 +26,7 @@ import life_graph.autonomy.models  # noqa: F401  - registers 8 tables
 import life_graph.connectors.models  # noqa: F401  - registers 2 tables
 import life_graph.models.assistant  # noqa: F401  - registers 15 tables
 import life_graph.self_improving.models  # noqa: F401  - registers 7 tables
-import life_graph.watchers.models  # noqa: F401  - registers 6 tables
+import life_graph.watchers.models  # noqa: F401  - registers 7 tables
 from alembic import context
 from life_graph.config import settings, sqlalchemy_sync_url
 from life_graph.models.db import Base

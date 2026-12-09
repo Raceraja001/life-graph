@@ -166,6 +166,7 @@ class WorkerSettings:
         "life_graph.workers.llm_offers.run_llm_offer_evals",
         # Job 10, tech watch (also scheduled below).
         "life_graph.workers.web_research.run_tech_watch",
+        "life_graph.workers.web_research.run_tool_watch",
         "life_graph.workers.tasks.run_tenant_consolidation",
         "life_graph.workers.tasks.run_all_consolidations",
         "life_graph.workers.form_fill.run_all_form_fills",
@@ -608,6 +609,16 @@ class WorkerSettings:
             minute=0,
             run_at_startup=False,
             timeout=1800,  # two topics, a few reader calls each
+        ),
+        # Tool watch: GitHub facts of the v2 library's tools, Sunday night so the
+        # changes are in Monday's brief (watchers/tool_watch_watcher.py).
+        cron(
+            "life_graph.workers.web_research.run_tool_watch",
+            weekday=6,
+            hour=21,
+            minute=0,
+            run_at_startup=False,
+            timeout=1800,  # ~240 GitHub calls, four at a time
         ),
         # ── Telegram bridge: sweep expired pairing codes ──
         cron(

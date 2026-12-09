@@ -90,7 +90,10 @@ BASELINE = {
     # layers: gates -> runner -> verifiers is a real cycle (2026-12-04).
     # 632 -> 633: services/dev/model_health.py imports automation.wiring lazily (wiring ->
     # dev.tasks -> model_health is a cycle at module level).
-    "services": 633,
+    # 633 -> 634: services/brief.py imports the tool watch's brief_lines inside
+    # _tech_watch_lines, like the digest_lines beside it (a section never
+    # blocks the brief).
+    "services": 634,
     "storage": 7,
     "tools": 101,
     "watchers": 28,
