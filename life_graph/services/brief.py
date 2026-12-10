@@ -30,6 +30,7 @@ from life_graph.models.db import (
     Notification,
     Prediction,
 )
+from life_graph.services import memory_map
 from life_graph.services.interview import InterviewService
 from life_graph.services.memory import capture_yield as memory_yield
 
@@ -217,6 +218,10 @@ class BriefComposer:
         memory_lines = await self._memory_yield_lines(tenant_id, since)
         if memory_review:
             memory_lines.append(memory_review)
+        if now.weekday() == 6:  # Sunday: what the Memory map learned this week
+            map_week = await self._map_week_line(tenant_id, now)
+            if map_week:
+                memory_lines.append(map_week)
         approvals_line = await self._approvals_line(tenant_id, now)
 
         if not (
@@ -616,6 +621,16 @@ class BriefComposer:
             f"{new} new {word} to review ({total} waiting in all): Keep or Drop them in the "
             f"Memory check chat.{expiry}"
         )
+
+    async def _map_week_line(self, tenant_id: str, now: datetime) -> str | None:
+        """Sunday: what the Memory map learned in 7 days (docs/specs/memory-map.md AC-10)."""
+        try:
+            async with self._session_factory() as session:
+                counts = await memory_map.week_counts(session, tenant_id, now - timedelta(days=7))
+        except Exception:
+            logger.warning("Map week line failed for %s", tenant_id, exc_info=True)
+            return None
+        return memory_map.week_line(counts)
 
     async def _memory_yield_lines(self, tenant_id: str, since: datetime) -> list[str]:
         """What the capture spine kept in the window (services/memory/capture_yield.py).

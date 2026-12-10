@@ -16,12 +16,12 @@ import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from life_graph.connectors.bills import bills_due
 from life_graph.models.assistant import Entity, EntityRelation, MemoryEntity
 from life_graph.models.db import Intention, InterviewQuestion, Memory
-from life_graph.services import about_you
+from life_graph.services import about_you, still_true
 
 if TYPE_CHECKING:
     import uuid
@@ -115,6 +115,8 @@ async def load(session: AsyncSession, tenant_id: str) -> dict[str, Any]:
                 "name": e.name,
                 "area": e.area,
                 "area_via": e.area_via,
+                # When the area was last set (the "What's new" view shows recent moves).
+                "area_at": _day(e.updated_at) if e.area_via else None,
                 "owner": e.key in OWNER_NAMES or e.role == "owner",
                 "mems": [],
             },
@@ -136,7 +138,15 @@ async def load(session: AsyncSession, tenant_id: str) -> dict[str, Any]:
         if key in seen_rel:
             continue
         seen_rel.add(key)
-        rels.append({"s": str(s), "rel": r.relation, "o": str(o), "mem": str(r.memory_id)})
+        rels.append(
+            {
+                "s": str(s),
+                "rel": r.relation,
+                "o": str(o),
+                "mem": str(r.memory_id),
+                "at": _day(r.created_at),
+            }
+        )
 
     return {
         "questions": await _questions(session, tenant_id),
@@ -176,7 +186,9 @@ def _memory_row(m: Any, saved_at: dict[uuid.UUID, datetime]) -> dict[str, Any]:
     start = _day(when.get("from"))
     if start is None and m.valid_from and saved and abs((m.valid_from - saved).days) >= 1:
         start = _day(m.valid_from)
-    end = _day(when.get("until")) or _day(m.valid_until)
+    props = m.properties or {}
+    end = _day(props.get(still_true.OWNER_UNTIL_KEY)) or _day(when.get("until"))
+    end = end or _day(m.valid_until)
     if end is None and m.status == "superseded":
         end = _day(saved_at.get(m.superseded_by)) or _day(saved)
     return {
@@ -187,11 +199,12 @@ def _memory_row(m: Any, saved_at: dict[uuid.UUID, datetime]) -> dict[str, Any]:
         "until": end,
         "status": m.status,
         "tags": list(m.tags or []),
+        "checked": props.get(still_true.CHECKED_KEY),
     }
 
 
 async def _questions(session: AsyncSession, tenant_id: str) -> list[dict[str, Any]]:
-    """Open about-you questions with their life area: the map shows them on thin areas."""
+    """Open about-you questions with their life area, then the open "still true?" checks."""
     rows = await session.scalars(
         select(InterviewQuestion)
         .where(
@@ -201,10 +214,30 @@ async def _questions(session: AsyncSession, tenant_id: str) -> list[dict[str, An
         )
         .order_by(InterviewQuestion.priority.desc())
     )
-    return [
+    out = [
         {"id": str(q.id), "question": q.question, "area": (q.origin_ref or {}).get("area")}
         for q in rows
     ]
+    # "Still true?" checks: the page puts each by its memory's things.
+    for q in await session.scalars(
+        select(InterviewQuestion)
+        .where(
+            InterviewQuestion.tenant_id == tenant_id,
+            InterviewQuestion.origin == still_true.ORIGIN,
+            InterviewQuestion.status.in_(["pending", "asked"]),
+        )
+        .order_by(InterviewQuestion.created_at)
+    ):
+        out.append(
+            {
+                "id": str(q.id),
+                "question": q.question,
+                "area": None,
+                "kind": "still_true",
+                "memory_id": (q.origin_ref or {}).get("memory_id"),
+            }
+        )
+    return out
 
 
 def _mentions(text: str, things: list[dict[str, Any]]) -> list[str]:
@@ -528,3 +561,41 @@ async def enrich(session: AsyncSession, tenant_id: str, lm: Any, *, batch: int =
         "memories_read": read,
         "dates_found": dated,
     }
+
+
+async def week_counts(session: AsyncSession, tenant_id: str, since: datetime) -> dict[str, int]:
+    """What the map learned since *since*: new active memories, named links, areas set."""
+    mems = await session.scalar(
+        select(func.count()).where(
+            Memory.tenant_id == tenant_id,
+            Memory.status == "active",
+            Memory.created_at >= since,
+        )
+    )
+    links = await session.scalar(
+        select(func.count()).where(
+            EntityRelation.tenant_id == tenant_id, EntityRelation.created_at >= since
+        )
+    )
+    areas = await session.scalar(
+        select(func.count()).where(
+            Entity.tenant_id == tenant_id,
+            Entity.area_via == "model",
+            Entity.updated_at >= since,
+        )
+    )
+    return {"memories": mems or 0, "links": links or 0, "areas": areas or 0}
+
+
+def week_line(counts: dict[str, int]) -> str | None:
+    """The Sunday brief line (counts only: the brief leaves the machine)."""
+    if not any(counts.values()):
+        return None
+    parts = [
+        f"{counts['memories']} new memories",
+        f"{counts['links']} new links",
+        f"{counts['areas']} things given an area",
+    ]
+    return (
+        f"This week the map learned: {', '.join(parts)}. Check them in Life → Memories → Map → New."
+    )

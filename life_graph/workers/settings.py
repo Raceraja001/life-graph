@@ -222,6 +222,7 @@ class WorkerSettings:
         "life_graph.workers.study_nudge.send_study_nudge",
         "life_graph.workers.watcher_queue.deliver_queued_watcher_notifications",
         "life_graph.workers.memory_map.enrich_memory_map",
+        "life_graph.workers.memory_map.pick_still_true",
     ]
 
     cron_jobs = [
@@ -259,6 +260,15 @@ class WorkerSettings:
         cron(
             "life_graph.workers.memory_map.enrich_memory_map",
             minute=33,
+            run_at_startup=False,
+        ),
+        # "Still true?" questions, Sunday 07:00 IST (01:30 UTC), owner's choice 2026-12-10
+        # (services/still_true.py).
+        cron(
+            "life_graph.workers.memory_map.pick_still_true",
+            weekday=6,
+            hour=1,
+            minute=30,
             run_at_startup=False,
         ),
         # Temporary chats quiet for a day are deleted (services/temporary_chats.py).

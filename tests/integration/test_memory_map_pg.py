@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
 from life_graph.main import app
 from life_graph.models.assistant import Entity, EntityRelation, MemoryEntity
-from life_graph.models.db import Memory
-from life_graph.services import memory_map
+from life_graph.models.db import InterviewQuestion, Memory
+from life_graph.services import memory_map, still_true
+from life_graph.services.interview import InterviewService
 from life_graph.storage.database import async_session
 from tests.integration.conftest import skip_on_db_error
 
@@ -62,7 +65,7 @@ async def test_load_merges_names_hides_and_keeps_active_only(world) -> None:
     names = {e["name"]: e for e in data["entities"]}
     assert set(names) == {"mother", "Telmisartan"}  # Amma folded into mother, junk hidden
     assert len(names["mother"]["mems"]) == 2  # m1 + Amma's m2; archived m3 left out
-    assert data["relations"] == [
+    assert [{k: r[k] for k in ("s", "rel", "o", "mem")} for r in data["relations"]] == [
         {"s": str(world["mother"]), "rel": "takes", "o": str(world["med"]), "mem": str(world["m1"])}
     ]
 
@@ -193,3 +196,69 @@ async def test_day_parses_partial_dates() -> None:
     assert memory_map._day("2027-5") == "2027-05-01"
     assert memory_map._day("May 2027") is None
     assert memory_map._day("1800") is None
+
+
+class _ChangesLM:
+    """Says lines 1-6 of 7 can change."""
+
+    async def chat_local_only(self, messages, **kw):
+        return json.dumps({"changes": list(range(1, 7))})
+
+
+@skip_on_db_error
+async def test_still_true_pick_and_answers() -> None:
+    """AC-9: changeable facts asked weekly; yes / ended / changed act on the memory."""
+    tenant = f"t_st_{uuid.uuid4().hex[:8]}"
+    old = datetime.now(UTC) - timedelta(days=60)
+    async with async_session() as s:
+        mems = [
+            Memory(tenant_id=tenant, content=f"Fact {i}", status="active", created_at=old)
+            for i in range(7)
+        ]
+        s.add_all(mems)
+        await s.flush()
+        assert await still_true.classify(s, tenant, _ChangesLM()) == 7
+        assert await still_true.pick(s, tenant) == 5
+        assert await still_true.pick(s, tenant) == 0  # already 5 open
+        await s.commit()
+
+    async with async_session() as s:
+        qs = list(
+            await s.scalars(select(InterviewQuestion).where(InterviewQuestion.tenant_id == tenant))
+        )
+        assert len(qs) == 5
+        q_yes, q_end, q_new = qs[:3]
+        svc = InterviewService(s)
+        await svc.answer(tenant, q_yes.id, "yes")
+        await svc.answer(tenant, q_end.id, "ended 2026-03")
+        await svc.answer(tenant, q_new.id, "Now works at Zoho")
+        await s.commit()
+        assert q_yes.answer_capture_id is None and q_end.answer_capture_id is None
+        assert q_new.answer_capture_id is not None
+        refs = [uuid.UUID(q.origin_ref["memory_id"]) for q in (q_yes, q_end, q_new)]
+
+    async with async_session() as s:
+        got = {m.id: m for m in await s.scalars(select(Memory).where(Memory.id.in_(refs)))}
+        yes, end, new = (got[r] for r in refs)
+        assert yes.properties.get("map_checked") and yes.valid_until is None
+        assert end.properties["owner_until"] == "2026-03-01" and end.valid_until is not None
+        assert new.properties["owner_until"] and new.valid_until is not None
+        data = await memory_map.load(s, tenant)
+        rows = {r["id"]: r for r in data["memories"]}
+        assert rows[str(end.id)]["until"] == "2026-03-01"
+        assert rows[str(yes.id)]["checked"]
+        assert sum(q.get("kind") == "still_true" for q in data["questions"]) == 2
+
+
+@skip_on_db_error
+async def test_whats_new_dates_and_week_counts(world) -> None:
+    """AC-10: links and areas carry the day they were set; the week's counts."""
+    async with async_session() as s:
+        data = await memory_map.load(s, world["tenant"])
+        assert all(r["at"] for r in data["relations"])
+        mother = next(e for e in data["entities"] if e["name"] == "mother")
+        assert mother["area_at"]
+        counts = await memory_map.week_counts(
+            s, world["tenant"], datetime.now(UTC) - timedelta(days=7)
+        )
+    assert counts["memories"] == 2 and counts["links"] == 1
