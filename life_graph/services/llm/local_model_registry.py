@@ -130,6 +130,28 @@ LOCAL_MODEL_REGISTRY: dict[str, LocalModelSpec] = {
         context_window=131072,
         notes="0ms thinking-mode alias for shared resident reap48 on llama-swap (same loaded weights).",
     ),
+    # The shared resident since 2026-12-08 (.env LIFE_GRAPH_LOCAL_RESIDENT_MODEL /
+    # LEAD_LOCAL_MODEL = qwen4): Qwen4-35B-A3B NVFP4 served by Basalt on :11435, 3B
+    # active; passed the v2 20-task tool test (17/20 first try; race-app
+    # docs/v2/STATUS.md, 2026-12-08). Without these entries every personal Jarvis
+    # turn was refused as "not in the local model registry" (found 2026-12-10).
+    # GPU 14.8 of 16.3 GB in use beside bge-m3 on 2026-12-10; counted like reap48.
+    "qwen4:latest": LocalModelSpec(
+        model_id="qwen4",
+        capabilities=frozenset({"coding", "tools", "reasoning"}),
+        vram_gb=13.5,
+        disk_gb=20.0,
+        context_window=131072,
+        notes="Shared resident on Basalt (:11435), NVFP4.",
+    ),
+    "qwen4-think:latest": LocalModelSpec(
+        model_id="qwen4-think",
+        capabilities=frozenset({"coding", "tools", "reasoning"}),
+        vram_gb=13.5,
+        disk_gb=20.0,
+        context_window=131072,
+        notes="Low-reasoning alias of the shared resident qwen4 (same loaded weights).",
+    ),
     "gpt-oss:20b": LocalModelSpec(
         model_id="gpt-oss:20b",
         capabilities=frozenset({"coding", "reasoning"}),
