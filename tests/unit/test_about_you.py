@@ -119,3 +119,25 @@ def test_tools_registered_and_jarvis_holds_them() -> None:
     persona = Path("life_graph/kernel/builtin_personas/20-jarvis.md").read_text()
     for name in ("about_you_next", "about_you_answer", "about_you_skip"):
         assert f"- {name}\n" in persona
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Get to know me: ask me one question about myself.",
+        "ask me some questions",
+        "Ask me a personal question",
+        "what do you want to know about me?",
+        "ask me something",
+    ],
+)
+def test_asking_to_be_asked_runs_on_the_local_model(text) -> None:
+    from life_graph.services.lead import is_personal
+
+    assert is_personal(text), text
+
+
+def test_plain_questions_stay_general() -> None:
+    from life_graph.services.lead import is_personal
+
+    assert is_personal("ask the model about Python decorators") is None
