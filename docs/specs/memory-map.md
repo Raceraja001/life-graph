@@ -69,3 +69,10 @@ the move and it rolls back. Rare; fix if it happens.
   kind makes a capture. The map shows a memory's owner end date before the model's guess, a
   `checked` day, and the open checks in `questions` (`kind: "still_true"`, `memory_id`).
   `services/still_true.py`; tests `tests/unit/test_still_true.py`, `test_memory_map_pg.py`.
+
+## What's new (owner, 2026-12-10; plan part 4)
+
+- AC-10 Each named link carries `at` (the day it was read) and each thing `area_at` (the day its
+  area was set). On Sundays the brief has one line of counts (new memories, new links, things given
+  an area in 7 days; `memory_map.week_counts`/`week_line`), never memory words, since the brief
+  leaves the machine. The page's **New** view lights what came in during the last 7 days.

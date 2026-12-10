@@ -16,7 +16,7 @@ import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from life_graph.connectors.bills import bills_due
 from life_graph.models.assistant import Entity, EntityRelation, MemoryEntity
@@ -115,6 +115,8 @@ async def load(session: AsyncSession, tenant_id: str) -> dict[str, Any]:
                 "name": e.name,
                 "area": e.area,
                 "area_via": e.area_via,
+                # When the area was last set (the "What's new" view shows recent moves).
+                "area_at": _day(e.updated_at) if e.area_via else None,
                 "owner": e.key in OWNER_NAMES or e.role == "owner",
                 "mems": [],
             },
@@ -136,7 +138,15 @@ async def load(session: AsyncSession, tenant_id: str) -> dict[str, Any]:
         if key in seen_rel:
             continue
         seen_rel.add(key)
-        rels.append({"s": str(s), "rel": r.relation, "o": str(o), "mem": str(r.memory_id)})
+        rels.append(
+            {
+                "s": str(s),
+                "rel": r.relation,
+                "o": str(o),
+                "mem": str(r.memory_id),
+                "at": _day(r.created_at),
+            }
+        )
 
     return {
         "questions": await _questions(session, tenant_id),
@@ -551,3 +561,41 @@ async def enrich(session: AsyncSession, tenant_id: str, lm: Any, *, batch: int =
         "memories_read": read,
         "dates_found": dated,
     }
+
+
+async def week_counts(session: AsyncSession, tenant_id: str, since: datetime) -> dict[str, int]:
+    """What the map learned since *since*: new active memories, named links, areas set."""
+    mems = await session.scalar(
+        select(func.count()).where(
+            Memory.tenant_id == tenant_id,
+            Memory.status == "active",
+            Memory.created_at >= since,
+        )
+    )
+    links = await session.scalar(
+        select(func.count()).where(
+            EntityRelation.tenant_id == tenant_id, EntityRelation.created_at >= since
+        )
+    )
+    areas = await session.scalar(
+        select(func.count()).where(
+            Entity.tenant_id == tenant_id,
+            Entity.area_via == "model",
+            Entity.updated_at >= since,
+        )
+    )
+    return {"memories": mems or 0, "links": links or 0, "areas": areas or 0}
+
+
+def week_line(counts: dict[str, int]) -> str | None:
+    """The Sunday brief line (counts only: the brief leaves the machine)."""
+    if not any(counts.values()):
+        return None
+    parts = [
+        f"{counts['memories']} new memories",
+        f"{counts['links']} new links",
+        f"{counts['areas']} things given an area",
+    ]
+    return (
+        f"This week the map learned: {', '.join(parts)}. Check them in Life → Memories → Map → New."
+    )

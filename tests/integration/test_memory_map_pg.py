@@ -65,7 +65,7 @@ async def test_load_merges_names_hides_and_keeps_active_only(world) -> None:
     names = {e["name"]: e for e in data["entities"]}
     assert set(names) == {"mother", "Telmisartan"}  # Amma folded into mother, junk hidden
     assert len(names["mother"]["mems"]) == 2  # m1 + Amma's m2; archived m3 left out
-    assert data["relations"] == [
+    assert [{k: r[k] for k in ("s", "rel", "o", "mem")} for r in data["relations"]] == [
         {"s": str(world["mother"]), "rel": "takes", "o": str(world["med"]), "mem": str(world["m1"])}
     ]
 
@@ -248,3 +248,17 @@ async def test_still_true_pick_and_answers() -> None:
         assert rows[str(end.id)]["until"] == "2026-03-01"
         assert rows[str(yes.id)]["checked"]
         assert sum(q.get("kind") == "still_true" for q in data["questions"]) == 2
+
+
+@skip_on_db_error
+async def test_whats_new_dates_and_week_counts(world) -> None:
+    """AC-10: links and areas carry the day they were set; the week's counts."""
+    async with async_session() as s:
+        data = await memory_map.load(s, world["tenant"])
+        assert all(r["at"] for r in data["relations"])
+        mother = next(e for e in data["entities"] if e["name"] == "mother")
+        assert mother["area_at"]
+        counts = await memory_map.week_counts(
+            s, world["tenant"], datetime.now(UTC) - timedelta(days=7)
+        )
+    assert counts["memories"] == 2 and counts["links"] == 1

@@ -1,11 +1,11 @@
-"""Still true? answers and who is due (services/still_true.py, docs/specs/memory-map.md AC-9)."""
+"""Still true? answers and who is due (AC-9), and the Sunday map line (AC-10)."""
 
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
-from life_graph.services import still_true
+from life_graph.services import memory_map, still_true
 
 
 def test_read_answer() -> None:
@@ -40,3 +40,10 @@ def test_due() -> None:
     future = (today + timedelta(days=90)).isoformat()
     assert not still_true._due(_mem(40, map_when={"from": future}), today)  # a plan
     assert not still_true._due(_mem(40, map_check_asked=today.isoformat()), today)
+
+
+def test_map_week_line_counts_only() -> None:
+    """AC-10: the Sunday brief line carries counts, never memory words."""
+    assert memory_map.week_line({"memories": 0, "links": 0, "areas": 0}) is None
+    line = memory_map.week_line({"memories": 12, "links": 3, "areas": 2})
+    assert line and "12 new memories" in line and "Map → New" in line
