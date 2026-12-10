@@ -164,7 +164,7 @@ async def test_edit_memory_rewords_and_drops_links(world) -> None:
 
 class DatesLM:
     async def chat_local_only(self, messages, **_kw):
-        if "WHEN" in messages[0]["content"]:
+        if "until" in messages[0]["content"]:
             return json.dumps({"from": "2027-05", "until": None})
         return "{}"
 
