@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-10 07:51 UTC` from `master` @ `3a264d9`
+Generated `2026-12-10 08:24 UTC` from `master` @ `7d8f962`
 
 ---
 
@@ -26,7 +26,7 @@ Generated `2026-12-10 07:51 UTC` from `master` @ `3a264d9`
 | Config settings | **495** (prefix `LIFE_GRAPH_`) |
 | Test functions | **8373** in 829 files |
 | Dashboard pages | **23** |
-| Python | 732 files, 214,797 lines |
+| Python | 732 files, 214,798 lines |
 
 ---
 
