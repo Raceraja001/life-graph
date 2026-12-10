@@ -1,6 +1,12 @@
 # Memory map: what comes next (plan)
 
-**Status:** Draft for the owner (2026-12-10). Nothing here is built until the owner approves it.
+**Status:** Approved (2026-12-10). Owner: "go with suggested" — every **Decide** below takes the
+suggested answer: 5 questions, Sunday 07:00, ask again after 6 months; birthdays 14 days ahead,
+notified on the day only; plain search first; weekly "map learned" line in the brief: yes; past
+events never become memories automatically ("Remember this" button); statement file deleted after
+import. Still open: which bank first (Part 6 waits for it). Part 7: port moved to loopback and the
+2 old pairings revoked (undo file kept); the "Map" label needs no translation work, because the
+other UI languages have no Life labels yet and fall back to English.
 Owner, 2026-12-10: "we can plan in-depth points and after planning everything we can do".
 
 Builds on `docs/specs/memory-map.md` (map, areas, named links, questions, coming up, timeline) and
