@@ -8,6 +8,7 @@ POST /memory-map/entities/{id}/merge   the owner says this name is the same thin
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
@@ -29,7 +30,7 @@ class MergeBody(BaseModel):
 
 
 @router.get("", summary="The Memory map: things by life area, their memories and named links")
-async def get_map(tenant_id: str = Depends(get_current_tenant_id)):
+async def get_map(tenant_id: str = Depends(get_current_tenant_id)) -> dict[str, Any]:
     async with async_session() as session:
         return success_response(data=await memory_map.load(session, tenant_id))
 
@@ -37,7 +38,7 @@ async def get_map(tenant_id: str = Depends(get_current_tenant_id)):
 @router.patch("/entities/{entity_id}", summary="Put a thing in a life area (owner's choice)")
 async def set_area(
     entity_id: uuid.UUID, body: AreaBody, tenant_id: str = Depends(get_current_tenant_id)
-):
+) -> dict[str, Any]:
     async with async_session() as session:
         try:
             e = await memory_map.set_area(session, tenant_id, entity_id, body.area)
@@ -52,7 +53,7 @@ async def set_area(
 @router.post("/entities/{entity_id}/merge", summary="Say two names are the same thing")
 async def merge(
     entity_id: uuid.UUID, body: MergeBody, tenant_id: str = Depends(get_current_tenant_id)
-):
+) -> dict[str, Any]:
     async with async_session() as session:
         try:
             e = await memory_map.merge(session, tenant_id, entity_id, body.into)
