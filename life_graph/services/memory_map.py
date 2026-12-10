@@ -47,6 +47,11 @@ AREAS = (
 OWNER_NAMES = frozenset({"raja"})
 #: Memories read for links get this property, so each is read once.
 READ_MARK = "map_links_read"
+#: When a memory's fact happened, started or ended, read by the local model for the timeline
+#: ({"from": "YYYY-MM-DD"|None, "until": ...}). Kept apart from valid_from/valid_until, which
+#: recall uses: a wrong guess here only moves a tick on the map.
+WHEN_KEY = "map_when"
+WHEN_MARK = "map_when_read"
 
 
 def _now() -> datetime:
@@ -59,14 +64,24 @@ async def load(session: AsyncSession, tenant_id: str) -> dict[str, Any]:
     Mentions go to the canonical entity (merged names count as one); hidden things
     are left out; links whose memory is not active are left out.
     """
+    # Active memories, and replaced ones: the timeline shows what was true before.
     mems = (
         await session.execute(
-            select(Memory.id, Memory.content, Memory.created_at, Memory.tags).where(
-                Memory.tenant_id == tenant_id, Memory.status == "active"
-            )
+            select(
+                Memory.id,
+                Memory.content,
+                Memory.created_at,
+                Memory.tags,
+                Memory.status,
+                Memory.valid_from,
+                Memory.valid_until,
+                Memory.superseded_by,
+                Memory.properties,
+            ).where(Memory.tenant_id == tenant_id, Memory.status.in_(["active", "superseded"]))
         )
     ).all()
     active = {m.id for m in mems}
+    saved_at = {m.id: m.created_at for m in mems}
     ents = {
         e.id: e
         for e in (await session.scalars(select(Entity).where(Entity.tenant_id == tenant_id)))
@@ -126,18 +141,52 @@ async def load(session: AsyncSession, tenant_id: str) -> dict[str, Any]:
     return {
         "questions": await _questions(session, tenant_id),
         "coming_up": await _coming_up(session, tenant_id, list(out.values())),
-        "memories": [
-            {
-                "id": str(m.id),
-                "text": m.content,
-                "date": m.created_at.date().isoformat() if m.created_at else "",
-                "tags": list(m.tags or []),
-            }
-            for m in mems
-        ],
+        "memories": [_memory_row(m, saved_at) for m in mems],
         "entities": list(out.values()),
         "relations": rels,
         "areas": list(AREAS),
+    }
+
+
+def _day(value: Any) -> str | None:
+    """'2027-05', '2027' or a datetime → 'YYYY-MM-DD'; anything else → None."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    text = str(value).strip()
+    m = re.fullmatch(r"(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?", text)
+    if not m:
+        return None
+    y, mo, d = int(m.group(1)), int(m.group(2) or 1), int(m.group(3) or 1)
+    if not (1900 <= y <= 2100 and 1 <= mo <= 12 and 1 <= d <= 31):
+        return None
+    return f"{y:04d}-{mo:02d}-{d:02d}"
+
+
+def _memory_row(m: Any, saved_at: dict[uuid.UUID, datetime]) -> dict[str, Any]:
+    """One memory for the map: its words, when it was saved, and when its fact was true.
+
+    ``from``/``until``: the model's reading (properties.map_when) first, else the memory's
+    own valid_from (when it differs from the save day) and valid_until; a replaced memory
+    ends when the one that replaced it was saved.
+    """
+    when = (m.properties or {}).get(WHEN_KEY) or {}
+    saved = m.created_at
+    start = _day(when.get("from"))
+    if start is None and m.valid_from and saved and abs((m.valid_from - saved).days) >= 1:
+        start = _day(m.valid_from)
+    end = _day(when.get("until")) or _day(m.valid_until)
+    if end is None and m.status == "superseded":
+        end = _day(saved_at.get(m.superseded_by)) or _day(saved)
+    return {
+        "id": str(m.id),
+        "text": m.content,
+        "date": saved.date().isoformat() if saved else "",
+        "from": start,
+        "until": end,
+        "status": m.status,
+        "tags": list(m.tags or []),
     }
 
 
@@ -288,7 +337,9 @@ async def edit_memory(
         )
     # No vector: left empty for the re-embed job (workers/reembed.py).
     mem.embedding = vectors[0] if vectors and vectors[0] else None
-    mem.properties = {k: v for k, v in (mem.properties or {}).items() if k != READ_MARK}
+    mem.properties = {
+        k: v for k, v in (mem.properties or {}).items() if k not in (READ_MARK, WHEN_KEY, WHEN_MARK)
+    }
     mem.updated_at = _now()
     for rel in await session.scalars(
         select(EntityRelation).where(
@@ -315,6 +366,16 @@ _LINK_PROMPT = (
     "exactly as written. relation = 1-4 lowercase words, a verb phrase read as 'subject relation "
     "object' (e.g. 'takes', 'works at', 'is from', 'uses', 'part of'). Skip vague or guessed "
     'links. Reply ONLY JSON: {"links": [["subject", "relation", "object"]]} (max 6, may be empty).'
+)
+
+
+_WHEN_PROMPT = (
+    "Read one memory about the owner and say WHEN its fact happened or became true, and when "
+    'it ended, only if the memory says or clearly implies it ("in May 2027", "since 2019", '
+    '"yesterday" counts from the saved day). The date the FACT became true, not dates it '
+    "merely mentions in passing. "
+    "Use YYYY-MM-DD, YYYY-MM or YYYY. A plain fact with no time in it: both null. Never guess. "
+    'Reply ONLY JSON: {"from": "...or null", "until": "...or null"}.'
 )
 
 
@@ -430,4 +491,39 @@ async def enrich(session: AsyncSession, tenant_id: str, lm: Any, *, batch: int =
                         links_added += 1
         mem.properties = {**(mem.properties or {}), READ_MARK: _now().date().isoformat()}
         read += 1
-    return {"areas_set": areas_set, "links_added": links_added, "memories_read": read}
+
+    # 3. Dates for the timeline: when each memory's fact happened, started or ended.
+    dated = 0
+    for mem in await session.scalars(
+        select(Memory)
+        .where(
+            Memory.tenant_id == tenant_id,
+            Memory.status == "active",
+            ~Memory.properties.has_key(WHEN_MARK),
+        )
+        .order_by(Memory.created_at.desc())
+        .limit(batch)
+    ):
+        saved = mem.created_at.date().isoformat() if mem.created_at else _now().date().isoformat()
+        reply = await lm.chat_local_only(
+            messages=[
+                {"role": "system", "content": _WHEN_PROMPT},
+                {"role": "user", "content": f"Saved on: {saved}\nMemory: {mem.content[:1500]}"},
+            ],
+            max_tokens=120,
+        )
+        if not reply:  # model away: try next hour
+            continue
+        got = _json(reply)
+        when = {"from": _day(got.get("from")), "until": _day(got.get("until"))}
+        props = {**(mem.properties or {}), WHEN_MARK: _now().date().isoformat()}
+        if when["from"] or when["until"]:
+            props[WHEN_KEY] = when
+            dated += 1
+        mem.properties = props
+    return {
+        "areas_set": areas_set,
+        "links_added": links_added,
+        "memories_read": read,
+        "dates_found": dated,
+    }

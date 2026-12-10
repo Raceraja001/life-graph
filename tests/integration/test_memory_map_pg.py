@@ -107,7 +107,7 @@ async def test_enrich_sets_missing_areas_reads_each_memory_once(world) -> None:
     assert got["areas_set"] == 1 and got["links_added"] == 0  # the one link exists already
     async with async_session() as s:
         again = await memory_map.enrich(s, world["tenant"], lm)
-    assert again == {"areas_set": 0, "links_added": 0, "memories_read": 0}
+    assert again == {"areas_set": 0, "links_added": 0, "memories_read": 0, "dates_found": 0}
 
 
 @skip_on_db_error
@@ -160,3 +160,36 @@ async def test_edit_memory_rewords_and_drops_links(world) -> None:
     with pytest.raises(ValueError):
         async with async_session() as s:
             await memory_map.edit_memory(s, world["tenant"], world["m1"], "  ", FakeEmbedder())
+
+
+class DatesLM:
+    async def chat_local_only(self, messages, **_kw):
+        if "WHEN" in messages[0]["content"]:
+            return json.dumps({"from": "2027-05", "until": None})
+        return "{}"
+
+
+@skip_on_db_error
+async def test_timeline_dates_and_replaced_memories(world) -> None:
+    async with async_session() as s:
+        got = await memory_map.enrich(s, world["tenant"], DatesLM())
+        old = Memory(tenant_id=world["tenant"], content="Old fact.", status="superseded")
+        s.add(old)
+        await s.flush()
+        old.superseded_by = world["m1"]
+        s.add(MemoryEntity(memory_id=old.id, entity_id=world["mother"], tenant_id=world["tenant"]))
+        await s.commit()
+    assert got["dates_found"] == 2  # both active memories
+    async with async_session() as s:
+        data = await memory_map.load(s, world["tenant"])
+    rows = {m["id"]: m for m in data["memories"]}
+    assert rows[str(world["m1"])]["from"] == "2027-05-01"
+    ended = rows[str(old.id)]
+    assert ended["status"] == "superseded" and ended["until"]  # ends when m1 was saved
+
+
+async def test_day_parses_partial_dates() -> None:
+    assert memory_map._day("2027") == "2027-01-01"
+    assert memory_map._day("2027-5") == "2027-05-01"
+    assert memory_map._day("May 2027") is None
+    assert memory_map._day("1800") is None
