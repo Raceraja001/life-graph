@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from life_graph.api.responses import success_response
 from life_graph.core.tenant import get_current_tenant_id
-from life_graph.services import memory_map
+from life_graph.services import about_you, memory_map
 from life_graph.storage.database import async_session
 
 router = APIRouter(prefix="/memory-map", tags=["memory-map"])
@@ -32,6 +32,9 @@ class MergeBody(BaseModel):
 @router.get("", summary="The Memory map: things by life area, their memories and named links")
 async def get_map(tenant_id: str = Depends(get_current_tenant_id)) -> dict[str, Any]:
     async with async_session() as session:
+        # The about-you bank is added on first use (services/about_you.py); keys never repeat.
+        if await about_you.seed(session, tenant_id):
+            await session.commit()
         return success_response(data=await memory_map.load(session, tenant_id))
 
 
