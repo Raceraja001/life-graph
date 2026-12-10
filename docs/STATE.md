@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-10 11:47 UTC` from `master` @ `71c9bd5`
+Generated `2026-12-10 12:19 UTC` from `master` @ `bf774b1`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-12-10 11:47 UTC` from `master` @ `71c9bd5`
 
 | | |
 |---|---|
-| HTTP operations | **497** across 433 paths, 54 tags |
-| Database tables | **112** |
-| Migrations | **81** (head: `081_entity_areas_relations`) |
+| HTTP operations | **499** across 435 paths, 54 tags |
+| Database tables | **113** |
+| Migrations | **82** (head: `082_yearly_dates`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
 | Scheduled jobs | **49** |
 | Config settings | **495** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8378** in 830 files |
+| Test functions | **8384** in 831 files |
 | Dashboard pages | **23** |
-| Python | 733 files, 215,145 lines |
+| Python | 734 files, 215,618 lines |
 
 ---
 
 ## HTTP API
 
-497 operations, grouped by OpenAPI tag.
+499 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -496,6 +496,17 @@ Generated `2026-12-10 11:47 UTC` from `master` @ `71c9bd5`
 | GET | `/api/v1/design/house-rules` | The owner's house rules (current version) |
 | POST | `/api/v1/design/kits/preview` | Generate the design kit for a seed or a gallery style |
 
+### `memory-map` — 6
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/memory-map` | The Memory map: things by life area, their memories and named links |
+| PATCH | `/api/v1/memory-map/entities/{entity_id}` | Put a thing in a life area (owner's choice) |
+| POST | `/api/v1/memory-map/entities/{entity_id}/merge` | Say two names are the same thing |
+| PATCH | `/api/v1/memory-map/memories/{memory_id}` | Correct a memory's words (re-embedded, links re-read) |
+| PUT | `/api/v1/memory-map/yearly` | Set a birthday or anniversary for a thing (owner's word) |
+| DELETE | `/api/v1/memory-map/yearly/{date_id}` | Remove a wrong birthday or anniversary |
+
 ### `memory-page` — 6
 
 | Method | Path | Summary |
@@ -654,15 +665,6 @@ Generated `2026-12-10 11:47 UTC` from `master` @ `71c9bd5`
 | GET | `/api/v1/memories/{memory_id}/links` | List links for a memory |
 | POST | `/api/v1/memories/{memory_id}/links` | Create a link between two memories |
 
-### `memory-map` — 4
-
-| Method | Path | Summary |
-|---|---|---|
-| GET | `/api/v1/memory-map` | The Memory map: things by life area, their memories and named links |
-| PATCH | `/api/v1/memory-map/entities/{entity_id}` | Put a thing in a life area (owner's choice) |
-| POST | `/api/v1/memory-map/entities/{entity_id}/merge` | Say two names are the same thing |
-| PATCH | `/api/v1/memory-map/memories/{memory_id}` | Correct a memory's words (re-embedded, links re-read) |
-
 ### `multi-modal` — 4
 
 | Method | Path | Summary |
@@ -805,7 +807,7 @@ Generated `2026-12-10 11:47 UTC` from `master` @ `71c9bd5`
 
 ## Database tables
 
-112 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
+113 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
 
 | Table | Columns | Tenant | Created by |
 |---|---:|:---:|---|
@@ -921,6 +923,7 @@ Generated `2026-12-10 11:47 UTC` from `master` @ `71c9bd5`
 | `workflow_step_runs` | 13 | — | `017_agent_networks` |
 | `workflow_steps` | 16 | — | `017_agent_networks` |
 | `workflows` | 11 | ✓ | `017_agent_networks` |
+| `yearly_dates` | 12 | ✓ | `082_yearly_dates` |
 
 ---
 
@@ -1211,9 +1214,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-81 revisions, head `081_entity_areas_relations`.
+82 revisions, head `082_yearly_dates`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks` · `075_skill_catalog` · `076_quality_trends_audits` · `077_product_releases` · `078_site_flows` · `079_topic_findings_library` · `080_tool_facts` · `081_entity_areas_relations`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks` · `075_skill_catalog` · `076_quality_trends_audits` · `077_product_releases` · `078_site_flows` · `079_topic_findings_library` · `080_tool_facts` · `081_entity_areas_relations` · `082_yearly_dates`
 
 ---
 
@@ -1223,10 +1226,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 654 | 7254 |
-| `tests/integration/` | 175 | 1112 |
+| `tests/unit/` | 655 | 7258 |
+| `tests/integration/` | 175 | 1114 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **830** | **8378** |
+| **total** | **831** | **8384** |
 
 ---
 
