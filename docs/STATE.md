@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-10 05:46 UTC` from `master` @ `bd9f8f8`
+Generated `2026-12-10 06:20 UTC` from `master` @ `753f7bd`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-12-10 05:46 UTC` from `master` @ `bd9f8f8`
 
 | | |
 |---|---|
-| HTTP operations | **493** across 429 paths, 53 tags |
+| HTTP operations | **496** across 432 paths, 54 tags |
 | Database tables | **112** |
 | Migrations | **81** (head: `081_entity_areas_relations`) |
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
-| Scheduled jobs | **47** |
+| Scheduled jobs | **48** |
 | Config settings | **495** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8366** in 828 files |
+| Test functions | **8369** in 829 files |
 | Dashboard pages | **23** |
-| Python | 729 files, 214,142 lines |
+| Python | 732 files, 214,549 lines |
 
 ---
 
 ## HTTP API
 
-493 operations, grouped by OpenAPI tag.
+496 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -724,6 +724,14 @@ Generated `2026-12-10 05:46 UTC` from `master` @ `bd9f8f8`
 | POST | `/api/v1/interview/{question_id}/answer` | Answer an interview question |
 | POST | `/api/v1/interview/{question_id}/skip` | Skip an interview question |
 
+### `memory-map` — 3
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/memory-map` | The Memory map: things by life area, their memories and named links |
+| PATCH | `/api/v1/memory-map/entities/{entity_id}` | Put a thing in a life area (owner's choice) |
+| POST | `/api/v1/memory-map/entities/{entity_id}/merge` | Say two names are the same thing |
+
 ### `shared-context` — 3
 
 | Method | Path | Summary |
@@ -1058,7 +1066,7 @@ Generated `2026-12-10 05:46 UTC` from `master` @ `bd9f8f8`
 
 ## Scheduled jobs
 
-47 ARQ cron jobs (times are UTC).
+48 ARQ cron jobs (times are UTC).
 
 | Job | Schedule | Function |
 |---|---|---|
@@ -1072,6 +1080,7 @@ Generated `2026-12-10 05:46 UTC` from `master` @ `bd9f8f8`
 | `deliver_queued_watcher_notifications` | daily at (settings.brief_hour_utc - 1) % 24:40 | `life_graph.workers.watcher_queue.deliver_queued_watcher_notifications` |
 | `distill_idle_conversations` | every 15 min | `life_graph.workers.distill.distill_idle_conversations` |
 | `draft_review_lessons` | 05:10 | `life_graph.workers.review_lessons.draft_review_lessons` |
+| `enrich_memory_map` | hourly at :33 | `life_graph.workers.memory_map.enrich_memory_map` |
 | `failure_pattern_mining` | 02:30 | `life_graph.workers.tasks.failure_pattern_mining` |
 | `poll_pr_feedback` | hourly at :02,:07,:12,:17,:22,:27,:32,:37,:42,:47,:52,:57 | `life_graph.workers.tasks.poll_pr_feedback` |
 | `purge_connector_items` | 04:40 | `life_graph.workers.tasks.purge_connector_items` |
@@ -1213,9 +1222,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | Suite | Files | Functions |
 |---|---:|---:|
 | `tests/unit/` | 653 | 7251 |
-| `tests/integration/` | 174 | 1103 |
+| `tests/integration/` | 175 | 1106 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **828** | **8366** |
+| **total** | **829** | **8369** |
 
 ---
 
