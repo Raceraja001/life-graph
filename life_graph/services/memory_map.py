@@ -1,0 +1,309 @@
+"""The Memory map: who and what the owner's memories mention, by life area, and how they link.
+
+docs/specs/memory-map.md. The page (life-graph-ui ``/memories/map``) reads
+:func:`load`; the owner moves a thing to another area (:func:`set_area`) or says
+two names are one thing (:func:`merge`). :func:`enrich` runs hourly in the
+worker: the local model gives new things an area and reads named links out of
+new memories. Everything stays on this machine (``chat_local_only``).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import select
+
+from life_graph.models.assistant import Entity, EntityRelation, MemoryEntity
+from life_graph.models.db import Memory
+
+if TYPE_CHECKING:
+    import uuid
+
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
+
+#: Life areas first, then hobby and the factory ones; "hidden" keeps a thing off the map.
+AREAS = (
+    "about_you",
+    "family",
+    "health",
+    "money",
+    "places",
+    "work",
+    "hobby",
+    "projects",
+    "tools",
+    "hidden",
+)
+#: The name the owner's own entity has; on the map it is "You".
+OWNER_NAMES = frozenset({"raja"})
+#: Memories read for links get this property, so each is read once.
+READ_MARK = "map_links_read"
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+async def load(session: AsyncSession, tenant_id: str) -> dict[str, Any]:
+    """The whole map for one tenant: active memories, things with their area, named links.
+
+    Mentions go to the canonical entity (merged names count as one); hidden things
+    are left out; links whose memory is not active are left out.
+    """
+    mems = (
+        await session.execute(
+            select(Memory.id, Memory.content, Memory.created_at, Memory.tags).where(
+                Memory.tenant_id == tenant_id, Memory.status == "active"
+            )
+        )
+    ).all()
+    active = {m.id for m in mems}
+    ents = {
+        e.id: e
+        for e in (await session.scalars(select(Entity).where(Entity.tenant_id == tenant_id)))
+    }
+
+    def root(e: Entity) -> Entity:
+        seen = set()
+        while e.canonical_id and e.canonical_id in ents and e.id not in seen:
+            seen.add(e.id)
+            e = ents[e.canonical_id]
+        return e
+
+    out: dict[uuid.UUID, dict[str, Any]] = {}
+    links = (
+        await session.execute(
+            select(MemoryEntity.memory_id, MemoryEntity.entity_id).where(
+                MemoryEntity.tenant_id == tenant_id
+            )
+        )
+    ).all()
+    for mid, eid in links:
+        if mid not in active or eid not in ents:
+            continue
+        e = root(ents[eid])
+        if e.area == "hidden":
+            continue
+        row = out.setdefault(
+            e.id,
+            {
+                "id": str(e.id),
+                "name": e.name,
+                "area": e.area,
+                "area_via": e.area_via,
+                "owner": e.key in OWNER_NAMES or e.role == "owner",
+                "mems": [],
+            },
+        )
+        if str(mid) not in row["mems"]:
+            row["mems"].append(str(mid))
+
+    rels = []
+    seen_rel = set()
+    for r in await session.scalars(
+        select(EntityRelation).where(EntityRelation.tenant_id == tenant_id)
+    ):
+        if r.memory_id not in active or r.subject_id not in ents or r.object_id not in ents:
+            continue
+        s, o = root(ents[r.subject_id]).id, root(ents[r.object_id]).id
+        if s not in out or o not in out or s == o:
+            continue
+        key = (s, r.relation, o)
+        if key in seen_rel:
+            continue
+        seen_rel.add(key)
+        rels.append({"s": str(s), "rel": r.relation, "o": str(o), "mem": str(r.memory_id)})
+
+    return {
+        "memories": [
+            {
+                "id": str(m.id),
+                "text": m.content,
+                "date": m.created_at.date().isoformat() if m.created_at else "",
+                "tags": list(m.tags or []),
+            }
+            for m in mems
+        ],
+        "entities": list(out.values()),
+        "relations": rels,
+        "areas": list(AREAS),
+    }
+
+
+async def _entity(session: AsyncSession, tenant_id: str, entity_id: uuid.UUID) -> Entity:
+    e = await session.scalar(
+        select(Entity).where(Entity.tenant_id == tenant_id, Entity.id == entity_id)
+    )
+    if e is None:
+        raise LookupError("no such thing")
+    return e
+
+
+async def set_area(
+    session: AsyncSession, tenant_id: str, entity_id: uuid.UUID, area: str
+) -> Entity:
+    """The owner puts a thing in an area ("hidden" takes it off the map). The model never changes it again."""
+    if area not in AREAS:
+        raise ValueError(f"area must be one of {', '.join(AREAS)}")
+    e = await _entity(session, tenant_id, entity_id)
+    e.area, e.area_via, e.updated_at = area, "owner", _now()
+    return e
+
+
+async def merge(
+    session: AsyncSession, tenant_id: str, entity_id: uuid.UUID, into_id: uuid.UUID
+) -> Entity:
+    """The owner says *entity_id* is another name for *into_id* (entities.canonical_id)."""
+    e = await _entity(session, tenant_id, entity_id)
+    target = await _entity(session, tenant_id, into_id)
+    seen = {e.id}
+    while target.canonical_id:  # merge into the end of the chain, never into a loop
+        if target.canonical_id in seen:
+            raise ValueError("that would make a loop")
+        seen.add(target.id)
+        target = await _entity(session, tenant_id, target.canonical_id)
+    if target.id == e.id:
+        raise ValueError("cannot merge a thing into itself")
+    e.canonical_id, e.alias_via = target.id, "approved"
+    e.alias_evidence, e.updated_at = "owner, on the Memory map", _now()
+    return e
+
+
+# ── Hourly enrichment (local model) ──────────────────────────────
+
+_AREA_PROMPT = (
+    "Put each name from the owner's personal memory graph into one life area: "
+    "about_you (the owner's own traits, languages, habits), family (people in the family and "
+    "their things), health, money (banks, loans, bills, vehicles, insurance), places, work "
+    "(employer, job, colleagues, work projects), hobby (stories, history, lore, games), "
+    "projects (the owner's own apps and repos), tools (software, AI models, devices). "
+    'Reply ONLY JSON: {"areas": {"<name>": "<area>"}}.'
+)
+_LINK_PROMPT = (
+    "You read one memory about the owner and the names linked to it. List the direct "
+    "relationships between those names that the memory states. Use ONLY names from the list, "
+    "exactly as written. relation = 1-4 lowercase words, a verb phrase read as 'subject relation "
+    "object' (e.g. 'takes', 'works at', 'is from', 'uses', 'part of'). Skip vague or guessed "
+    'links. Reply ONLY JSON: {"links": [["subject", "relation", "object"]]} (max 6, may be empty).'
+)
+
+
+def _json(text: str) -> dict[str, Any]:
+    m = re.search(r"\{.*\}", text or "", re.S)
+    if not m:
+        return {}
+    try:
+        data = json.loads(m.group(0))
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+async def enrich(session: AsyncSession, tenant_id: str, lm: Any, *, batch: int = 20) -> dict:
+    """Areas for things that have none, named links for memories not read yet.
+
+    *lm* has ``chat_local_only(messages=..., ...)`` (services/llm/client.py). An area
+    the owner chose is never touched. Returns counts.
+    """
+    areas_set = links_added = read = 0
+    # 1. Things with no area that an active memory mentions.
+    todo = list(
+        await session.scalars(
+            select(Entity)
+            .join(MemoryEntity, MemoryEntity.entity_id == Entity.id)
+            .join(Memory, Memory.id == MemoryEntity.memory_id)
+            .where(
+                Entity.tenant_id == tenant_id,
+                Entity.area.is_(None),
+                Entity.canonical_id.is_(None),
+                Memory.status == "active",
+            )
+            .distinct()
+            .limit(40)
+        )
+    )
+    todo = [e for e in todo if e.key not in OWNER_NAMES and e.role != "owner"]
+    if todo:
+        reply = await lm.chat_local_only(
+            messages=[
+                {"role": "system", "content": _AREA_PROMPT},
+                {"role": "user", "content": json.dumps([e.name for e in todo])},
+            ],
+            max_tokens=1500,
+        )
+        got = _json(reply).get("areas") or {}
+        for e in todo:
+            area = got.get(e.name)
+            if area in AREAS and area != "hidden":
+                e.area, e.area_via, e.updated_at = area, "model", _now()
+                areas_set += 1
+
+    # 2. Named links: active memories mentioning 2+ things, not read before.
+    mems = list(
+        await session.scalars(
+            select(Memory)
+            .where(
+                Memory.tenant_id == tenant_id,
+                Memory.status == "active",
+                ~Memory.properties.has_key(READ_MARK),
+            )
+            .order_by(Memory.created_at.desc())
+            .limit(batch)
+        )
+    )
+    for mem in mems:
+        rows = (
+            await session.execute(
+                select(Entity.id, Entity.name)
+                .join(MemoryEntity, MemoryEntity.entity_id == Entity.id)
+                .where(MemoryEntity.memory_id == mem.id)
+            )
+        ).all()
+        names = {name: eid for eid, name in rows}
+        if len(names) >= 2:
+            reply = await lm.chat_local_only(
+                messages=[
+                    {"role": "system", "content": _LINK_PROMPT},
+                    {
+                        "role": "user",
+                        "content": f"Memory: {mem.content[:1500]}\nNames: {json.dumps(list(names))}",
+                    },
+                ],
+                max_tokens=400,
+            )
+            if not reply:  # model away: leave it unread, try next hour
+                continue
+            for item in _json(reply).get("links") or []:
+                if not (isinstance(item, list) and len(item) == 3):
+                    continue
+                s, rel, o = item
+                rel = re.sub(r"\s+", " ", str(rel).strip().lower())[:60]
+                if s in names and o in names and s != o and rel:
+                    exists = await session.scalar(
+                        select(EntityRelation.id).where(
+                            EntityRelation.subject_id == names[s],
+                            EntityRelation.relation == rel,
+                            EntityRelation.object_id == names[o],
+                            EntityRelation.memory_id == mem.id,
+                        )
+                    )
+                    if not exists:
+                        session.add(
+                            EntityRelation(
+                                tenant_id=tenant_id,
+                                subject_id=names[s],
+                                relation=rel,
+                                object_id=names[o],
+                                memory_id=mem.id,
+                            )
+                        )
+                        links_added += 1
+        mem.properties = {**(mem.properties or {}), READ_MARK: _now().date().isoformat()}
+        read += 1
+    return {"areas_set": areas_set, "links_added": links_added, "memories_read": read}

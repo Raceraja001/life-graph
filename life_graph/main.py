@@ -847,6 +847,7 @@ if settings.is_full_profile:
     from life_graph.api import judgment as judgment_api
     from life_graph.api import kernel as kernel_api
     from life_graph.api import llm_offers as llm_offers_api
+    from life_graph.api import memory_map as memory_map_api
     from life_graph.api import model_health as model_health_api
     from life_graph.api import morning_report as morning_report_api
     from life_graph.api import observability as observability_api
@@ -888,6 +889,7 @@ if settings.is_full_profile:
     v1_router.include_router(internal_sync_api.router)
     v1_router.include_router(autonomy_router)
     v1_router.include_router(interview_api.router)
+    v1_router.include_router(memory_map_api.router)
     v1_router.include_router(brief_api.router)
     v1_router.include_router(judgment_api.router)
     v1_router.include_router(connectors_api.router)
