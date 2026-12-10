@@ -89,3 +89,11 @@ the move and it rolls back. Rare; fix if it happens.
   with `PUT /memory-map/yearly` and removes a wrong one with `DELETE /memory-map/yearly/{id}`.
   MOVE in `scripts/move_tenant_data.py` (`entity_id`, `memory_id` repointed).
   `services/yearly_dates.py`; tests `tests/unit/test_yearly_dates.py`, `test_memory_map_pg.py`.
+
+## Calendar on the map (owner, 2026-12-10; plan part 5)
+
+- AC-12 The map returns `events`: calendar events (connectors, `events_between`) from 180 days back
+  to 30 days ahead, each tied to the things its title, place or people name; the next 30 days also
+  go to `coming_up` (`kind: "event"`). Events never become memories by themselves; the page's
+  "Remember this" sends one event to the capture spine (`POST /capture/`, surface `memory_map`) only
+  when the owner asks. Nothing shows until a calendar is connected (Settings → Calendar & email).

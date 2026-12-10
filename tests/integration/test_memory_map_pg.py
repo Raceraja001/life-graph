@@ -11,6 +11,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from life_graph.connectors.models import ConnectorAccount, ConnectorItem
 from life_graph.main import app
 from life_graph.models.assistant import Entity, EntityRelation, MemoryEntity
 from life_graph.models.db import InterviewQuestion, Memory
@@ -303,3 +304,41 @@ async def test_yearly_dates_read_set_and_shown(world) -> None:
         r = await c.delete(f"/api/v1/memory-map/yearly/{row['id']}")
         assert r.status_code == 200
         assert (await c.get("/api/v1/memory-map")).json()["data"]["yearly"] == []
+
+
+@skip_on_db_error
+async def test_calendar_events_on_the_map(world) -> None:
+    """AC-12: events in the window, tied to the things they name; upcoming ones in coming up."""
+    tenant = world["tenant"]
+    now = datetime.now(UTC)
+    async with async_session() as s:
+        acc = ConnectorAccount(
+            tenant_id=tenant,
+            connector="calendar",
+            account_key="ics",
+            display_name="Calendar",
+            auth_method="app_password",
+        )
+        s.add(acc)
+        await s.flush()
+        for days, title in ((3, "Take mother to the clinic"), (-20, "Dinner"), (90, "Far off")):
+            s.add(
+                ConnectorItem(
+                    tenant_id=tenant,
+                    account_id=acc.id,
+                    kind="event",
+                    external_id=f"e{days}",
+                    direction="none",
+                    title=title,
+                    starts_at=now + timedelta(days=days),
+                    trust_tier="owner",
+                    occurred_at=now + timedelta(days=days),
+                )
+            )
+        await s.commit()
+        data = await memory_map.load(s, tenant)
+    titles = {e["text"]: e for e in data["events"]}
+    assert set(titles) == {"Take mother to the clinic", "Dinner"}  # 90 days ahead is out
+    assert titles["Take mother to the clinic"]["things"] == [str(world["mother"])]
+    coming = [c["text"] for c in data["coming_up"] if c["kind"] == "event"]
+    assert coming == ["Take mother to the clinic"]
