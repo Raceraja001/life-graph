@@ -406,6 +406,26 @@ async def paid_since(
     return None
 
 
+# A prepaid recharge is not a debt: once its date passes, the plan has either
+# been recharged or lapsed, and nagging about it helps nobody.
+_PREPAID = re.compile(r"(?i)\b(prepaid|recharge)\b")
+
+
+def _payee_group(payee: str) -> tuple:
+    return tuple(sorted(payee_key(payee))) or (payee.lower(),)
+
+
+def still_due(bill: dict[str, Any], today: date) -> bool:
+    """Whether an open bill with a due date belongs in the due list today."""
+    d = date.fromisoformat(bill["due"])
+    if bill["kind"] != "bill":
+        return d >= today  # a renewal date that has passed is done
+    if d > today + timedelta(days=BILL_AHEAD_DAYS):
+        return False
+    # Past due: autopay means paid; a prepaid plan was recharged or has lapsed.
+    return not (d < today and (bill.get("autopay") or _PREPAID.search(bill.get("payee") or "")))
+
+
 async def bills_due(session: AsyncSession, tenant_id: str, today: date) -> list[dict[str, Any]]:
     """Open bills overdue (up to a week) or due within a week, and renewals within two.
 
@@ -439,15 +459,9 @@ async def bills_due(session: AsyncSession, tenant_id: str, today: date) -> list[
     for item, account in rows:
         row = _as_dict(item, account)
         bill = row["flags"]["bill"]
-        d = date.fromisoformat(bill["due"])
-        if bill["kind"] == "bill":
-            if d > today + timedelta(days=BILL_AHEAD_DAYS):
-                continue
-            if bill.get("autopay") and d < today:
-                continue  # autopay: past due means paid
-        elif d < today:
-            continue  # a renewal date that has passed is done
-        key = (tuple(sorted(payee_key(bill["payee"]))) or (bill["payee"].lower(),), bill["due"])
+        if not still_due(bill, today):
+            continue
+        key = (_payee_group(bill["payee"]), bill["due"])
         if key in groups:
             groups[key]["email_count"] += 1
             continue

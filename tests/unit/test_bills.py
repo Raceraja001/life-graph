@@ -291,3 +291,28 @@ def test_bill_intent():
     assert wants_bills("what bills are due this week?")
     assert wants_bills("when does my insurance renew")
     assert not wants_bills("write a poem about rain")
+
+
+def test_still_due_drops_past_prepaid_recharges() -> None:
+    from datetime import date
+
+    from life_graph.connectors.bills import still_due
+
+    today = date(2026, 12, 10)
+
+    def bill(payee: str, due: str, **kw) -> dict:
+        return {"kind": "bill", "payee": payee, "due": due, "autopay": False, **kw}
+
+    # Amazon Pay's "recharge due today" reminders: once the date passes they are noise.
+    assert not still_due(bill("prepaid mobile recharge", "2026-12-05"), today)
+    assert not still_due(bill("Prepaid Recharge", "2026-12-09"), today)
+    # ...but a recharge due today or soon is still worth a reminder.
+    assert still_due(bill("prepaid mobile recharge", "2026-12-10"), today)
+    assert still_due(bill("prepaid mobile recharge", "2026-12-14"), today)
+    # A real overdue bill stays listed; an autopay one is taken as paid.
+    assert still_due(bill("TNEB electricity", "2026-12-05"), today)
+    assert not still_due(bill("HDFC credit card", "2026-12-05", autopay=True), today)
+    # Too far ahead for a bill; renewals look two weeks ahead and drop once past.
+    assert not still_due(bill("TNEB electricity", "2026-12-20"), today)
+    assert still_due({"kind": "renewal", "payee": "YouTube", "due": "2026-12-20"}, today)
+    assert not still_due({"kind": "renewal", "payee": "YouTube", "due": "2026-12-09"}, today)
