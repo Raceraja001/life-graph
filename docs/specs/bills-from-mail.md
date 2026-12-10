@@ -61,6 +61,7 @@
 | Same bill, several emails | Grouped by payee and due date: a statement plus two reminders show as one line | Less noise. |
 | Paid | Three ways: a later **payment-confirmation** email from the same payee within 45 days, **Mark paid**, or **Dismiss**. **Remind me** creates a reminder, as for promises. | Closes itself when the confirmation arrives. |
 | Autopay | Bills that say auto-debit or auto-renew show as "autopay" and never as overdue | Keeps these as information, not tasks. |
+| Prepaid recharge | A "recharge due" reminder (prepaid mobile or DTH) is listed until its date, never as overdue | Once the date passes, the plan was recharged or has lapsed; there is no debt to chase. Amazon Pay sends several such reminders a week. |
 | What cloud models see | **Payee, type and due date; never the amount** ("HDFC credit card bill due Fri"). A global switch reduces this to counts ("2 bills due this week"). | Amounts and account numbers are the sensitive part. The payee is usually harmless and makes the line useful. |
 | Existing mail | A one-time **re-scan** of the last 60 days of transactional and sensitive mail, in the background on the local model | Mail summarised before this change has no bill fields. |
 
