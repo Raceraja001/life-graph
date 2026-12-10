@@ -44,3 +44,14 @@ Tests: `tests/integration/test_memory_map_pg.py`.
 
 Folding two entities in a tenant move can make two identical links; the unique index then refuses
 the move and it rolls back. Rare; fix if it happens.
+
+## Timeline (owner, 2026-12-10)
+
+- AC-7 Each memory on the map carries `date` (saved), `from` and `until` (when its fact was true)
+  and `status`. Replaced (`superseded`) memories are included and end when the memory that replaced
+  them was saved, so the page can show the map as it was on any day.
+- AC-8 The hourly job reads `from`/`until` out of each active memory once (local model; YYYY,
+  YYYY-MM or YYYY-MM-DD; null when the memory gives no time) into `properties.map_when`. It never
+  writes `valid_from`/`valid_until`, which recall uses: a wrong guess only moves a tick on the map.
+  Correcting a memory clears its dates so they are read again.
+
