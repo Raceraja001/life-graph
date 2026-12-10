@@ -33,6 +33,7 @@ from life_graph.models.db import (
     InterviewQuestion,
     KnowledgeGap,
 )
+from life_graph.services import still_true
 from life_graph.services.about_you import capture_text
 from life_graph.services.capture import CaptureService
 from life_graph.services.outcome_resolver import OutcomeResolver
@@ -294,16 +295,21 @@ class InterviewService:
         content = answer
         if q.origin == "about_you":
             content = capture_text(q.question, answer)
-        capture = await capture_svc.ingest(
-            tenant_id=tenant_id,
-            surface="interview_answer",
-            content=content,
-            properties={
-                "question_id": str(question_id),
-                "origin": q.origin,
-                "origin_ref": q.origin_ref,
-            },
-        )
+        elif q.origin == still_true.ORIGIN:
+            # "yes" / "ended" change the memory itself; only a new fact is captured.
+            content = await still_true.apply(self.session, tenant_id, q, answer)
+        capture = None
+        if content:
+            capture = await capture_svc.ingest(
+                tenant_id=tenant_id,
+                surface="interview_answer",
+                content=content,
+                properties={
+                    "question_id": str(question_id),
+                    "origin": q.origin,
+                    "origin_ref": q.origin_ref,
+                },
+            )
 
         if q.status == "expired":
             # Persist the capture despite the error — the API layer's
@@ -312,7 +318,7 @@ class InterviewService:
             raise ExpiredQuestionError(f"Question {question_id} expired; answer captured anyway")
 
         q.answer = answer
-        q.answer_capture_id = capture.id
+        q.answer_capture_id = capture.id if capture else None
         q.status = "answered"
         await self._route_to_origin(tenant_id, q, answer)
 

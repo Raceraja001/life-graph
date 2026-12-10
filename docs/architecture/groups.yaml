@@ -327,6 +327,7 @@ modules:
   life_graph.services.interview: life
   life_graph.services.memory_map: life
   life_graph.services.about_you: life
+  life_graph.services.still_true: life
   life_graph.services.judgment: life
   life_graph.services.lead: base        # which model and tools a run gets (LLM routing)
   life_graph.services.mcp_bridge: base

@@ -21,7 +21,7 @@ from sqlalchemy import select
 from life_graph.connectors.bills import bills_due
 from life_graph.models.assistant import Entity, EntityRelation, MemoryEntity
 from life_graph.models.db import Intention, InterviewQuestion, Memory
-from life_graph.services import about_you
+from life_graph.services import about_you, still_true
 
 if TYPE_CHECKING:
     import uuid
@@ -176,7 +176,9 @@ def _memory_row(m: Any, saved_at: dict[uuid.UUID, datetime]) -> dict[str, Any]:
     start = _day(when.get("from"))
     if start is None and m.valid_from and saved and abs((m.valid_from - saved).days) >= 1:
         start = _day(m.valid_from)
-    end = _day(when.get("until")) or _day(m.valid_until)
+    props = m.properties or {}
+    end = _day(props.get(still_true.OWNER_UNTIL_KEY)) or _day(when.get("until"))
+    end = end or _day(m.valid_until)
     if end is None and m.status == "superseded":
         end = _day(saved_at.get(m.superseded_by)) or _day(saved)
     return {
@@ -187,11 +189,12 @@ def _memory_row(m: Any, saved_at: dict[uuid.UUID, datetime]) -> dict[str, Any]:
         "until": end,
         "status": m.status,
         "tags": list(m.tags or []),
+        "checked": props.get(still_true.CHECKED_KEY),
     }
 
 
 async def _questions(session: AsyncSession, tenant_id: str) -> list[dict[str, Any]]:
-    """Open about-you questions with their life area: the map shows them on thin areas."""
+    """Open about-you questions with their life area, then the open "still true?" checks."""
     rows = await session.scalars(
         select(InterviewQuestion)
         .where(
@@ -201,10 +204,30 @@ async def _questions(session: AsyncSession, tenant_id: str) -> list[dict[str, An
         )
         .order_by(InterviewQuestion.priority.desc())
     )
-    return [
+    out = [
         {"id": str(q.id), "question": q.question, "area": (q.origin_ref or {}).get("area")}
         for q in rows
     ]
+    # "Still true?" checks: the page puts each by its memory's things.
+    for q in await session.scalars(
+        select(InterviewQuestion)
+        .where(
+            InterviewQuestion.tenant_id == tenant_id,
+            InterviewQuestion.origin == still_true.ORIGIN,
+            InterviewQuestion.status.in_(["pending", "asked"]),
+        )
+        .order_by(InterviewQuestion.created_at)
+    ):
+        out.append(
+            {
+                "id": str(q.id),
+                "question": q.question,
+                "area": None,
+                "kind": "still_true",
+                "memory_id": (q.origin_ref or {}).get("memory_id"),
+            }
+        )
+    return out
 
 
 def _mentions(text: str, things: list[dict[str, Any]]) -> list[str]:

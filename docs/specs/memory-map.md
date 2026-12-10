@@ -55,3 +55,17 @@ the move and it rolls back. Rare; fix if it happens.
   writes `valid_from`/`valid_until`, which recall uses: a wrong guess only moves a tick on the map.
   Correcting a memory clears its dates so they are read again.
 
+
+## Still true? (owner, 2026-12-10; plan docs/plans/2026-12-10-memory-map-next.md part 1)
+
+- AC-9 Hourly, the local model marks each active memory once as a fact that can change or a fixed
+  one (`properties.map_changes`). Every Sunday 07:00 IST the worker tops the open "still true?"
+  questions up to 5 (interview questions, origin `still_true`, 7-day expiry): changeable facts saved
+  30+ days ago, not a future plan, not ended, not confirmed in the last 6 months, not asked in the
+  last 60 days, oldest first. Answers (`/interview/{id}/answer`, so the brief, the phone and the map
+  all work): "yes" sets `properties.map_checked`; "ended"/"no" (optionally "ended 2026-03") sets
+  `properties.owner_until` and `valid_until` (the owner's word, so recall may use it); anything else
+  is the new fact, captured with the old one quoted, and the old memory ends today. Only that last
+  kind makes a capture. The map shows a memory's owner end date before the model's guess, a
+  `checked` day, and the open checks in `questions` (`kind: "still_true"`, `memory_id`).
+  `services/still_true.py`; tests `tests/unit/test_still_true.py`, `test_memory_map_pg.py`.
