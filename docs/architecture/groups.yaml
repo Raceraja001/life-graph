@@ -324,6 +324,7 @@ modules:
   life_graph.services.impact: life
   life_graph.services.intentions: life
   life_graph.services.interview: life
+  life_graph.services.about_you: life
   life_graph.services.judgment: life
   life_graph.services.lead: base        # which model and tools a run gets (LLM routing)
   life_graph.services.mcp_bridge: base
@@ -393,6 +394,7 @@ modules:
   life_graph.tools.memory_search: life
   life_graph.tools.registry: base
   life_graph.tools.reminders: life
+  life_graph.tools.about_you: life
   life_graph.tools.run_tests: factory
   life_graph.tools.run_tests_mcp: factory
   life_graph.tools.schedules: life

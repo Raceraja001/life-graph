@@ -10,6 +10,10 @@ origins in priority order:
 3. ``drift``              — stated intentions with no observed progress in 14 days
 4. ``reflection``         — completed kernel tasks that overran their budget >2x
 
+``about_you`` questions (services/about_you.py) are seeded, not generated,
+never expire, and are taken by Jarvis when the owner wants to talk
+(tools/about_you.py); the brief may still carry one after the four above.
+
 Operates on a caller-provided ``AsyncSession``; the caller commits.
 """
 
@@ -29,6 +33,7 @@ from life_graph.models.db import (
     InterviewQuestion,
     KnowledgeGap,
 )
+from life_graph.services.about_you import capture_text
 from life_graph.services.capture import CaptureService
 from life_graph.services.outcome_resolver import OutcomeResolver
 
@@ -285,10 +290,14 @@ class InterviewService:
         """
         q = await self._get(tenant_id, question_id)
         capture_svc = CaptureService(self.session, self.event_bus)
+        # An about-you answer ("Priya") only means something with its question.
+        content = answer
+        if q.origin == "about_you":
+            content = capture_text(q.question, answer)
         capture = await capture_svc.ingest(
             tenant_id=tenant_id,
             surface="interview_answer",
-            content=answer,
+            content=content,
             properties={
                 "question_id": str(question_id),
                 "origin": q.origin,

@@ -193,7 +193,7 @@ class InterviewQuestion(Base):
     origin: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
-        doc="Why this question was generated: outcome_resolution, knowledge_gap, drift, reflection",
+        doc="Why this question was generated: outcome_resolution, knowledge_gap, drift, reflection, about_you",
     )
     origin_ref: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
 
