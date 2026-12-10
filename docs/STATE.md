@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-10 08:24 UTC` from `master` @ `7d8f962`
+Generated `2026-12-10 11:47 UTC` from `master` @ `71c9bd5`
 
 ---
 
@@ -22,11 +22,11 @@ Generated `2026-12-10 08:24 UTC` from `master` @ `7d8f962`
 | Event types | **96** |
 | Built-in personas | **13** |
 | Agent tools | **15** |
-| Scheduled jobs | **48** |
+| Scheduled jobs | **49** |
 | Config settings | **495** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8373** in 829 files |
+| Test functions | **8378** in 830 files |
 | Dashboard pages | **23** |
-| Python | 732 files, 214,798 lines |
+| Python | 733 files, 215,145 lines |
 
 ---
 
@@ -1067,7 +1067,7 @@ Generated `2026-12-10 08:24 UTC` from `master` @ `7d8f962`
 
 ## Scheduled jobs
 
-48 ARQ cron jobs (times are UTC).
+49 ARQ cron jobs (times are UTC).
 
 | Job | Schedule | Function |
 |---|---|---|
@@ -1083,6 +1083,7 @@ Generated `2026-12-10 08:24 UTC` from `master` @ `7d8f962`
 | `draft_review_lessons` | 05:10 | `life_graph.workers.review_lessons.draft_review_lessons` |
 | `enrich_memory_map` | hourly at :33 | `life_graph.workers.memory_map.enrich_memory_map` |
 | `failure_pattern_mining` | 02:30 | `life_graph.workers.tasks.failure_pattern_mining` |
+| `pick_still_true` | Sun 01:30 | `life_graph.workers.memory_map.pick_still_true` |
 | `poll_pr_feedback` | hourly at :02,:07,:12,:17,:22,:27,:32,:37,:42,:47,:52,:57 | `life_graph.workers.tasks.poll_pr_feedback` |
 | `purge_connector_items` | 04:40 | `life_graph.workers.tasks.purge_connector_items` |
 | `purge_telegram_pairing_codes` | 04:30 | `life_graph.workers.telegram.purge_telegram_pairing_codes` |
@@ -1222,10 +1223,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 653 | 7251 |
-| `tests/integration/` | 175 | 1110 |
+| `tests/unit/` | 654 | 7254 |
+| `tests/integration/` | 175 | 1112 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **829** | **8373** |
+| **total** | **830** | **8378** |
 
 ---
 
