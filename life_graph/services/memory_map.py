@@ -370,11 +370,12 @@ _LINK_PROMPT = (
 
 
 _WHEN_PROMPT = (
-    "Read one memory about the owner and say WHEN its fact happened or became true, and when "
-    'it ended, only if the memory says or clearly implies it ("in May 2027", "since 2019", '
-    '"yesterday" counts from the saved day). The date the FACT became true, not dates it '
-    "merely mentions in passing. "
-    "Use YYYY-MM-DD, YYYY-MM or YYYY. A plain fact with no time in it: both null. Never guess. "
+    "Read one memory about the owner and give the dates of what it describes, only when the "
+    "memory says or clearly implies them; never guess. from = when it happened, began or will "
+    'happen (a plan: "will join LKG in May 2027" -> 2027-05; "since 2019" -> 2019; "yesterday" '
+    "counts from the saved day). until = only when the memory says it ended or will end; anything "
+    "still true or ongoing (skills, years of experience, relations, ages) has until null. A plain "
+    "fact with no time in it: both null. Use YYYY-MM-DD, YYYY-MM or YYYY. "
     'Reply ONLY JSON: {"from": "...or null", "until": "...or null"}.'
 )
 
