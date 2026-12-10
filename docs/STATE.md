@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-10 06:20 UTC` from `master` @ `753f7bd`
+Generated `2026-12-10 07:07 UTC` from `master` @ `e4535f2`
 
 ---
 
@@ -16,7 +16,7 @@ Generated `2026-12-10 06:20 UTC` from `master` @ `753f7bd`
 
 | | |
 |---|---|
-| HTTP operations | **496** across 432 paths, 54 tags |
+| HTTP operations | **497** across 433 paths, 54 tags |
 | Database tables | **112** |
 | Migrations | **81** (head: `081_entity_areas_relations`) |
 | Event types | **96** |
@@ -24,15 +24,15 @@ Generated `2026-12-10 06:20 UTC` from `master` @ `753f7bd`
 | Agent tools | **15** |
 | Scheduled jobs | **48** |
 | Config settings | **495** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8369** in 829 files |
+| Test functions | **8371** in 829 files |
 | Dashboard pages | **23** |
-| Python | 732 files, 214,549 lines |
+| Python | 732 files, 214,701 lines |
 
 ---
 
 ## HTTP API
 
-496 operations, grouped by OpenAPI tag.
+497 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -654,6 +654,15 @@ Generated `2026-12-10 06:20 UTC` from `master` @ `753f7bd`
 | GET | `/api/v1/memories/{memory_id}/links` | List links for a memory |
 | POST | `/api/v1/memories/{memory_id}/links` | Create a link between two memories |
 
+### `memory-map` — 4
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/memory-map` | The Memory map: things by life area, their memories and named links |
+| PATCH | `/api/v1/memory-map/entities/{entity_id}` | Put a thing in a life area (owner's choice) |
+| POST | `/api/v1/memory-map/entities/{entity_id}/merge` | Say two names are the same thing |
+| PATCH | `/api/v1/memory-map/memories/{memory_id}` | Correct a memory's words (re-embedded, links re-read) |
+
 ### `multi-modal` — 4
 
 | Method | Path | Summary |
@@ -723,14 +732,6 @@ Generated `2026-12-10 06:20 UTC` from `master` @ `753f7bd`
 | GET | `/api/v1/interview/pending` | Today's pending interview questions |
 | POST | `/api/v1/interview/{question_id}/answer` | Answer an interview question |
 | POST | `/api/v1/interview/{question_id}/skip` | Skip an interview question |
-
-### `memory-map` — 3
-
-| Method | Path | Summary |
-|---|---|---|
-| GET | `/api/v1/memory-map` | The Memory map: things by life area, their memories and named links |
-| PATCH | `/api/v1/memory-map/entities/{entity_id}` | Put a thing in a life area (owner's choice) |
-| POST | `/api/v1/memory-map/entities/{entity_id}/merge` | Say two names are the same thing |
 
 ### `shared-context` — 3
 
@@ -1222,9 +1223,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | Suite | Files | Functions |
 |---|---:|---:|
 | `tests/unit/` | 653 | 7251 |
-| `tests/integration/` | 175 | 1106 |
+| `tests/integration/` | 175 | 1108 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **829** | **8369** |
+| **total** | **829** | **8371** |
 
 ---
 
