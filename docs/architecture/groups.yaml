@@ -516,6 +516,7 @@ tables:
   conversation_messages: life
   entities: life
   memory_entities: life
+  entity_relations: life
   preferences: life
   evidence: life
   interview_questions: life
