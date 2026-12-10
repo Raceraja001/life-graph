@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-10 12:19 UTC` from `master` @ `bf774b1`
+Generated `2026-12-10 17:25 UTC` from `master` @ `817e4e4`
 
 ---
 
@@ -24,9 +24,9 @@ Generated `2026-12-10 12:19 UTC` from `master` @ `bf774b1`
 | Agent tools | **15** |
 | Scheduled jobs | **49** |
 | Config settings | **495** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8384** in 831 files |
+| Test functions | **8386** in 832 files |
 | Dashboard pages | **23** |
-| Python | 734 files, 215,618 lines |
+| Python | 734 files, 215,626 lines |
 
 ---
 
@@ -226,7 +226,7 @@ Generated `2026-12-10 12:19 UTC` from `master` @ `bf774b1`
 | POST | `/api/v1/jarvis/chat` | Talk to Jarvis; the reply streams back (SSE) |
 | GET | `/api/v1/jarvis/contacts` | Your contacts, or those matching q |
 | GET | `/api/v1/jarvis/conversations` | Your conversations with Jarvis: pinned, then newest first |
-| PATCH | `/api/v1/jarvis/conversations/{conversation_id}` | Rename or pin a conversation |
+| PATCH | `/api/v1/jarvis/conversations/{conversation_id}` | Rename, pin or hide a conversation |
 | GET | `/api/v1/jarvis/conversations/{conversation_id}/messages` | One conversation, oldest first |
 | GET | `/api/v1/jarvis/entities/{entity_id}` | One person, project or thing, and what is known |
 | GET | `/api/v1/jarvis/mail/waiting` | Mail waiting on your reply, longest wait first |
@@ -1227,9 +1227,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | Suite | Files | Functions |
 |---|---:|---:|
 | `tests/unit/` | 655 | 7258 |
-| `tests/integration/` | 175 | 1114 |
+| `tests/integration/` | 176 | 1116 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **831** | **8384** |
+| **total** | **832** | **8386** |
 
 ---
 
