@@ -31,6 +31,12 @@ area → thing → memory, rings or layers) with Graphify's graph view as the re
   model only (`chat_local_only`). An owner area is never changed. A memory is left unread when the
   model gives no reply, and tried again next hour.
 - AC-5 The page: life-graph-ui `/memories/map` (Life → Memories → Map), version E.
+- AC-6 (owner, 2026-12-10, map step 5) The map also returns `questions` (open about-you questions
+  with their area; the bank is seeded on first load) and `coming_up` (bills due from mail, in Money;
+  pending time reminders), each tied to the things it names (`things`). The page answers a question
+  through `/interview/{id}/answer`, drops a memory through `POST /memories/{id}/reject`, and corrects
+  one through `PATCH /memory-map/memories/{id}` `{content}`: the vector is made again from the new
+  words, and the memory's named links are dropped so the hourly job reads it again.
 
 Tests: `tests/integration/test_memory_map_pg.py`.
 

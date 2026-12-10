@@ -9,6 +9,7 @@ new memories. Everything stays on this machine (``chat_local_only``).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -17,8 +18,10 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
+from life_graph.connectors.bills import bills_due
 from life_graph.models.assistant import Entity, EntityRelation, MemoryEntity
-from life_graph.models.db import Memory
+from life_graph.models.db import Intention, InterviewQuestion, Memory
+from life_graph.services import about_you
 
 if TYPE_CHECKING:
     import uuid
@@ -121,6 +124,8 @@ async def load(session: AsyncSession, tenant_id: str) -> dict[str, Any]:
         rels.append({"s": str(s), "rel": r.relation, "o": str(o), "mem": str(r.memory_id)})
 
     return {
+        "questions": await _questions(session, tenant_id),
+        "coming_up": await _coming_up(session, tenant_id, list(out.values())),
         "memories": [
             {
                 "id": str(m.id),
@@ -134,6 +139,85 @@ async def load(session: AsyncSession, tenant_id: str) -> dict[str, Any]:
         "relations": rels,
         "areas": list(AREAS),
     }
+
+
+async def _questions(session: AsyncSession, tenant_id: str) -> list[dict[str, Any]]:
+    """Open about-you questions with their life area: the map shows them on thin areas."""
+    rows = await session.scalars(
+        select(InterviewQuestion)
+        .where(
+            InterviewQuestion.tenant_id == tenant_id,
+            InterviewQuestion.origin == about_you.ORIGIN,
+            InterviewQuestion.status.in_(["pending", "asked"]),
+        )
+        .order_by(InterviewQuestion.priority.desc())
+    )
+    return [
+        {"id": str(q.id), "question": q.question, "area": (q.origin_ref or {}).get("area")}
+        for q in rows
+    ]
+
+
+def _mentions(text: str, things: list[dict[str, Any]]) -> list[str]:
+    """Ids of things whose name appears in *text* as a word ("HDFC", "mother")."""
+    low = (text or "").lower()
+    return [
+        t["id"]
+        for t in things
+        if len(t["name"]) > 2 and re.search(rf"\b{re.escape(t['name'].lower())}\b", low)
+    ]
+
+
+async def _coming_up(
+    session: AsyncSession, tenant_id: str, things: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Bills from mail (money) and pending reminders, each tied to the things it names."""
+    out: list[dict[str, Any]] = []
+    try:
+        for row in await bills_due(session, tenant_id, _now().date()):
+            bill = row["bill"]
+            amount = (
+                f" · {bill['amount']:g} {bill.get('currency') or ''}".rstrip()
+                if bill.get("amount")
+                else ""
+            )
+            out.append(
+                {
+                    "kind": "bill",
+                    "text": f"{bill['payee']}{amount}",
+                    "when": bill["due"],
+                    "area": "money",
+                    "things": _mentions(bill["payee"], things),
+                }
+            )
+    except Exception:  # mail not connected or unreadable: the map still loads
+        logger.warning("memory map: bills not read", exc_info=True)
+    rows = await session.scalars(
+        select(Intention)
+        .where(
+            Intention.tenant_id == tenant_id,
+            Intention.status == "pending",
+            Intention.trigger_type == "time",
+        )
+        .order_by(Intention.trigger_time)
+        .limit(50)
+    )
+    for i in rows:
+        ids = _mentions(i.content, things)
+        if i.source_memory:
+            ids += [
+                t["id"] for t in things if str(i.source_memory) in t["mems"] and t["id"] not in ids
+            ]
+        out.append(
+            {
+                "kind": "reminder",
+                "text": i.content,
+                "when": i.trigger_time.isoformat() if i.trigger_time else None,
+                "area": None,
+                "things": ids,
+            }
+        )
+    return out
 
 
 async def _entity(session: AsyncSession, tenant_id: str, entity_id: uuid.UUID) -> Entity:
@@ -173,6 +257,46 @@ async def merge(
     e.canonical_id, e.alias_via = target.id, "approved"
     e.alias_evidence, e.updated_at = "owner, on the Memory map", _now()
     return e
+
+
+async def edit_memory(
+    session: AsyncSession, tenant_id: str, memory_id: uuid.UUID, content: str, embedder: Any
+) -> Memory:
+    """The owner corrects a memory's words on the map.
+
+    Unlike a plain ``PATCH /memories/{id}``, the search vector is made again from the
+    new words (or cleared for the re-embed job when the embedder is away), and the
+    memory's named links are dropped and its read mark removed, so the hourly job
+    reads the corrected words again.
+    """
+    text = (content or "").strip()
+    if not text:
+        raise ValueError("the memory needs some words")
+    mem = await session.scalar(
+        select(Memory).where(Memory.tenant_id == tenant_id, Memory.id == memory_id)
+    )
+    if mem is None:
+        raise LookupError("no such memory")
+    mem.content = text
+    mem.content_hash = hashlib.sha256(text.lower().encode()).hexdigest()
+    vectors: list[Any] = []
+    try:
+        vectors = await embedder.embed_batch_async([text])
+    except Exception:
+        logger.warning(
+            "memory map: embedder away; re-embed job will catch %s", memory_id, exc_info=True
+        )
+    # No vector: left empty for the re-embed job (workers/reembed.py).
+    mem.embedding = vectors[0] if vectors and vectors[0] else None
+    mem.properties = {k: v for k, v in (mem.properties or {}).items() if k != READ_MARK}
+    mem.updated_at = _now()
+    for rel in await session.scalars(
+        select(EntityRelation).where(
+            EntityRelation.tenant_id == tenant_id, EntityRelation.memory_id == memory_id
+        )
+    ):
+        await session.delete(rel)
+    return mem
 
 
 # ── Hourly enrichment (local model) ──────────────────────────────

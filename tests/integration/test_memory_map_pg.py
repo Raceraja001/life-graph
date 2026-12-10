@@ -108,3 +108,55 @@ async def test_enrich_sets_missing_areas_reads_each_memory_once(world) -> None:
     async with async_session() as s:
         again = await memory_map.enrich(s, world["tenant"], lm)
     assert again == {"areas_set": 0, "links_added": 0, "memories_read": 0}
+
+
+@skip_on_db_error
+async def test_map_carries_area_questions_and_reminders(world) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from life_graph.models.db import Intention
+    from life_graph.services import about_you
+
+    async with async_session() as s:
+        await about_you.seed(s, world["tenant"])
+        s.add(
+            Intention(
+                tenant_id=world["tenant"],
+                content="Check mother's blood pressure",
+                trigger_type="time",
+                trigger_time=datetime.now(UTC) + timedelta(days=2),
+                status="pending",
+            )
+        )
+        await s.commit()
+    async with async_session() as s:
+        data = await memory_map.load(s, world["tenant"])
+    assert len(data["questions"]) == len(about_you.BANK)
+    assert {q["area"] for q in data["questions"]} >= {"family", "health", "money"}
+    rem = [c for c in data["coming_up"] if c["kind"] == "reminder"]
+    assert rem and rem[0]["things"] == [str(world["mother"])]
+
+
+class FakeEmbedder:
+    async def embed_batch_async(self, texts, **_kw):
+        return [[0.0] * 1024 for _ in texts]
+
+
+@skip_on_db_error
+async def test_edit_memory_rewords_and_drops_links(world) -> None:
+    async with async_session() as s:
+        m = await memory_map.edit_memory(
+            s,
+            world["tenant"],
+            world["m1"],
+            "The owner's mother takes Telmisartan 40mg.",
+            FakeEmbedder(),
+        )
+        await s.commit()
+        assert m.content.endswith("40mg.") and m.embedding is not None
+    async with async_session() as s:
+        data = await memory_map.load(s, world["tenant"])
+    assert data["relations"] == []  # re-read by the hourly job
+    with pytest.raises(ValueError):
+        async with async_session() as s:
+            await memory_map.edit_memory(s, world["tenant"], world["m1"], "  ", FakeEmbedder())
