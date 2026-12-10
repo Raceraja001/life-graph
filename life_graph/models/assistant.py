@@ -21,6 +21,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
 )
@@ -518,4 +519,40 @@ class EntityRelation(Base):
             "memory_id",
             unique=True,
         ),
+    )
+
+
+class YearlyDate(Base):
+    """A date that comes back every year for a person or thing (migration 082).
+
+    ``kind``: birthday, anniversary or other (``label`` names an "other"). ``set_via``:
+    "model" (read from ``memory_id``) or "owner" (set on the Memory map; never overwritten).
+    """
+
+    __tablename__ = "yearly_dates"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    label: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    month: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    day: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    year: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    memory_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("memories.id", ondelete="SET NULL"), nullable=True
+    )
+    set_via: Mapped[str] = mapped_column(String(8), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
+
+    __table_args__ = (
+        Index("ix_yearly_dates_tenant", "tenant_id"),
+        Index("ix_yearly_dates_entity", "entity_id"),
     )

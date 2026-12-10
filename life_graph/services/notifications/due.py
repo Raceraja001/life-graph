@@ -8,6 +8,8 @@ time for:
   today, due tomorrow;
 - to-dos from Google Tasks (connectors/store.task_items): the same three;
 - documents (services/documents.py): 30, 7 and 1 days before expiry;
+- birthdays and anniversaries (services/yearly_dates.py): on the day only
+  (owner, 2026-12-10);
 - timed reminders (``Intention`` with ``trigger_type="time"``) once their
   time has come. Until now those only surfaced when a session started.
 
@@ -45,6 +47,7 @@ from sqlalchemy import select
 from life_graph.connectors.bills import format_amount, payee_key
 from life_graph.connectors.exposure import EXPOSURE_LOCAL_ONLY
 from life_graph.models.db import Intention, Notification
+from life_graph.services import yearly_dates
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -69,7 +72,7 @@ NIGHT_HOUR = 22
 
 @dataclass
 class DueItem:
-    kind: str  # bill | task | document | reminder
+    kind: str  # bill | task | document | reminder | date
     key: str
     lead: str
     title: str
@@ -279,6 +282,26 @@ def document_items(docs: list[Any], today: date, hour: int) -> list[DueItem]:
     return items
 
 
+def date_items(rows: list[dict[str, Any]], today: date, hour: int) -> list[DueItem]:
+    """Birthdays and anniversaries falling today, in the morning hours."""
+    if not MORNING_HOUR <= hour < NIGHT_HOUR:
+        return []
+    return [
+        DueItem(
+            kind="date",
+            key=dedup_key("date", row["id"], row["next"], TODAY),
+            lead=TODAY,
+            title=yearly_dates.describe(row),
+            body="Today.",
+            priority="important",
+            source_id=row["id"],
+            due=row["next"],
+        )
+        for row in rows
+        if row["in_days"] == 0
+    ]
+
+
 def reminder_items(intentions: list[Any], now: datetime, tz: Any) -> list[DueItem]:
     items = []
     for it in intentions:
@@ -340,6 +363,7 @@ async def collect(session: AsyncSession, tenant_id: str, now: datetime) -> list[
     sources = (
         ("bills", lambda: bills_due(session, tenant_id, today), bill_items),
         ("tasks", lambda: store.task_items(session, tenant_id), task_items),
+        ("dates", lambda: yearly_dates.upcoming(session, tenant_id, today, days=0), date_items),
         (
             "documents",
             lambda: documents.expiring(session, tenant_id, today, within_days=max(DOC_LEADS)),

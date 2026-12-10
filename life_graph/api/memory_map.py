@@ -4,6 +4,8 @@ GET  /memory-map                       the map: active memories, things by area,
 PATCH /memory-map/entities/{id}        the owner moves a thing to an area ("hidden" takes it off)
 POST /memory-map/entities/{id}/merge   the owner says this name is the same thing as another
 PATCH /memory-map/memories/{id}        the owner corrects a memory (re-embedded, links re-read)
+PUT  /memory-map/yearly                the owner sets a birthday / anniversary for a thing (AC-11)
+DELETE /memory-map/yearly/{id}         the owner removes a wrong one
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from pydantic import BaseModel
 from life_graph.api.responses import success_response
 from life_graph.core.tenant import get_current_tenant_id
 from life_graph.runtime import get_embedding_service
-from life_graph.services import about_you, memory_map
+from life_graph.services import about_you, memory_map, yearly_dates
 from life_graph.storage.database import async_session
 
 router = APIRouter(prefix="/memory-map", tags=["memory-map"])
@@ -33,6 +35,15 @@ class MergeBody(BaseModel):
 
 class MemoryBody(BaseModel):
     content: str
+
+
+class YearlyBody(BaseModel):
+    entity_id: uuid.UUID
+    kind: str
+    month: int
+    day: int
+    year: int | None = None
+    label: str | None = None
 
 
 @router.get("", summary="The Memory map: things by life area, their memories and named links")
@@ -91,3 +102,38 @@ async def edit_memory(
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
         await session.commit()
         return success_response(data={"id": str(m.id), "content": m.content})
+
+
+@router.put("/yearly", summary="Set a birthday or anniversary for a thing (owner's word)")
+async def set_yearly(
+    body: YearlyBody, tenant_id: str = Depends(get_current_tenant_id)
+) -> dict[str, Any]:
+    async with async_session() as session:
+        try:
+            row = await yearly_dates.set_by_owner(
+                session,
+                tenant_id,
+                body.entity_id,
+                body.kind,
+                body.month,
+                body.day,
+                body.year,
+                body.label,
+            )
+        except LookupError as exc:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+        await session.commit()
+        return success_response(data={"id": str(row.id), "set_via": row.set_via})
+
+
+@router.delete("/yearly/{date_id}", summary="Remove a wrong birthday or anniversary")
+async def remove_yearly(
+    date_id: uuid.UUID, tenant_id: str = Depends(get_current_tenant_id)
+) -> dict[str, Any]:
+    async with async_session() as session:
+        if not await yearly_dates.remove(session, tenant_id, date_id):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such date")
+        await session.commit()
+        return success_response(data={"id": str(date_id), "removed": True})

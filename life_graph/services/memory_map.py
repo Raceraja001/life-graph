@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import re
+import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -21,11 +22,9 @@ from sqlalchemy import func, select
 from life_graph.connectors.bills import bills_due
 from life_graph.models.assistant import Entity, EntityRelation, MemoryEntity
 from life_graph.models.db import Intention, InterviewQuestion, Memory
-from life_graph.services import about_you, still_true
+from life_graph.services import about_you, still_true, yearly_dates
 
 if TYPE_CHECKING:
-    import uuid
-
     from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -148,9 +147,30 @@ async def load(session: AsyncSession, tenant_id: str) -> dict[str, Any]:
             }
         )
 
+    # Birthdays and anniversaries, on the canonical thing (AC-11).
+    today = _now().date()
+    yearly = []
+    for row in await yearly_dates.all_dates(session, tenant_id, today):
+        eid = uuid.UUID(row["entity_id"])
+        if eid in ents:
+            row["entity_id"] = str(root(ents[eid]).id)
+        yearly.append(row)
+    coming = await _coming_up(session, tenant_id, list(out.values()))
+    coming += [
+        {
+            "kind": "date",
+            "text": yearly_dates.describe(r),
+            "when": r["next"],
+            "area": None,
+            "things": [r["entity_id"]],
+        }
+        for r in yearly
+        if r["in_days"] <= yearly_dates.AHEAD_DAYS
+    ]
     return {
         "questions": await _questions(session, tenant_id),
-        "coming_up": await _coming_up(session, tenant_id, list(out.values())),
+        "coming_up": coming,
+        "yearly": yearly,
         "memories": [_memory_row(m, saved_at) for m in mems],
         "entities": list(out.values()),
         "relations": rels,

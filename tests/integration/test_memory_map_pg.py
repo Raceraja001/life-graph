@@ -14,7 +14,7 @@ from sqlalchemy import select
 from life_graph.main import app
 from life_graph.models.assistant import Entity, EntityRelation, MemoryEntity
 from life_graph.models.db import InterviewQuestion, Memory
-from life_graph.services import memory_map, still_true
+from life_graph.services import memory_map, still_true, yearly_dates
 from life_graph.services.interview import InterviewService
 from life_graph.storage.database import async_session
 from tests.integration.conftest import skip_on_db_error
@@ -262,3 +262,44 @@ async def test_whats_new_dates_and_week_counts(world) -> None:
             s, world["tenant"], datetime.now(UTC) - timedelta(days=7)
         )
     assert counts["memories"] == 2 and counts["links"] == 1
+
+
+class _DatesLM:
+    async def chat_local_only(self, messages, **kw):
+        return json.dumps(
+            {"dates": [{"name": "mother", "kind": "birthday", "month": 1, "day": 2, "year": 1960}]}
+        )
+
+
+@skip_on_db_error
+async def test_yearly_dates_read_set_and_shown(world) -> None:
+    """AC-11: read from a memory that mentions a birthday; the owner's date wins; on the map."""
+    tenant = world["tenant"]
+    async with async_session() as s:
+        m = Memory(tenant_id=tenant, content="Amma's birthday is on 2 January.", status="active")
+        s.add(m)
+        await s.flush()
+        s.add(MemoryEntity(memory_id=m.id, entity_id=world["mother"], tenant_id=tenant))
+        assert await yearly_dates.read_memories(s, tenant, _DatesLM()) == 1
+        assert await yearly_dates.read_memories(s, tenant, _DatesLM()) == 0  # each memory once
+        await s.commit()
+    h = {"X-Tenant-ID": tenant}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t", headers=h) as c:
+        r = await c.put(
+            "/api/v1/memory-map/yearly",
+            json={"entity_id": str(world["amma"]), "kind": "birthday", "month": 2, "day": 30},
+        )
+        assert r.status_code == 422
+        # Amma is an alias of mother: the owner corrects the birthday on the alias row.
+        r = await c.put(
+            "/api/v1/memory-map/yearly",
+            json={"entity_id": str(world["mother"]), "kind": "birthday", "month": 1, "day": 3},
+        )
+        assert r.status_code == 200 and r.json()["data"]["set_via"] == "owner"
+        data = (await c.get("/api/v1/memory-map")).json()["data"]
+        (row,) = data["yearly"]
+        assert (row["month"], row["day"], row["set_via"]) == (1, 3, "owner")
+        assert row["entity_id"] == str(world["mother"])
+        r = await c.delete(f"/api/v1/memory-map/yearly/{row['id']}")
+        assert r.status_code == 200
+        assert (await c.get("/api/v1/memory-map")).json()["data"]["yearly"] == []

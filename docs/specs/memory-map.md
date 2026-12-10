@@ -76,3 +76,16 @@ the move and it rolls back. Rare; fix if it happens.
   area was set). On Sundays the brief has one line of counts (new memories, new links, things given
   an area in 7 days; `memory_map.week_counts`/`week_line`), never memory words, since the brief
   leaves the machine. The page's **New** view lights what came in during the last 7 days.
+
+## Yearly dates (owner, 2026-12-10; plan part 2)
+
+- AC-11 `yearly_dates` (migration 082): a birthday, anniversary or other yearly day for one thing,
+  month and day (year when known, for an age), from a memory (`set_via` "model") or the owner
+  ("owner", never overwritten by the model). Hourly, the local model reads memories that mention a
+  birthday, anniversary or "born", each once (`properties.map_yearly_read`). The map returns
+  `yearly` (on the canonical thing, soonest first, with `next`, `in_days`, `turns`) and adds each
+  one 14 days ahead to `coming_up` (`kind: "date"`). The phone gets one notification on the day
+  (services/notifications/due.py, `date:<id>:<day>:today`), in the morning hours. The owner sets one
+  with `PUT /memory-map/yearly` and removes a wrong one with `DELETE /memory-map/yearly/{id}`.
+  MOVE in `scripts/move_tenant_data.py` (`entity_id`, `memory_id` repointed).
+  `services/yearly_dates.py`; tests `tests/unit/test_yearly_dates.py`, `test_memory_map_pg.py`.

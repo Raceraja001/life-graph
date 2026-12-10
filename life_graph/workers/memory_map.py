@@ -1,7 +1,7 @@
 """The Memory map's background jobs (services/memory_map.py, services/still_true.py).
 
-Hourly: areas for new things, named links and dates from new memories, and which facts can
-change. Weekly (Sunday 07:00 IST): the "still true?" questions.
+Hourly: areas for new things, named links and dates from new memories, which facts can
+change, and birthdays / anniversaries. Weekly (Sunday 07:00 IST): the "still true?" questions.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from life_graph.models.assistant import Entity
 from life_graph.runtime import get_lm_client
-from life_graph.services import memory_map, still_true
+from life_graph.services import memory_map, still_true, yearly_dates
 from life_graph.storage.database import async_session
 
 
@@ -24,6 +24,7 @@ async def enrich_memory_map(ctx: dict | None = None) -> dict:
         async with async_session() as session:
             out[tenant] = await memory_map.enrich(session, tenant, lm)
             out[tenant]["changes_marked"] = await still_true.classify(session, tenant, lm)
+            out[tenant]["yearly_added"] = await yearly_dates.read_memories(session, tenant, lm)
             await session.commit()
     return out
 
