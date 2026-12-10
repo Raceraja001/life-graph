@@ -22,9 +22,17 @@ area → thing → memory, rings or layers) with Graphify's graph view as the re
   up again run clean on Postgres.
 - AC-2 `entity_relations` is classified MOVE in `scripts/move_tenant_data.py`, and its three ids are
   repointed when memories or entities are folded.
-- AC-3 (next) An API returns the map for a tenant: entities with area and memory ids, active
-  memories, named links; and lets the owner set an entity's area, merge two entities, or hide one.
-- AC-4 (next) New memories get areas and named links from the local model as part of ingest.
+- AC-3 `GET /api/v1/memory-map` returns active memories, things (canonical, not hidden) with area
+  and memory ids, and named links; `PATCH /memory-map/entities/{id}` `{area}` sets an owner area
+  (`hidden` takes it off the map); `POST /memory-map/entities/{id}/merge` `{into}` says two names
+  are one thing (no loops, never into itself). `services/memory_map.py`, `api/memory_map.py`.
+- AC-4 Hourly at :33 the worker (`workers/memory_map.py`) gives things with no area an area and reads
+  named links out of active memories not read yet (`properties.map_links_read`), with the local
+  model only (`chat_local_only`). An owner area is never changed. A memory is left unread when the
+  model gives no reply, and tried again next hour.
+- AC-5 The page: life-graph-ui `/memories/map` (Life → Memories → Map), version E.
+
+Tests: `tests/integration/test_memory_map_pg.py`.
 
 ## Known limit
 

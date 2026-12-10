@@ -147,6 +147,7 @@ modules:
   life_graph.api.intentions: life
   life_graph.api.internal_sync: base
   life_graph.api.interview: life
+  life_graph.api.memory_map: life
   life_graph.api.jarvis: life
   life_graph.api.judgment: life
   life_graph.api.kernel: base
@@ -324,6 +325,7 @@ modules:
   life_graph.services.impact: life
   life_graph.services.intentions: life
   life_graph.services.interview: life
+  life_graph.services.memory_map: life
   life_graph.services.about_you: life
   life_graph.services.judgment: life
   life_graph.services.lead: base        # which model and tools a run gets (LLM routing)
@@ -453,6 +455,7 @@ modules:
   life_graph.workers.sandbox_images: factory
   life_graph.workers.settings: base
   life_graph.workers.study_nudge: life
+  life_graph.workers.memory_map: life
   life_graph.workers.tasks: base
   life_graph.workers.telegram: life
   life_graph.workers.temporary_chats: life
@@ -637,6 +640,7 @@ routers:
   life_graph.api.intentions:router: life
   life_graph.api.internal_sync:router: base
   life_graph.api.interview:router: life
+  life_graph.api.memory_map:router: life
   life_graph.api.jarvis:router: life
   life_graph.api.judgment:router: life
   life_graph.api.kernel:router: base

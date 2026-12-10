@@ -221,6 +221,7 @@ class WorkerSettings:
         "life_graph.workers.memory_check.send_memory_check",
         "life_graph.workers.study_nudge.send_study_nudge",
         "life_graph.workers.watcher_queue.deliver_queued_watcher_notifications",
+        "life_graph.workers.memory_map.enrich_memory_map",
     ]
 
     cron_jobs = [
@@ -251,6 +252,13 @@ class WorkerSettings:
         cron(
             "life_graph.workers.study_nudge.send_study_nudge",
             minute=7,
+            run_at_startup=False,
+        ),
+        # Memory map: areas for new things, named links from new memories, local model
+        # only (services/memory_map.py, docs/specs/memory-map.md).
+        cron(
+            "life_graph.workers.memory_map.enrich_memory_map",
+            minute=33,
             run_at_startup=False,
         ),
         # Temporary chats quiet for a day are deleted (services/temporary_chats.py).
