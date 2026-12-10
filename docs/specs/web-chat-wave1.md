@@ -154,8 +154,9 @@ or model and keep both.
 
 - **AC-W6.1** `GET /jarvis/conversations?q=` searches the owner's messages and replies
   (Postgres full text, newest first), skipping temporary sessions.
-- **AC-W6.2** `PATCH /jarvis/conversations/{id}` `{title, pinned}` (in `AgentSession.context`);
-  pinned first in the list.
+- **AC-W6.2** `PATCH /jarvis/conversations/{id}` `{title, pinned, archived}` (in
+  `AgentSession.context`); pinned first in the list. `archived: true` hides a chat from the list
+  and search without deleting it; `false` brings it back (owner, 2026-12-10: hide old test chats).
 - **AC-W6.3** `POST /jarvis/turns/{task_id}/regenerate` `{persona?, model?}` re-runs the turn;
   the new turn links `regenerates`; the UI switches between versions.
 
