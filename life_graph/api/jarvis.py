@@ -632,8 +632,9 @@ async def conversations(limit: int = 50, q: str | None = Query(None, max_length=
                 .where(
                     AgentSession.tenant_id == tenant_id,
                     AgentSession.routed_to == LEAD,
-                    # Temporary chats are never listed (F5).
+                    # Temporary chats are never listed (F5); hidden ones are kept but not listed.
                     AgentSession.context["temporary"].as_boolean().is_not(True),
+                    AgentSession.context["archived"].as_boolean().is_not(True),
                 )
                 .order_by(pinned.desc(), func.coalesce(last.c.at, AgentSession.created_at).desc())
                 .limit(max(1, min(limit, 200)))
@@ -658,13 +659,15 @@ async def conversations(limit: int = 50, q: str | None = Query(None, max_length=
 class ConversationUpdate(BaseModel):
     title: str | None = Field(None, max_length=200)
     pinned: bool | None = None
+    archived: bool | None = None
 
 
-@router.patch("/conversations/{conversation_id}", summary="Rename or pin a conversation")
+@router.patch("/conversations/{conversation_id}", summary="Rename, pin or hide a conversation")
 async def update_conversation(conversation_id: uuid.UUID, body: ConversationUpdate):
-    """``{title?, pinned?}``, kept in the conversation's context beside what is
-    already there (AC-W6.2). A temporary chat is never listed, so it cannot be
-    pinned (409)."""
+    """``{title?, pinned?, archived?}``, kept in the conversation's context beside
+    what is already there (AC-W6.2). ``archived`` hides a chat from the list and
+    search without deleting anything; ``false`` brings it back. A temporary chat is
+    never listed, so it cannot be pinned (409)."""
     from life_graph.models.db import AgentSession
 
     tenant_id = get_current_tenant_id()
@@ -675,8 +678,10 @@ async def update_conversation(conversation_id: uuid.UUID, body: ConversationUpda
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, "A title is 1 to 80 characters."
             )
-    if title is None and body.pinned is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Send a title or pinned.")
+    if title is None and body.pinned is None and body.archived is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Send a title, pinned or archived."
+        )
     await _own_conversation(tenant_id, conversation_id)
     async with async_session() as session:
         row = await session.get(AgentSession, conversation_id, with_for_update=True)
@@ -687,6 +692,8 @@ async def update_conversation(conversation_id: uuid.UUID, body: ConversationUpda
             context["title"] = title
         if body.pinned is not None:
             context["pinned"] = body.pinned
+        if body.archived is not None:
+            context["archived"] = body.archived
         # A new dict: SQLAlchemy does not see changes made inside a JSONB value.
         row.context = context
         await session.commit()
@@ -695,6 +702,7 @@ async def update_conversation(conversation_id: uuid.UUID, body: ConversationUpda
             "id": str(conversation_id),
             "title": context.get("title") or " ".join((row.user_message or "").split())[:80],
             "pinned": context.get("pinned") is True,
+            "archived": context.get("archived") is True,
         }
     )
 
