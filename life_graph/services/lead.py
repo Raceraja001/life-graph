@@ -113,6 +113,11 @@ _PERSONAL = re.compile(
     r"|\b(?:calendar|inbox|bills?|spending|study cards|flash ?cards|invoices?"
     r"|appointments?|reminders?)\b"
     r"|\b(?:remember|recall|remind me|what did i|did i|have i|i told you|about me)\b"
+    # Asking Jarvis to get to know the owner (tools/about_you.py, personal tools):
+    # "get to know me", "ask me some questions", "about myself" (went to the cloud
+    # model, which has no about_you tools, 2026-12-10).
+    r"|\b(?:about myself|get to know me|know (?:more )?about me"
+    r"|ask me (?:a |an |one |some |more |any |few |a few )?(?:\w+ )?(?:questions?|something))\b"
     # Asking for something to be kept: memory_save is a personal tool, and the
     # phone's extractor leaves these to it (capture_saved_by_tool_surfaces), so
     # one routed to the cloud model was not saved by anything (review 2026-10-24).
