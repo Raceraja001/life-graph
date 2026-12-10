@@ -454,6 +454,10 @@ class Entity(Base):
     #: one-person role, fitting names) or "approved" (the owner said yes).
     alias_via: Mapped[str | None] = mapped_column(String(16), nullable=True)
     alias_evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Life area on the Memory map (family, health, money, places, work, projects,
+    #: tools, hobby, about_you, hidden); ``area_via`` is "model" or "owner" (migration 081).
+    area: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    area_via: Mapped[str | None] = mapped_column(String(8), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
@@ -478,3 +482,40 @@ class MemoryEntity(Base):
     tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
 
     __table_args__ = (Index("ix_memory_entities_entity", "entity_id"),)
+
+
+class EntityRelation(Base):
+    """A named link between two entities, read out of one memory (migration 081).
+
+    ``subject`` —``relation``→ ``object``, e.g. "mother" —takes→ "Telmisartan 40mg".
+    """
+
+    __tablename__ = "entity_relations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    subject_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    )
+    relation: Mapped[str] = mapped_column(String(60), nullable=False)
+    object_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("entities.id", ondelete="CASCADE"), nullable=False
+    )
+    memory_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("memories.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+    __table_args__ = (
+        Index("ix_entity_relations_tenant", "tenant_id"),
+        Index(
+            "uq_entity_relations_triple",
+            "subject_id",
+            "relation",
+            "object_id",
+            "memory_id",
+            unique=True,
+        ),
+    )

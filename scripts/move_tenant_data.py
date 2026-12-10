@@ -86,6 +86,7 @@ MOVE: dict[str, str] = {
     "memory_links": "links between memories; repointed, duplicates/self-links dropped",
     "memory_entities": "memory mentions entity; repointed, duplicates dropped",
     "entities": "people/things memories mention; same key -> merged into the target row",
+    "entity_relations": "named links between entities read from a memory (ids repointed)",
     "sessions": "interaction sessions memories were created in",
     "intentions": "reminders/intentions taken from memories",
     "knowledge_gaps": "questions memory could not answer",
@@ -222,6 +223,7 @@ REFS: dict[str, tuple[str, ...]] = {
         "memory_links.target_memory_id",
         "memory_entities.memory_id",
         "memory_sessions.memory_id",
+        "entity_relations.memory_id",
         "intentions.source_memory",
         "knowledge_gaps.resolved_by",
         "review_cards.source_memory_id",
@@ -230,6 +232,8 @@ REFS: dict[str, tuple[str, ...]] = {
     "entities": (
         "entities.canonical_id",
         "memory_entities.entity_id",
+        "entity_relations.subject_id",
+        "entity_relations.object_id",
     ),
     "capture_events": (
         "memories.capture_event_id",
