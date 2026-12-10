@@ -283,7 +283,9 @@ async def edit_memory(
     try:
         vectors = await embedder.embed_batch_async([text])
     except Exception:
-        logger.warning("memory map: embedder away; re-embed job will catch %s", memory_id)
+        logger.warning(
+            "memory map: embedder away; re-embed job will catch %s", memory_id, exc_info=True
+        )
     # No vector: left empty for the re-embed job (workers/reembed.py).
     mem.embedding = vectors[0] if vectors and vectors[0] else None
     mem.properties = {k: v for k, v in (mem.properties or {}).items() if k != READ_MARK}
