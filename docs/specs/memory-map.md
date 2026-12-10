@@ -34,8 +34,9 @@ area → thing → memory, rings or layers) with Graphify's graph view as the re
 - AC-6 (owner, 2026-12-10, map step 5) The map also returns `questions` (open about-you questions
   with their area; the bank is seeded on first load) and `coming_up` (bills due from mail, in Money;
   pending time reminders), each tied to the things it names (`things`). The page answers a question
-  through `/interview/{id}/answer`, and corrects or drops a memory through `PATCH /memories/{id}` and
-  `POST /memories/{id}/reject`.
+  through `/interview/{id}/answer`, drops a memory through `POST /memories/{id}/reject`, and corrects
+  one through `PATCH /memory-map/memories/{id}` `{content}`: the vector is made again from the new
+  words, and the memory's named links are dropped so the hourly job reads it again.
 
 Tests: `tests/integration/test_memory_map_pg.py`.
 

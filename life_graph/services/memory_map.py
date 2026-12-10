@@ -9,6 +9,7 @@ new memories. Everything stays on this machine (``chat_local_only``).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -256,6 +257,44 @@ async def merge(
     e.canonical_id, e.alias_via = target.id, "approved"
     e.alias_evidence, e.updated_at = "owner, on the Memory map", _now()
     return e
+
+
+async def edit_memory(
+    session: AsyncSession, tenant_id: str, memory_id: uuid.UUID, content: str, embedder: Any
+) -> Memory:
+    """The owner corrects a memory's words on the map.
+
+    Unlike a plain ``PATCH /memories/{id}``, the search vector is made again from the
+    new words (or cleared for the re-embed job when the embedder is away), and the
+    memory's named links are dropped and its read mark removed, so the hourly job
+    reads the corrected words again.
+    """
+    text = (content or "").strip()
+    if not text:
+        raise ValueError("the memory needs some words")
+    mem = await session.scalar(
+        select(Memory).where(Memory.tenant_id == tenant_id, Memory.id == memory_id)
+    )
+    if mem is None:
+        raise LookupError("no such memory")
+    mem.content = text
+    mem.content_hash = hashlib.sha256(text.lower().encode()).hexdigest()
+    vectors: list[Any] = []
+    try:
+        vectors = await embedder.embed_batch_async([text])
+    except Exception:
+        logger.warning("memory map: embedder away; re-embed job will catch %s", memory_id)
+    # No vector: left empty for the re-embed job (workers/reembed.py).
+    mem.embedding = vectors[0] if vectors and vectors[0] else None
+    mem.properties = {k: v for k, v in (mem.properties or {}).items() if k != READ_MARK}
+    mem.updated_at = _now()
+    for rel in await session.scalars(
+        select(EntityRelation).where(
+            EntityRelation.tenant_id == tenant_id, EntityRelation.memory_id == memory_id
+        )
+    ):
+        await session.delete(rel)
+    return mem
 
 
 # ── Hourly enrichment (local model) ──────────────────────────────
