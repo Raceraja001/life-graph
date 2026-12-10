@@ -18,12 +18,15 @@ import json
 import uuid
 
 from life_graph.core.run_taint import TAINTED_REFUSAL, outside_content_seen
+from life_graph.core.task_context import get_current_task_context
+from life_graph.core.tenant import get_current_tenant_id, has_tenant_context
+from life_graph.services import about_you
+from life_graph.services.interview import ExpiredQuestionError, InterviewService
+from life_graph.storage.database import async_session
 from life_graph.tools.registry import tool
 
 
 def _tenant() -> str | None:
-    from life_graph.core.task_context import get_current_task_context
-    from life_graph.core.tenant import get_current_tenant_id, has_tenant_context
 
     if has_tenant_context():
         return get_current_tenant_id()
@@ -46,8 +49,6 @@ def _tenant() -> str | None:
 )
 async def about_you_next(count: int = 1) -> str:
     """Open about-you questions, first in the bank first; marks them asked. Never raises."""
-    from life_graph.services import about_you
-    from life_graph.storage.database import async_session
 
     tenant = _tenant()
     if not tenant:
@@ -83,8 +84,6 @@ async def about_you_next(count: int = 1) -> str:
 )
 async def about_you_answer(question_id: str, answer: str) -> str:
     """Record one answer through the interview engine. Never raises."""
-    from life_graph.services.interview import ExpiredQuestionError, InterviewService
-    from life_graph.storage.database import async_session
 
     tenant = _tenant()
     if not tenant:
@@ -126,8 +125,6 @@ async def about_you_answer(question_id: str, answer: str) -> str:
 )
 async def about_you_skip(question_id: str) -> str:
     """Mark one about-you question skipped. Never raises."""
-    from life_graph.services import about_you
-    from life_graph.storage.database import async_session
 
     tenant = _tenant()
     if not tenant:

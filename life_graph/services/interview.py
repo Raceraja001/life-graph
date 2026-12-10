@@ -33,6 +33,7 @@ from life_graph.models.db import (
     InterviewQuestion,
     KnowledgeGap,
 )
+from life_graph.services.about_you import capture_text
 from life_graph.services.capture import CaptureService
 from life_graph.services.outcome_resolver import OutcomeResolver
 
@@ -292,8 +293,6 @@ class InterviewService:
         # An about-you answer ("Priya") only means something with its question.
         content = answer
         if q.origin == "about_you":
-            from life_graph.services.about_you import capture_text
-
             content = capture_text(q.question, answer)
         capture = await capture_svc.ingest(
             tenant_id=tenant_id,
