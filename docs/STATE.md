@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-10 05:18 UTC` from `master` @ `eaa0351`
+Generated `2026-12-10 05:26 UTC` from `master` @ `d00314a`
 
 ---
 
@@ -24,9 +24,9 @@ Generated `2026-12-10 05:18 UTC` from `master` @ `eaa0351`
 | Agent tools | **15** |
 | Scheduled jobs | **47** |
 | Config settings | **495** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8356** in 826 files |
+| Test functions | **8363** in 827 files |
 | Dashboard pages | **23** |
-| Python | 727 files, 213,785 lines |
+| Python | 729 files, 214,115 lines |
 
 ---
 
@@ -1028,7 +1028,7 @@ Generated `2026-12-10 05:18 UTC` from `master` @ `eaa0351`
 | ~~assistant~~ (retired) — Answers the user's everyday questions from their own data and the web. | `—` | — | — | 20 |
 | **support-desk** — Answers customer questions about one of the user's apps from its docs. | `—` | — | — | 3 |
 | ~~swe-lead~~ (retired) — Coordinates cody/ops/rex on engineering work that needs more than one specialist. | `—` | — | `tests_pass`, `diff_within_scope` | 6 |
-| **jarvis** — The user's assistant and the lead: the one persona the user talks to. | `—` | — | — | 34 |
+| **jarvis** — The user's assistant and the lead: the one persona the user talks to. | `—` | — | — | 37 |
 
 ---
 
@@ -1150,6 +1150,7 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 | Spec | Status | Evidence |
 |---|---|---|
+| `about-you-questions` | Unclassified | — |
 | `agent-condenser` | Unclassified | — |
 | `agent-drivers` | Built | `life_graph/drivers/dispatcher.py` |
 | `agent-observability` | Unclassified | — |
@@ -1211,10 +1212,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 651 | 7241 |
+| `tests/unit/` | 652 | 7248 |
 | `tests/integration/` | 174 | 1103 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **826** | **8356** |
+| **total** | **827** | **8363** |
 
 ---
 
