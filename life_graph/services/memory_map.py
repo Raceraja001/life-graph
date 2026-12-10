@@ -13,19 +13,19 @@ import hashlib
 import json
 import logging
 import re
-from datetime import UTC, datetime
+import uuid
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
 
+from life_graph.connectors import store as connector_store
 from life_graph.connectors.bills import bills_due
 from life_graph.models.assistant import Entity, EntityRelation, MemoryEntity
 from life_graph.models.db import Intention, InterviewQuestion, Memory
-from life_graph.services import about_you, still_true
+from life_graph.services import about_you, still_true, yearly_dates
 
 if TYPE_CHECKING:
-    import uuid
-
     from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -148,9 +148,39 @@ async def load(session: AsyncSession, tenant_id: str) -> dict[str, Any]:
             }
         )
 
+    # Birthdays and anniversaries, on the canonical thing (AC-11).
+    today = _now().date()
+    yearly = []
+    for row in await yearly_dates.all_dates(session, tenant_id, today):
+        eid = uuid.UUID(row["entity_id"])
+        if eid in ents:
+            row["entity_id"] = str(root(ents[eid]).id)
+        yearly.append(row)
+    coming = await _coming_up(session, tenant_id, list(out.values()))
+    coming += [
+        {
+            "kind": "date",
+            "text": yearly_dates.describe(r),
+            "when": r["next"],
+            "area": None,
+            "things": [r["entity_id"]],
+        }
+        for r in yearly
+        if r["in_days"] <= yearly_dates.AHEAD_DAYS
+    ]
+    events = await _events(session, tenant_id, list(out.values()))
+    coming += [
+        {k: e[k] for k in ("kind", "text", "when", "area", "things")}
+        for e in events
+        if e["when"]
+        and e["when"][:10] >= today.isoformat()
+        and e["when"][:10] <= (today + timedelta(days=EVENTS_AHEAD)).isoformat()
+    ]
     return {
         "questions": await _questions(session, tenant_id),
-        "coming_up": await _coming_up(session, tenant_id, list(out.values())),
+        "coming_up": coming,
+        "events": events,
+        "yearly": yearly,
         "memories": [_memory_row(m, saved_at) for m in mems],
         "entities": list(out.values()),
         "relations": rels,
@@ -235,6 +265,50 @@ async def _questions(session: AsyncSession, tenant_id: str) -> list[dict[str, An
                 "area": None,
                 "kind": "still_true",
                 "memory_id": (q.origin_ref or {}).get("memory_id"),
+            }
+        )
+    return out
+
+
+#: Calendar events on the map (AC-12): "coming up" 30 days ahead; the timeline from 180 days back.
+EVENTS_AHEAD = 30
+EVENTS_BACK = 180
+
+
+async def _events(
+    session: AsyncSession, tenant_id: str, things: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Calendar events (connectors), each tied to the things its title, place or people name.
+
+    The map is the owner's own page on this machine, so titles are shown in full. Events are
+    never turned into memories here; the page's "Remember this" captures one on request.
+    """
+    now = _now()
+    try:
+        rows = await connector_store.events_between(
+            session,
+            tenant_id,
+            now - timedelta(days=EVENTS_BACK),
+            now + timedelta(days=EVENTS_AHEAD),
+            limit=300,
+        )
+    except Exception:  # calendar not connected or unreadable: the map still loads
+        logger.warning("memory map: calendar not read", exc_info=True)
+        return []
+    out = []
+    for e in rows:
+        title = e.get("title") or "(no title)"
+        people = " ".join(
+            str(a.get("name") or "") for a in e.get("attendees") or [] if isinstance(a, dict)
+        )
+        out.append(
+            {
+                "id": e["id"],
+                "kind": "event",
+                "text": title + (f" · {e['location']}" if e.get("location") else ""),
+                "when": e["starts_at"].isoformat() if e.get("starts_at") else None,
+                "area": None,
+                "things": _mentions(f"{title} {e.get('location') or ''} {people}", things),
             }
         )
     return out
