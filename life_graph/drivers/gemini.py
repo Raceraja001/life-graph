@@ -50,6 +50,7 @@ from pathlib import Path
 
 from life_graph.config import settings
 from life_graph.drivers.cli_driver import EventParser, SubscriptionCliDriver
+from life_graph.services.agent_accounts import homes
 
 LOGIN_HINT = "run `gemini` once and choose Login with Google"
 
@@ -202,8 +203,6 @@ class GeminiEventParser(EventParser):
 
 def _any_account_signed_in() -> bool:
     """A gemini account home (<root>/<tenant>/gemini/<id>) holds a Google login file."""
-    from life_graph.services.agent_accounts import homes
-
     root = homes.root()
     try:
         return any(root.glob("*/gemini/*/.gemini/oauth_creds.json"))
