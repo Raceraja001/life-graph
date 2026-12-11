@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-10 17:25 UTC` from `master` @ `817e4e4`
+Generated `2026-12-11 11:19 UTC` from `master` @ `0cd6502`
 
 ---
 
@@ -20,13 +20,13 @@ Generated `2026-12-10 17:25 UTC` from `master` @ `817e4e4`
 | Database tables | **113** |
 | Migrations | **82** (head: `082_yearly_dates`) |
 | Event types | **96** |
-| Built-in personas | **13** |
+| Built-in personas | **15** |
 | Agent tools | **15** |
 | Scheduled jobs | **49** |
 | Config settings | **495** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8386** in 832 files |
+| Test functions | **8390** in 832 files |
 | Dashboard pages | **23** |
-| Python | 734 files, 215,626 lines |
+| Python | 734 files, 215,679 lines |
 
 ---
 
@@ -1017,7 +1017,7 @@ Generated `2026-12-10 17:25 UTC` from `master` @ `817e4e4`
 
 ## Built-in personas
 
-13 active personas seeded at startup, plus 7 retired (seeded switched off; docs/design/11_persona_roster_plan.md).
+15 active personas seeded at startup, plus 7 retired (seeded switched off; docs/design/11_persona_roster_plan.md).
 
 | Persona | Driver | Task types | Verifiers | Tools |
 |---|---|---|---|---:|
@@ -1041,6 +1041,8 @@ Generated `2026-12-10 17:25 UTC` from `master` @ `817e4e4`
 | **support-desk** — Answers customer questions about one of the user's apps from its docs. | `—` | — | — | 3 |
 | ~~swe-lead~~ (retired) — Coordinates cody/ops/rex on engineering work that needs more than one specialist. | `—` | — | `tests_pass`, `diff_within_scope` | 6 |
 | **jarvis** — The user's assistant and the lead: the one persona the user talks to. | `—` | — | — | 37 |
+| **code-fixer-codex** — Code Fixer on OpenAI's Codex CLI (the owner's ChatGPT plan, through a codex agent account). Same prompt, verification and PR approval as Code Fixer; needs driver_codex_enabled. | `codex` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `names_resolve`, `fixtures_resolve` | 3 |
+| **code-fixer-gemini** — Code Fixer on Google's Gemini CLI (Login with Google, through a gemini agent account). Same prompt, verification and PR approval as Code Fixer; needs driver_gemini_enabled. | `gemini` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `names_resolve`, `fixtures_resolve` | 3 |
 
 ---
 
@@ -1226,10 +1228,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 655 | 7258 |
+| `tests/unit/` | 655 | 7262 |
 | `tests/integration/` | 176 | 1116 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **832** | **8386** |
+| **total** | **832** | **8390** |
 
 ---
 
