@@ -50,6 +50,11 @@ API_ORIGIN: dict[str, str] = {
 }
 
 #: Vertex: (flag variable and value, project variable, region variable).
+# The project a gemini subscription login on a Workspace / Cloud account needs
+# (gemini-cli: "ensure GOOGLE_CLOUD_PROJECT ... is set"); a personal Gmail
+# login needs none. Usage counts against that project.
+GEMINI_LOGIN_PROJECT_ENV = "GOOGLE_CLOUD_PROJECT"
+
 VERTEX_ENV: dict[str, tuple[tuple[str, str], str, str]] = {
     "claude_code": (
         ("CLAUDE_CODE_USE_VERTEX", "1"),
@@ -138,7 +143,8 @@ def clean_name(name: str) -> str:
 def clean_properties(driver: str, kind: str, properties: dict | None) -> dict:
     """The non-secret settings an account may carry, validated; others dropped.
 
-    Vertex needs ``project`` and ``region``. Any kind may set ``model``.
+    Vertex needs ``project`` and ``region``. Any kind may set ``model``. A
+    gemini subscription may set ``project`` (a Workspace / Cloud login).
     """
     props = properties or {}
     out: dict = {}
@@ -154,6 +160,12 @@ def clean_properties(driver: str, kind: str, properties: dict | None) -> dict:
         if not isinstance(region, str) or not _REGION.fullmatch(region):
             raise AccountError("vertex needs properties.region (e.g. us-east5)")
         out["project"], out["region"] = project, region
+    elif kind == "subscription" and driver == "gemini" and props.get("project"):
+        # A Workspace / Cloud Google login names its Cloud project (optional).
+        project = props["project"]
+        if not isinstance(project, str) or not _PROJECT.fullmatch(project):
+            raise AccountError("properties.project must be a GCP project id")
+        out["project"] = project
     return out
 
 
@@ -165,4 +177,8 @@ def allowed_env_names(driver: str, kind: str) -> frozenset[str]:
     if kind == "vertex" and driver in VERTEX_ENV:
         (flag, _), project, region = VERTEX_ENV[driver]
         names.update({flag, project, region})
+    if kind == "subscription" and driver == "gemini":
+        # A Google Workspace / Cloud login (Gemini Code Assist) runs only with
+        # its Cloud project named: properties.project (env.build_account_env).
+        names.add(GEMINI_LOGIN_PROJECT_ENV)
     return frozenset(names)

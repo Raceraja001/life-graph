@@ -7,7 +7,8 @@ locale, ``driver_host_env_passthrough``...). For an account run:
    (``catalog.CREDENTIAL_ENV``), so a key the operator passes through for the
    default login cannot leak into, or silently bill, another account's run;
 2. the overlay is added: the account's home variable, its API key for an
-   ``api_key`` account, the Vertex trio for a ``vertex`` account;
+   ``api_key`` account, the Vertex trio for a ``vertex`` account, the Cloud
+   project of a gemini Workspace login (``properties.project``);
 3. the overlay is checked against ``catalog.allowed_env_names``: a name not
    listed for that driver and kind is refused, not dropped.
 
@@ -22,6 +23,7 @@ from dataclasses import dataclass, field
 from life_graph.services.agent_accounts.catalog import (
     API_KEY_ENV,
     CREDENTIAL_ENV,
+    GEMINI_LOGIN_PROJECT_ENV,
     HOME_ENV,
     VERTEX_ENV,
     AccountError,
@@ -79,6 +81,10 @@ def build_account_env(
         overlay[flag] = value
         overlay[project_var] = str(props["project"])
         overlay[region_var] = str(props["region"])
+    elif kind == "subscription" and driver == "gemini":
+        project = (properties or {}).get("project")
+        if project:
+            overlay[GEMINI_LOGIN_PROJECT_ENV] = str(project)
     allowed = allowed_env_names(driver, kind)
     extra = sorted(set(overlay) - allowed)
     if extra:
