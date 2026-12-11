@@ -191,6 +191,31 @@ def test_api_key_env_per_driver():
         account_env.build_account_env("codex", "api_key", home="/h", api_key=None)
 
 
+def test_gemini_workspace_login_gets_its_cloud_project_and_nothing_else():
+    plain = account_env.build_account_env("gemini", "subscription", home="/h/gemini/1")
+    assert "GOOGLE_CLOUD_PROJECT" not in plain.overlay
+    built = account_env.build_account_env(
+        "gemini", "subscription", home="/h/gemini/1", properties={"project": "my-proj"}
+    )
+    assert built.overlay["GOOGLE_CLOUD_PROJECT"] == "my-proj"
+    assert "GOOGLE_GENAI_USE_VERTEXAI" not in built.overlay
+    codex = account_env.build_account_env(
+        "codex", "subscription", home="/h/codex/1", properties={"project": "my-proj"}
+    )
+    assert "GOOGLE_CLOUD_PROJECT" not in codex.overlay
+
+
+def test_gemini_subscription_may_keep_a_cloud_project_and_codex_may_not():
+    from life_graph.services.agent_accounts.catalog import AccountError, clean_properties
+
+    assert clean_properties("gemini", "subscription", {"project": "my-proj-1"}) == {
+        "project": "my-proj-1"
+    }
+    assert clean_properties("codex", "subscription", {"project": "my-proj-1"}) == {}
+    with pytest.raises(AccountError):
+        clean_properties("gemini", "subscription", {"project": "Not A Project!"})
+
+
 def test_vertex_env_and_its_allowlist():
     built = account_env.build_account_env(
         "claude_code", "vertex", home="/h", properties={"project": "p-12345", "region": "us-east5"}

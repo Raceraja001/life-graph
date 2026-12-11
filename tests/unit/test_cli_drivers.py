@@ -34,6 +34,7 @@ from life_graph.drivers.cli_failure import (
     reset_from_text,
     scrub_secrets,
 )
+from life_graph.drivers.cli_run import CliProbe
 from life_graph.drivers.codex import CodexDriver, CodexEventParser, codex_argv
 from life_graph.drivers.gemini import (
     EXCLUDED_TOOLS,
@@ -360,6 +361,42 @@ async def test_gemini_login_check_looks_only_for_the_login_file_or_a_key(tmp_pat
     creds.write_text("{}")
     creds.chmod(0)  # existence is enough; it is never opened
     assert await driver.login_check("gemini", {"HOME": str(tmp_path)}) is True
+
+
+async def test_gemini_available_with_a_signed_in_account_when_the_host_is_signed_out(
+    tmp_path, monkeypatch
+):
+    from life_graph.drivers import gemini as gemini_mod
+
+    driver = GeminiDriver()
+    monkeypatch.setattr(gemini_mod.settings, "driver_gemini_enabled", True)
+    monkeypatch.setattr(gemini_mod.settings, "driver_accounts_home_root", str(tmp_path))
+
+    async def signed_out(force=False):
+        return CliProbe(installed=True, version="0.73.0", logged_in=False, hint="")
+
+    monkeypatch.setattr(driver, "detect", signed_out)
+    monkeypatch.setattr(gemini_mod.settings, "driver_accounts_enabled", False)
+    assert await driver.available() is False
+    monkeypatch.setattr(gemini_mod.settings, "driver_accounts_enabled", True)
+    assert await driver.available() is False  # no account signed in yet
+    login = tmp_path / "raja" / "gemini" / "acc-1" / ".gemini"
+    login.mkdir(parents=True)
+    (login / "oauth_creds.json").write_text("{}")
+    assert await driver.available() is True
+
+
+def test_gemini_trusts_the_worktree_only_without_its_own_gemini_settings(tmp_path):
+    driver = GeminiDriver()
+    work, scratch = tmp_path / "wt", tmp_path / "scratch"
+    work.mkdir()
+    scratch.mkdir()
+    _argv, env = driver.build_argv("gemini", work, read_only=False, scratch=scratch)
+    assert env["GEMINI_CLI_TRUST_WORKSPACE"] == "true"
+    assert "--skip-trust" not in _argv
+    (work / ".gemini").mkdir()
+    _argv, env = driver.build_argv("gemini", work, read_only=False, scratch=scratch)
+    assert "GEMINI_CLI_TRUST_WORKSPACE" not in env
 
 
 # ── The prompt ───────────────────────────────────────────────
