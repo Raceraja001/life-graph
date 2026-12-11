@@ -27,10 +27,13 @@ a signed-in run:
   with an allowlist, every server not on it is blocked.
 - **Files.** The CLI's own file tools check paths against the workspace
   directories (the worktree); no ``--include-directories`` is passed.
-- **Folder trust.** If the owner has turned on Gemini's folder trust, a
-  headless run in an untrusted worktree stops with an error naming
-  ``--skip-trust``. It is deliberately not passed: trusting the worktree would
-  load settings an earlier agent attempt may have written there.
+- **Folder trust.** Since gemini-cli 0.73 a headless run in an untrusted
+  folder stops ("not running in a trusted directory"). ``--skip-trust`` is
+  never passed. ``GEMINI_CLI_TRUST_WORKSPACE=true`` is set for one run only
+  when the worktree has no ``.gemini/`` directory, so trusting it cannot load
+  workspace settings or commands an agent attempt may have written there; a
+  worktree that has one stays untrusted and the run stops as before
+  (2026-12-11, first real account run).
 
 Event stream (``JsonStreamEventType`` in 0.71.1): ``init {session_id, model}``,
 ``message {role, content, delta}``, ``tool_use {tool_name, tool_id,
@@ -197,6 +200,17 @@ class GeminiEventParser(EventParser):
         return steps
 
 
+def _any_account_signed_in() -> bool:
+    """A gemini account home (<root>/<tenant>/gemini/<id>) holds a Google login file."""
+    from life_graph.services.agent_accounts import homes
+
+    root = homes.root()
+    try:
+        return any(root.glob("*/gemini/*/.gemini/oauth_creds.json"))
+    except OSError:
+        return False
+
+
 class GeminiDriver(SubscriptionCliDriver):
     """Gemini CLI headless mode, as an AgentDriver."""
 
@@ -218,6 +232,22 @@ class GeminiDriver(SubscriptionCliDriver):
     @property
     def dispatch_timeout(self) -> int:
         return settings.driver_gemini_timeout_seconds
+
+    async def available(self) -> bool:
+        """Also available when the host is signed out but an agent account is signed in.
+
+        With driver_accounts_enabled a run leases an account and points
+        GEMINI_CLI_HOME at its home, so the host's own login does not matter.
+        Before this, a signed-out host made a persona's gemini pin fall
+        through to another driver even with a signed-in account (2026-12-11,
+        first real account run). Existence of a login file only; never opened.
+        """
+        if await super().available():
+            return True
+        if not (self.enabled and settings.driver_accounts_enabled):
+            return False
+        found = await self.detect()
+        return found.installed and _any_account_signed_in()
 
     async def login_check(self, path: str, env: dict[str, str]) -> bool | None:
         """Signed in when the Google login file exists or a key variable is passed.
@@ -245,6 +275,8 @@ class GeminiDriver(SubscriptionCliDriver):
         settings_file.write_text(json.dumps(system_settings()))
         os.chmod(settings_file, 0o600)
         env = {"GEMINI_CLI_SYSTEM_SETTINGS_PATH": str(settings_file)}
+        if not (cwd / ".gemini").exists():
+            env["GEMINI_CLI_TRUST_WORKSPACE"] = "true"
         return gemini_argv(binary, read_only=read_only, model=model, resume=resume), env
 
     def new_parser(self) -> GeminiEventParser:
