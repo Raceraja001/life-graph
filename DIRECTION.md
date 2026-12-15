@@ -34,7 +34,7 @@ life-graph is **the memory** for everything else (12-08, 12-15), and **the backe
 - Deleting code without the owner's yes.
 
 ## Open: owner to confirm
-1. **Making life-graph callable by the uzhavu AI engine:** turn on the HTTP MCP (`LIFE_GRAPH_MCP_HTTP_ENABLED`) or use the REST API with a Dify-only key? Reminders have no "create" route yet, only the chat tool `reminder_set`.
+1. **Making life-graph callable by the uzhavu AI engine:** turn on the HTTP MCP (`LIFE_GRAPH_MCP_HTTP_ENABLED`) or use the REST API with a key for the AI engine only? Reminders have no "create" route yet, only the chat tool `reminder_set`.
 2. **Bank import:** which bank?
 3. **Drafts PR #604 (twin) and race-app PR #34 (system design):** close them, or keep them as reference?
 4. **Monday brief / weekly brief:** expected to exist? None was found in the API on 12-15.
