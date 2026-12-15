@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from secrets import compare_digest
 from typing import Any
 
@@ -182,7 +183,26 @@ def key_may_use_tenant(api_key: str | None, tenant_id: str) -> bool:
     if _is_owner_key(api_key):
         return True
     allowed = bindings.get(key_digest(api_key))
-    return allowed is not None and tenant_id in allowed
+    if allowed is None:
+        return False
+    return tenant_id in allowed or any(
+        _prefix_allows(entry, tenant_id) for entry in allowed if entry.endswith("*")
+    )
+
+
+# A tenant prefix ("uz-staging-*"): for an app that makes one tenant per person (uzhavu,
+# 2026-12-15). It must be at least 4 characters and end in "-" before the "*", so a
+# prefix can never cover a plain tenant such as the owner's; the rest of the tenant id
+# may only be letters, digits, "-" and "_".
+_PREFIX_REST = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _prefix_allows(entry: str, tenant_id: str) -> bool:
+    prefix = entry[:-1]
+    if len(prefix) < 4 or not prefix.endswith("-"):
+        return False
+    rest = tenant_id[len(prefix) :]
+    return tenant_id.startswith(prefix) and bool(_PREFIX_REST.fullmatch(rest))
 
 
 # ── Who is calling, as the server sees it ─────────────────────────────────

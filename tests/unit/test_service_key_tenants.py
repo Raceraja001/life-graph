@@ -155,3 +155,56 @@ class TestWebSocket:
 
     async def test_the_owner_key_names_any_tenant(self, bound):
         assert await _authenticate(self._ws(), OWNER_KEY, "globex") == "globex"
+
+
+# ── Tenant prefixes (uzhavu: one tenant per person, 2026-12-15) ─────────────
+
+UZ_KEY = "uzhavu-staging-key-3333333333"
+
+
+@pytest.fixture
+def prefixed(keys, monkeypatch):
+    monkeypatch.setattr(
+        settings, "service_api_keys", f"{ACME_KEY},{OTHER_KEY},{OWNER_KEY},{UZ_KEY}"
+    )
+    monkeypatch.setattr(
+        settings,
+        "service_key_tenants",
+        json.dumps(
+            {
+                _digest(UZ_KEY): ["uz-staging-*"],
+                _digest(ACME_KEY): ["acme", "*", "r*", "ra*", "uz*"],  # bad prefixes: ignored
+            }
+        ),
+    )
+
+
+class TestPrefixes:
+    def test_a_prefix_allows_each_person_tenant_of_that_app(self, prefixed):
+        assert auth.key_may_use_tenant(UZ_KEY, "uz-staging-cmxo7lyns003jmu018bomx8xe")
+        assert auth.key_may_use_tenant(UZ_KEY, "uz-staging-p_1")
+
+    def test_a_prefix_never_reaches_the_owner_or_another_environment(self, prefixed):
+        for tenant in (
+            "raja",
+            "default",
+            "uz-prod-p1",
+            "uz-staging-",
+            "uz-staging",
+            "uz-staging-a/b",
+            "uz-staging-a b",
+        ):
+            assert not auth.key_may_use_tenant(UZ_KEY, tenant), tenant
+
+    def test_too_short_or_open_prefixes_are_ignored(self, prefixed):
+        assert auth.key_may_use_tenant(ACME_KEY, "acme")
+        for tenant in ("raja", "anything", "uzhavu", "ra"):
+            assert not auth.key_may_use_tenant(ACME_KEY, tenant), tenant
+
+    def test_the_owner_key_is_still_unrestricted(self, prefixed):
+        assert auth.key_may_use_tenant(OWNER_KEY, "raja")
+
+
+async def test_http_a_prefixed_key_reaches_a_person_tenant_but_not_raja(prefixed, client):
+    assert (await _get(client, UZ_KEY, "uz-staging-p1")).status_code == 200
+    assert (await _get(client, UZ_KEY, "raja")).status_code == 403

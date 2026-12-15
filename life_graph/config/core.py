@@ -92,6 +92,10 @@ class CoreSettings(BaseModel):
       with an entry may use only its listed tenants; any other is a 403. A key
       with NO entry is refused (403) on every tenant route, so a key that was
       forgotten does not keep reaching every tenant.
+    - An entry ending in ``*`` is a prefix, for an app that makes one tenant per
+      person: ``"uz-staging-*"`` allows ``uz-staging-<id>``. The part before
+      the ``*`` must be at least 4 characters and end in ``-`` (else ignored),
+      so a prefix never covers a plain tenant such as the owner's.
     - Owner keys (``owner_api_keys``) are never restricted: they are the
       deployment owner, who already reaches every tenant through /admin.
     - A paired phone is bound to its tenant by its pairing; this does not
