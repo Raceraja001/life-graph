@@ -208,3 +208,44 @@ class TestPrefixes:
 async def test_http_a_prefixed_key_reaches_a_person_tenant_but_not_raja(prefixed, client):
     assert (await _get(client, UZ_KEY, "uz-staging-p1")).status_code == 200
     assert (await _get(client, UZ_KEY, "raja")).status_code == 403
+
+
+# ── An app speaks for its own people (2026-12-15) ─────────────────────────────
+
+from starlette.requests import Request  # noqa: E402
+
+from life_graph.core.trust import Ingress, TrustTier, classify_ingress  # noqa: E402
+
+
+def _request(key: str, tenant: str) -> Request:
+    headers = [(b"authorization", f"Bearer {key}".encode()), (b"x-tenant-id", tenant.encode())]
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/v1/memories/",
+            "headers": headers,
+            "query_string": b"",
+        }
+    )
+
+
+class TestSpeaksForTenant:
+    def test_a_prefix_key_on_its_own_person_tenant_speaks_for_them_but_is_not_the_owner(
+        self, prefixed
+    ):
+        ingress = auth.ingress_for(_request(UZ_KEY, "uz-staging-p1"))
+        assert ingress.speaks_for_tenant is True
+        assert ingress.is_owner is False
+        assert ingress.owner_verified is False
+
+    def test_never_for_raja_or_another_environment_or_an_exact_name_key(self, prefixed):
+        assert not auth.ingress_for(_request(UZ_KEY, "raja")).speaks_for_tenant
+        assert not auth.ingress_for(_request(UZ_KEY, "uz-prod-p1")).speaks_for_tenant
+        assert not auth.ingress_for(_request(ACME_KEY, "acme")).speaks_for_tenant
+
+    def test_it_lifts_only_the_persons_own_words(self):
+        person = Ingress(actor="app:tenant_person", speaks_for_tenant=True)
+        assert classify_ingress("explicit", person) == TrustTier.SELF
+        for system in ("bulk_import", "consolidation", "transcript", "uzhavu_sync", "mcp", None):
+            assert classify_ingress(system, person) == TrustTier.EXTERNAL, system
