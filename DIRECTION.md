@@ -7,7 +7,7 @@
 
 ## Direction now: refine, don't rebuild (owner, 2026-12-15)
 life-graph is **the memory** for everything else (12-08, 12-15), and **the backend for race-app** (11-27). It already does almost everything a personal assistant needs: memory, reminders, bills, money, the calendar, mail, the morning brief, coding jobs and approvals. The list is in personal-assistant `design/capability-map.html`.
-- Work makes what exists reliable, used and callable by other apps (Dify, race-app).
+- Work makes what exists reliable, used and callable by other apps (the uzhavu AI engine, race-app).
 - No new subsystems.
 
 ## Decided
@@ -25,7 +25,7 @@ life-graph is **the memory** for everything else (12-08, 12-15), and **the backe
 | 12-10 | Memory map next steps (plan PR #598): still-true check, what's new, search, yearly dates, calendar, then **bank import (waiting for the owner to name the bank)** |
 | 12-11 | Codex driver on (prod, owner's OK). Gemini skipped (needs a paid licence) |
 | 12-11 | The owner approves every prod release |
-| 12-15 | Dify is the chat agent (trial); it calls life-graph for memory. The personal-assistant project is paused |
+| 12-15 | The assistant is the uzhavu AI engine (a personal copy). It calls **life-graph for every job**, so life-graph must be callable (MCP or REST) for memory, reminders, bills, money and coding jobs. The personal-assistant project is paused |
 
 ## Not doing now
 - New subsystems or big features. Teams and council stay frozen (11-29).
@@ -34,7 +34,7 @@ life-graph is **the memory** for everything else (12-08, 12-15), and **the backe
 - Deleting code without the owner's yes.
 
 ## Open: owner to confirm
-1. **Making life-graph callable by Dify:** turn on the HTTP MCP (`LIFE_GRAPH_MCP_HTTP_ENABLED`) or use the REST API with a Dify-only key? Reminders have no "create" route yet, only the chat tool `reminder_set`.
+1. **Making life-graph callable by the uzhavu AI engine:** turn on the HTTP MCP (`LIFE_GRAPH_MCP_HTTP_ENABLED`) or use the REST API with a Dify-only key? Reminders have no "create" route yet, only the chat tool `reminder_set`.
 2. **Bank import:** which bank?
 3. **Drafts PR #604 (twin) and race-app PR #34 (system design):** close them, or keep them as reference?
 4. **Monday brief / weekly brief:** expected to exist? None was found in the API on 12-15.
