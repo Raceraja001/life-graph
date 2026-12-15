@@ -271,8 +271,19 @@ TIMING_STAGES = (
     "total",
 )
 #: The order timings are reported in: TIMING_STAGES plus ``experiments``, the
-#: eval-only experiments' stage (absent unless one is on).
-REPORTED_STAGES = (*TIMING_STAGES[:-2], "experiments", *TIMING_STAGES[-2:])
+#: eval-only experiments' stage, and ``relevance_gate`` (each absent unless on).
+REPORTED_STAGES = (*TIMING_STAGES[:-2], "experiments", "relevance_gate", *TIMING_STAGES[-2:])
+#: Exclusion reason of the items the relevance gate held back (all of them).
+RELEVANCE_GATE = "relevance_gate"
+#: The explanation of a snapshot the relevance gate emptied (fixed words only).
+RELEVANCE_GATE_EMPTIED = (
+    "Nothing found is relevant enough to the question, so no context is given:"
+    " the local relevance check scored every candidate below the gate."
+)
+#: The note when the gate is on but could not run (it then holds nothing back).
+RELEVANCE_GATE_UNAVAILABLE = (
+    "The relevance check was unavailable, so it held nothing back."
+)
 
 #: The learned link type: shown as the ``neighbour`` reason, never as a relation.
 LEARNED_LINK = "ASSOCIATED"
@@ -1405,6 +1416,45 @@ def _explain(
     return text_
 
 
+async def _relevance_gate(
+    query: str, kept: list[ContextItem], parts: _Parts, threshold: float
+) -> bool:
+    """Whether to empty the snapshot: even its best item is not relevant enough.
+
+    "Return nothing when nothing fits" (settings.context_relevance_gate). The
+    items the budget kept are scored against *query* by the local
+    cross-encoder (retrieval._rerank_candidates: settings.memory_reranker_url,
+    the CPU service the chat judge already uses), each as the snapshot shows
+    it. When the best score is below *threshold*, every item goes: a question
+    nothing in memory fits gets no context instead of the nearest noise
+    (measured on real questions, 2026-12-06: cosine similarity could not
+    separate the two; the cross-encoder could).
+
+    Off when *threshold* is 0 or there is nothing to score. Fails open: no
+    URL, an error, or no answer within settings.context_relevance_gate_timeout_s
+    keeps every item and adds a fixed note. Only fixed words reach the note;
+    no score, query or content is logged.
+    """
+    if threshold <= 0 or not kept:
+        return False
+    url = (settings.memory_reranker_url or "").strip()
+    ranked: list[tuple[int, float]] | None = None
+    with parts.timed("relevance_gate"):
+        if url:
+            try:
+                ranked = await asyncio.wait_for(
+                    retrieval._rerank_candidates(query, [i.content for i in kept], url),
+                    settings.context_relevance_gate_timeout_s,
+                )
+            except Exception as exc:  # noqa: BLE001 — the gate must never cost the snapshot
+                logger.warning("Context snapshot: relevance gate failed (%s)", type(exc).__name__)
+                ranked = None
+    if not ranked:
+        parts.notes.append(RELEVANCE_GATE_UNAVAILABLE)
+        return False
+    return max(score for _, score in ranked) < threshold
+
+
 async def assemble_context(
     query: str,
     *,
@@ -1416,6 +1466,7 @@ async def assemble_context(
     tunables: xp.Tunables | None = None,
     mode: str = "",
     query_embedding: list[float] | tuple[float, ...] | None = None,
+    relevance_gate: float | None = None,
 ) -> ContextSnapshot:
     """A bounded, read-only snapshot of what bears on *query* for the current tenant.
 
@@ -1437,6 +1488,10 @@ async def assemble_context(
 
     *query_embedding* is *query*'s embedding when the caller already has it
     (a second snapshot of the same turn); the embed stage is then skipped.
+
+    *relevance_gate* is the "return nothing when nothing fits" threshold
+    (:func:`_relevance_gate`); None reads settings.context_relevance_gate,
+    0 is off.
     """
     chosen = xp.parse(experiments)
     picked = xp.mode(mode)
@@ -1514,6 +1569,13 @@ async def assemble_context(
             degraded=True,
         )
     parts.exclude("over_budget", over)
+    gate = settings.context_relevance_gate if relevance_gate is None else relevance_gate
+    emptied = await _relevance_gate(query, kept, parts, gate)
+    if emptied:
+        parts.exclude(RELEVANCE_GATE, len(kept))
+        kept, used = [], 0
+        parts.conflicts.clear()
+        parts.relations.clear()
     suff = check_sufficiency(query, kept, parts)
     return ContextSnapshot(
         **base,
@@ -1521,7 +1583,7 @@ async def assemble_context(
         conflicts=_dedupe_conflicts(parts.conflicts),
         exclusions=tuple(sorted(parts.excluded.items())),
         insufficient=is_insufficient(kept, parts, suff),
-        explanation=_explain(kept, parts, suff),
+        explanation=RELEVANCE_GATE_EMPTIED if emptied else _explain(kept, parts, suff),
         missing=suff.missing,
         content_chars=used,
         sources=tuple(parts.sources),

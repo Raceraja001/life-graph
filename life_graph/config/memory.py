@@ -136,6 +136,20 @@ class MemorySettings(BaseModel):
     # embedding and has its own 1 s time box (after the reply, never in the
     # prompt); never fails the turn. Off: the trace is exactly as before.
     context_precision_shadow: bool = False
+    # "Return nothing when nothing fits" (services/memory/snapshot.py,
+    # relevance gate). After the budget, the snapshot's items are scored
+    # against the question by the local cross-encoder (memory_reranker_url,
+    # the same CPU service the chat judge uses; no GPU). When even the best
+    # item scores below this, the snapshot is emptied and marked insufficient.
+    # 0 = off (the default): the snapshot is exactly as before.
+    # Measured 2026-12-06 on 39 real questions (judge qwen3:14b, not yet
+    # owner-validated): 0.01 empties 22/39 snapshots, 13/19 of the questions
+    # that need no personal memory, and costs 3/12 questions a judge-useful
+    # item (all 3 scored < 0.002: judge and reranker disagree).
+    # Fails open: no reranker URL, an error, or a reranker slower than
+    # context_relevance_gate_timeout_s keeps the snapshot as it was.
+    context_relevance_gate: float = 0.0
+    context_relevance_gate_timeout_s: float = 2.0
     # M8 ingestion ADR §5.3 (services/memory/typed_links.py): the facts of one
     # message get BECAUSE links (from the extractor's reason) and LEADS_TO links
     # (the model's optional leads_to proposal plus a cue word in the text). It
@@ -283,6 +297,21 @@ class MemorySettings(BaseModel):
     def _precision_mode(cls, value: Any) -> Any:
         """Case and spaces do not count; anything outside PRECISION_MODES is then refused."""
         return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("context_relevance_gate")
+    @classmethod
+    def _relevance_gate(cls, value: float) -> float:
+        """A probability: 0 (off) to 1; anything else is refused."""
+        if not 0.0 <= value <= 1.0:
+            raise ValueError("context_relevance_gate must be between 0 (off) and 1")
+        return value
+
+    @field_validator("context_relevance_gate_timeout_s")
+    @classmethod
+    def _relevance_gate_timeout(cls, value: float) -> float:
+        if not 0.0 < value <= 10.0:
+            raise ValueError("context_relevance_gate_timeout_s must be above 0 and at most 10")
+        return value
 
     def memory_start(self) -> datetime | None:
         """``memory_start_at`` as an aware UTC datetime, or None (unset or unreadable)."""
