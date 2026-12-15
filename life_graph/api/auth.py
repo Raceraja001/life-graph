@@ -197,6 +197,19 @@ def key_may_use_tenant(api_key: str | None, tenant_id: str) -> bool:
 _PREFIX_REST = re.compile(r"[A-Za-z0-9_-]+")
 
 
+def _prefix_covers(api_key: str, tenant_id: str) -> bool:
+    """Whether *api_key* is bound to a PREFIX that covers *tenant_id*.
+
+    Only prefix entries count: a key bound to exact tenant names is an ordinary
+    service caller, not an app speaking for one person per tenant.
+    """
+    bindings = settings.service_key_tenants_map
+    if not bindings:
+        return False
+    allowed = bindings.get(key_digest(api_key)) or frozenset()
+    return any(_prefix_allows(e, tenant_id) for e in allowed if e.endswith("*"))
+
+
 def _prefix_allows(entry: str, tenant_id: str) -> bool:
     prefix = entry[:-1]
     if len(prefix) < 4 or not prefix.endswith("-"):
@@ -260,6 +273,11 @@ def ingress_for(request: Request) -> Ingress:
         return Ingress(actor="owner:api_key", owner_verified=True)
     if _auth_is_off():
         return Ingress(actor="owner:local", owner_verified=True)
+    tenant = request.headers.get("X-Tenant-ID", "")
+    if api_key and tenant and _prefix_covers(api_key, tenant):
+        # An app's person on their own tenant (one tenant per person): their words
+        # are theirs. Never the deployment owner (owner_verified stays False).
+        return Ingress(actor="app:tenant_person", speaks_for_tenant=True)
     return UNVERIFIED
 
 

@@ -168,6 +168,12 @@ class Ingress:
     actor: str = "unverified"
     owner_verified: bool = False
     device_id: str | None = None
+    #: An app vouches that the person writing owns THIS tenant (2026-12-15): a
+    #: service key bound to a tenant prefix (``uz-staging-*``), calling for a tenant
+    #: under that prefix. The app signed the person in itself. This is NOT the
+    #: deployment owner: ``is_owner`` stays False (no admin, approvals or devices);
+    #: it only lets the person's own words (``PERSON_SURFACES``) count as theirs.
+    speaks_for_tenant: bool = False
 
     @property
     def is_owner(self) -> bool:
@@ -178,6 +184,11 @@ class Ingress:
 #: An ingress the server could not vouch for. The default for any path that
 #: does not establish one, so forgetting to pass an ingress fails closed.
 UNVERIFIED = Ingress()
+
+
+#: What an app that speaks for its own people may claim: their own words, nothing
+#: system-made (no "bulk_import", "consolidation", ...).
+PERSON_SURFACES: frozenset[str] = frozenset({"explicit"})
 
 
 def classify_ingress(surface: str | None, ingress: Ingress | None = None) -> TrustTier:
@@ -199,6 +210,8 @@ def classify_ingress(surface: str | None, ingress: Ingress | None = None) -> Tru
     if _ORDER[declared] >= _ORDER[TrustTier.EXTERNAL]:
         return declared
     if ingress is not None and ingress.is_owner:
+        return declared
+    if ingress is not None and ingress.speaks_for_tenant and surface in PERSON_SURFACES:
         return declared
     return TrustTier.EXTERNAL
 
