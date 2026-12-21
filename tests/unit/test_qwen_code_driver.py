@@ -349,3 +349,26 @@ def test_default_code_persona_is_qwen_and_its_pin_is_this_driver():
         / "23-code-fixer-qwen.md"
     ).read_text()
     assert "name: code-fixer-qwen" in persona and "driver: qwen_code" in persona
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t\n"])
+def test_a_blank_setting_falls_back_to_the_resident_model(monkeypatch, blank):
+    # A whitespace-only value used to count as set and resolve to "", which
+    # made the driver silently unavailable (review of task 8ca6c2eb).
+    monkeypatch.setattr(settings, "driver_qwen_code_api_base", blank)
+    monkeypatch.setattr(settings, "driver_qwen_code_model", blank)
+    monkeypatch.setattr(settings, "local_resident_api_base", " http://127.0.0.1:11435/v1 ")
+    monkeypatch.setattr(settings, "local_resident_model", "qwen4")
+    assert qwen_code.api_base() == "http://127.0.0.1:11435/v1"
+    assert qwen_code.model() == "qwen4"
+
+
+def test_nothing_set_anywhere_is_empty(monkeypatch):
+    for name in (
+        "driver_qwen_code_api_base",
+        "driver_qwen_code_model",
+        "local_resident_api_base",
+        "local_resident_model",
+    ):
+        monkeypatch.setattr(settings, name, "  ")
+    assert qwen_code.api_base() == "" and qwen_code.model() == ""
