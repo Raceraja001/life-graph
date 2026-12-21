@@ -326,6 +326,69 @@ async def test_run_tests_takes_only_paths_inside_the_project(sandboxed, tmp_path
     assert "error" in out and "argv" not in sandboxed
 
 
+@pytest.mark.asyncio
+async def test_run_tests_runs_bun_test_files_with_the_project_deps(monkeypatch, tmp_path):
+    from life_graph.services.dev import sandbox, verifiers
+    from life_graph.tools._guards import confine_to
+    from life_graph.tools.run_tests import project_settings, run_tests
+
+    calls = {}
+    plan = object()
+
+    async def bun_plan(workdir, ctx):
+        calls["ctx"] = ctx
+        return plan
+
+    async def run(argv, workdir, *, deps=None, timeout=120, **_):
+        calls.update(argv=argv, workdir=workdir, deps=deps)
+        return sandbox.SandboxResult(1, "1 fail\nexpect(received).toBe(expected)", "")
+
+    monkeypatch.setattr(sandbox, "enabled", lambda: True)
+    monkeypatch.setattr(verifiers, "_bun_plan", bun_plan)
+    monkeypatch.setattr(sandbox, "run", run)
+    ctx = {"sandbox_toolchain": "bun", "sandbox_setup": "bun install --frozen-lockfile"}
+    with confine_to(tmp_path), project_settings(ctx):
+        out = json.loads(await run_tests(["apps/web/src/a.test.ts", "apps/web/src/a.test.ts::x"]))
+
+    assert out["passed"] is False and out["returncode"] == 1
+    assert calls["argv"] == ["bun", "test", "./apps/web/src/a.test.ts"]
+    assert calls["deps"] is plan and calls["ctx"]["sandbox_setup"].startswith("bun install")
+
+
+@pytest.mark.asyncio
+async def test_run_tests_refuses_a_bun_path_that_is_not_a_test_file(monkeypatch, tmp_path):
+    from life_graph.services.dev import sandbox
+    from life_graph.tools._guards import confine_to
+    from life_graph.tools.run_tests import project_settings, run_tests
+
+    async def run(*_a, **_k):
+        raise AssertionError("must not run")
+
+    monkeypatch.setattr(sandbox, "enabled", lambda: True)
+    monkeypatch.setattr(sandbox, "run", run)
+    with confine_to(tmp_path), project_settings({"sandbox_toolchain": "bun"}):
+        out = json.loads(await run_tests(["apps/web/src/a.ts"]))
+    assert "Not a Bun test file" in out["error"]
+
+
+@pytest.mark.asyncio
+async def test_run_tests_still_refuses_other_toolchains(monkeypatch, tmp_path):
+    from life_graph.services.dev import sandbox
+    from life_graph.tools._guards import confine_to
+    from life_graph.tools.run_tests import project_settings, run_tests
+
+    monkeypatch.setattr(sandbox, "enabled", lambda: True)
+    with confine_to(tmp_path), project_settings({"sandbox_toolchain": "node"}):
+        out = json.loads(await run_tests(["test/a.test.js"]))
+    assert "Python, Kotlin/Java and Bun" in out["error"]
+
+
+def test_opencode_and_qwen_offer_run_tests_on_bun_projects():
+    from life_graph.drivers import opencode
+
+    assert "bun" in opencode._RUN_TESTS_TOOLCHAINS  # noqa: SLF001
+
+
 def test_code_fixer_local_can_run_tests():
     from life_graph.kernel.personas import _BUILTIN_PERSONAS
 

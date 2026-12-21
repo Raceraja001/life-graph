@@ -21,9 +21,10 @@ mcp = FastMCP("life-graph-tests")
 
 @mcp.tool()
 async def run_tests(paths: list[str] | str) -> str:
-    """Run pytest on specific test files or test ids (e.g. tests/unit/test_x.py or
-    tests/unit/test_x.py::test_name) in the project's sandbox, and see why they
-    fail. Use it to check a test you wrote before you finish."""
+    """Run specific test files in the project's sandbox and see why they fail:
+    pytest files or ids for a Python project (tests/unit/test_x.py or
+    tests/unit/test_x.py::test_name), test files for a Bun project
+    (apps/web/src/x.test.ts). Use it to check a test you wrote before you finish."""
     from life_graph.tools._guards import confine_to
     from life_graph.tools.run_tests import project_settings
     from life_graph.tools.run_tests import run_tests as run

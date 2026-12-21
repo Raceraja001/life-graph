@@ -21,6 +21,7 @@ from contextvars import ContextVar
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from life_graph.services.dev import sandbox, verifiers
 from life_graph.tools._guards import _task_roots, check_tenant
 from life_graph.tools.registry import tool
 
@@ -28,6 +29,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 RUN_TIMEOUT = 600
+# The sandbox toolchains run_tests serves (the project registry's sandbox_toolchain).
+TOOLCHAINS = ("python", "jvm", "bun")
+# What Bun's runner treats as a test file (services/dev/resolve_checks.py).
+BUN_TEST_SUFFIXES = (".test.ts", ".test.tsx", ".test.js", ".test.jsx", ".spec.ts", ".spec.js")
 
 # The project's sandbox settings (sandbox_setup, sandbox_toolchain) for the
 # dev task being run; set by the driver around the agent loop.
@@ -84,8 +89,9 @@ def _clean(paths: list[str]) -> list[str] | str:
         "Run specific test files in the project's sandbox and see why they fail:"
         " pytest files or ids for a Python project (tests/unit/test_x.py,"
         " tests/unit/test_x.py::test_name), test source files for a Kotlin/Java"
-        " project (app/src/test/java/com/x/FooTest.kt). Use it to check a test you"
-        " wrote before you finish."
+        " project (app/src/test/java/com/x/FooTest.kt), test files for a Bun"
+        " project (apps/web/src/x.test.ts). Use it to check a test you wrote before"
+        " you finish."
     ),
     parameters_schema={
         "type": "object",
@@ -112,8 +118,8 @@ async def run_tests(paths: list[str] | str) -> str:
     if not sandbox.enabled():
         return json.dumps({"error": "tests run only in the sandbox, which is off here"})
     toolchain = (ctx.get("sandbox_toolchain") or "python").strip().lower()
-    if toolchain not in ("python", "jvm"):
-        return json.dumps({"error": "run_tests supports Python and Kotlin/Java projects only"})
+    if toolchain not in TOOLCHAINS:
+        return json.dumps({"error": "run_tests supports Python, Kotlin/Java and Bun projects only"})
     cleaned = _clean(as_paths(paths))
     if isinstance(cleaned, str):
         return json.dumps({"error": cleaned})
@@ -122,6 +128,8 @@ async def run_tests(paths: list[str] | str) -> str:
     workdir = roots[0]
     if toolchain == "jvm":
         return await _run_gradle_tests(workdir, ctx, cleaned)
+    if toolchain == "bun":
+        return await _run_bun_tests(workdir, ctx, cleaned)
     try:
         venv = await sandbox.prepare_env(
             workdir, ctx.get("sandbox_setup"), allow=ctx.get("sandbox_setup_allow")
@@ -178,5 +186,43 @@ async def _run_gradle_tests(workdir, ctx: dict, paths: list[str]) -> str:
             "passed": result.returncode == 0,
             "returncode": result.returncode,
             "output": _gradle_evidence(result.stdout + result.stderr),
+        }
+    )
+
+
+def bun_test_argv(paths: list[str]) -> list[str] | str:
+    """``bun test ./a.test.ts ...`` for test files, or why the paths can't be run.
+
+    Bun filters by path, so each one is given as ``./<path>`` (a bare name is
+    a substring filter and could run unrelated tests). A pytest-style
+    ``::name`` suffix is dropped: Bun selects tests by file here.
+    """
+    files = []
+    for raw in paths:
+        path = raw.split("::", 1)[0]
+        if not path.endswith(BUN_TEST_SUFFIXES):
+            return f"Not a Bun test file (want {', '.join(BUN_TEST_SUFFIXES)}): {raw!r}"
+        files.append(f"./{path}")
+    return ["bun", "test", *dict.fromkeys(files)]
+
+
+async def _run_bun_tests(workdir, ctx: dict, paths: list[str]) -> str:
+    """Run Bun test files in the Node image with the project's installed deps,
+    the way the tests_pass verifier does (services/dev/verifiers.py)."""
+    argv = bun_test_argv(paths)
+    if isinstance(argv, str):
+        return json.dumps({"error": argv})
+    try:
+        plan = await verifiers._bun_plan(workdir, ctx)  # noqa: SLF001
+        result = await sandbox.run(argv, workdir, deps=plan, timeout=RUN_TIMEOUT)
+    except sandbox.SandboxUnavailableError as exc:
+        return json.dumps({"error": f"sandbox unavailable: {exc}"})
+    return json.dumps(
+        {
+            "passed": result.returncode == 0,
+            "returncode": result.returncode,
+            "output": verifiers._test_evidence(  # noqa: SLF001
+                result.stdout + result.stderr
+            ),
         }
     )
