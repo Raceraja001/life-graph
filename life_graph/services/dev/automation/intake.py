@@ -28,6 +28,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from life_graph.config import settings
 from life_graph.services.dev.automation import sources as src
 from life_graph.services.dev.automation.breaker import AUTO_PAUSE_WINDOW, Breaker, intake_key
 from life_graph.services.dev.automation.clock import start_of_local_day
@@ -51,7 +52,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PERSONA = "code-fixer-local"
+DEFAULT_PERSONA = settings.dev_default_code_persona
 INSTRUCTION_MAX = 8000
 _CLOSING = "Make a focused change; keep it minimal; make the tests pass."
 RESTARTABLE = ("new", "failed", "skipped")

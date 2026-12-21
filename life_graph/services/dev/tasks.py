@@ -1783,7 +1783,7 @@ async def claim_next_queued(
                 if not (prev.properties or {}).get("plan_stopped"):
                     stopped.append((task, prev, stage))
                 continue
-            persona = task.assigned_agent or "code-fixer-local"
+            persona = task.assigned_agent or settings.dev_default_code_persona
             route = None
             if persona in compute_router.LOCAL_CODE_PERSONAS:
                 if task.tenant_id not in snaps:
@@ -1823,7 +1823,7 @@ async def run_claimed(session_factory: async_sessionmaker[AsyncSession], task: A
         str(task.id),
         task.instructions or "",
         str(task.project_id),
-        task.assigned_agent or "code-fixer-local",
+        task.assigned_agent or settings.dev_default_code_persona,
         task.task_type or "code_change",
         # Queued work is unattended and under the budget. But a task someone
         # started that an API restart put back on the queue stays theirs:

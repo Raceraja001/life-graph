@@ -16,7 +16,7 @@ uncommitted edits in the live checkout never become suggestions, and nothing
 from the scan runs on the host.
 
 The top findings become **queued** dev tasks (``origin: "nightly"``) for the
-project's ``nightly_persona`` (default ``code-fixer-local``: free and private).
+project's ``nightly_persona`` (default ``dev_default_code_persona``, code-fixer-qwen: free and private).
 The API process's queue runner (:func:`dev_tasks.run_queue`) works through
 them one at a time; each verified result lands as the usual ``driver_pr``
 approval, so in the morning there are PRs to review and nothing has been
@@ -54,7 +54,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PERSONA = "code-fixer-local"
+DEFAULT_PERSONA = settings.dev_default_code_persona
 DEFAULT_MAX_TASKS = 2
 MAX_TASKS_CAP = 10
 RESUGGEST_AFTER_DAYS = 60

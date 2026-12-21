@@ -5,6 +5,7 @@ dispatch runs only on local models (split out of dispatcher.py, 2026-10-25)."""
 from __future__ import annotations
 
 from life_graph.config import settings
+from life_graph.drivers.endpoints import is_local_endpoint, qwen_code_api_base
 from life_graph.services.dev import ui_recipe
 from life_graph.services.dev.change_policy import classify
 from life_graph.services.dev.quality.config import GATES, from_registry
@@ -97,6 +98,9 @@ def runs_on_local_model(driver_name: str, persona_model: str | None) -> bool:
         from life_graph.services.llm.compute_router import is_free_cloud_model
 
         return is_free_cloud_model(persona_model)
+    if driver_name == "qwen_code":
+        # One endpoint, no fallback: local when the endpoint is (drivers/qwen_code.py).
+        return is_local_endpoint(qwen_code_api_base())
     if driver_name == "opencode":
         models = [settings.driver_opencode_model]
     elif driver_name == "local":

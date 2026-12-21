@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 
 # Free local personas the router may move. Anything else (claude_code
 # personas, the cloud persona itself) runs as assigned.
-LOCAL_CODE_PERSONAS = frozenset({"code-fixer-local", "code-fixer-opencode"})
+LOCAL_CODE_PERSONAS = frozenset({"code-fixer-local", "code-fixer-opencode", "code-fixer-qwen"})
 OPENCODE_PERSONA = "code-fixer-opencode"
 CLOUD_PERSONA = "code-fixer-cloud"
 

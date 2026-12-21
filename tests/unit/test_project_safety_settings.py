@@ -166,7 +166,7 @@ TIGHTENS_OR_HARMLESS = [
     ({"pr_mode": "local"}, {"pr_mode": "github"}),
     ({"pr_mode": "local"}, {"pr_mode": ""}),
     ({"nightly_persona": "paid-cloud-coder"}, {"nightly_persona": ""}),
-    ({}, {"fix_persona": "code-fixer-local"}),  # the default, spelled out
+    ({}, {"fix_persona": "code-fixer-qwen"}),  # the default, spelled out
     ({"health_url": "https://shop.example"}, {"health_url": ""}),
     ({"health_url": "https://shop.example"}, {"health_url": "https://shop.example"}),
     # merge target and verifier commands: free while a person reviews every merge

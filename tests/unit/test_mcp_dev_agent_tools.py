@@ -120,7 +120,7 @@ async def test_start_dev_task_resolves_a_project_name_and_passes_the_flags():
     assert body["project_id"] == PROJECT_ID  # name matched case-insensitively
     assert body["plan_only"] is True
     assert body["spec_first"] is False
-    assert body["persona_name"] == "code-fixer-local"
+    assert body["persona_name"] == "code-fixer-qwen"
     assert out["id"] == "t1"
     assert "output" not in out  # compact row, not the full task
 
