@@ -350,7 +350,7 @@ async def test_a_delegated_landing_never_merges_locally(monkeypatch):
 # ── The API: who gets a grant, and the owner-only rule routes ─
 
 
-async def test_no_delegation_for_the_owner_or_with_owner_required(monkeypatch):
+async def test_the_owner_needs_no_delegation(monkeypatch):
     calls = []
 
     async def grant_for(*a, **k):
@@ -360,10 +360,22 @@ async def test_no_delegation_for_the_owner_or_with_owner_required(monkeypatch):
     monkeypatch.setattr(ad, "grant_for", grant_for)
     monkeypatch.setattr(api, "ingress_for", lambda _r: SimpleNamespace(is_owner=True))
     assert await api._delegation(None, None, "t", "a", None) is None  # noqa: SLF001
+    assert calls == []
+
+
+async def test_rules_are_checked_with_owner_required_on(monkeypatch):
+    calls = []
+
+    async def grant_for(*a, **k):
+        calls.append(a)
+        return ad.Match()
+
+    monkeypatch.setattr(ad, "grant_for", grant_for)
     monkeypatch.setattr(api, "ingress_for", lambda _r: SimpleNamespace(is_owner=False))
+    monkeypatch.setattr(api, "resolver", lambda _r: KEY)
     monkeypatch.setattr(api.settings, "approvals_require_owner", True)
     assert await api._delegation(None, None, "t", "a", None) is None  # noqa: SLF001
-    assert calls == []
+    assert len(calls) == 1
 
 
 async def test_a_rule_whose_conditions_fail_answers_403(monkeypatch):
@@ -432,3 +444,50 @@ async def test_creating_and_revoking_rules_is_owner_only(monkeypatch):
     assert exc.value.status_code == 403 and "Delegating approvals" in exc.value.detail
     with pytest.raises(HTTPException):
         await api.revoke_delegation("r", None, "t", None)
+
+
+def _decide_env(monkeypatch, grant):
+    """_decide with the setting on: the real require_owner, a fake delegation."""
+    seen = {}
+
+    async def requested(*_a):
+        return None
+
+    async def resolve(*a, **k):
+        seen["delegation"] = k.get("delegation")
+        return {}
+
+    async def delegation(*_a):
+        return grant
+
+    monkeypatch.setattr(api.settings, "approvals_require_owner", True)
+    monkeypatch.setattr(
+        "life_graph.api.approval_identity.ingress_for",
+        lambda _r: SimpleNamespace(is_owner=False),
+    )
+    monkeypatch.setattr(api, "_requested_by", requested)
+    monkeypatch.setattr(api, "_delegation", delegation)
+    monkeypatch.setattr(api, "decided_by", lambda _r, _c=None: "delegate")
+    monkeypatch.setattr(api, "resolver", lambda _r: KEY)
+    monkeypatch.setattr(api, "_resolve", resolve)
+    return seen
+
+
+async def test_with_owner_required_a_covered_approve_goes_through(monkeypatch):
+    appr = _objection()
+    grant = _grant(appr)
+    seen = _decide_env(monkeypatch, grant)
+    await api._decide(str(appr.id), "approve", None, None, "t", None)  # noqa: SLF001
+    assert seen["delegation"] is grant
+
+
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+async def test_with_owner_required_everything_else_still_needs_the_owner(monkeypatch, decision):
+    from life_graph.api.approval_identity import OWNER_REQUIRED
+
+    appr = _objection()
+    seen = _decide_env(monkeypatch, None)
+    with pytest.raises(HTTPException) as exc:
+        await api._decide(str(appr.id), decision, None, None, "t", None)  # noqa: SLF001
+    assert exc.value.status_code == 403 and exc.value.detail == OWNER_REQUIRED
+    assert seen == {}

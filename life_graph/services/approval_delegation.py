@@ -26,7 +26,10 @@ approve these, under these conditions":
 * **Rules expire** (30 days by default, 90 at most) and can be revoked; rows
   are never deleted, so the audit trail keeps what was allowed when.
 * **Approve only.** Rejecting needs no delegation (it can only stop work).
-  With ``approvals_require_owner`` on, no delegation applies at all.
+* **A rule is the owner's decision, made in advance.** With
+  ``approvals_require_owner`` on, an approve a rule covers goes through (the
+  owner made that rule with an owner credential); everything else still needs
+  the owner. (Until 2026-12-21 that setting suspended every rule.)
 
 A delegated decision is recorded as a ``delegate`` decision (calibration and
 the panel's agreement count only the owner's), with ``payload.delegation``

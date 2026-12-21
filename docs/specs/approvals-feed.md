@@ -201,7 +201,9 @@ Off until the owner creates a rule; the full rules are in the module docstring.
 - `GET /approvals/delegations/me`: the caller's label (`service-key:<8 hex>`),
   which is what a rule's `delegate` names.
 - `GET /approvals/delegations`: the rules (active, revoked, expired) and the
-  delegable kinds; `suspended` when `approvals_require_owner` is on.
+  delegable kinds; `owner_required` mirrors `approvals_require_owner`. With it
+  on, an approve one of the owner's rules covers still goes through: the rule
+  is the owner's decision, made in advance. Nothing else does.
 - `POST /approvals/delegations` (owner only): `{delegate, name?, paths?,
   max_changed_lines?, verdicts?, project_ids?, own_requests?, expires_in_days?}`.
   Defaults: test files only, 200 changed lines, verdict `needs_person`, not the
