@@ -193,6 +193,29 @@ Rules that keep the two copies of an autonomy action in step:
 
 ---
 
+## Delegation — `services/approval_delegation.py` (2026-12-21)
+
+The owner can let one named agent approve narrow items on the owner's behalf.
+Off until the owner creates a rule; the full rules are in the module docstring.
+
+- `GET /approvals/delegations/me`: the caller's label (`service-key:<8 hex>`),
+  which is what a rule's `delegate` names.
+- `GET /approvals/delegations`: the rules (active, revoked, expired) and the
+  delegable kinds; `suspended` when `approvals_require_owner` is on.
+- `POST /approvals/delegations` (owner only): `{delegate, name?, paths?,
+  max_changed_lines?, verdicts?, project_ids?, own_requests?, expires_in_days?}`.
+  Defaults: test files only, 200 changed lines, verdict `needs_person`, not the
+  agent's own tasks, 30 days (90 at most).
+- `POST /approvals/delegations/{id}/revoke` (owner only).
+
+Only `driver_objection` is delegable, and only on projects that open a PR (the
+merge stays a separate owner approval). The server checks every condition
+against the approval, the kept diff and the project; a rule for the caller
+whose conditions fail answers 403 naming them. A delegated approve is recorded
+as `decided_by: delegate` with `payload.delegation` and a note line.
+
+---
+
 ## Events — `core/events.py`
 
 - Add `APPROVAL_REQUESTED = "approval:requested"`, `APPROVAL_RESOLVED = "approval:resolved"` to `EventType`.

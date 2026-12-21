@@ -180,6 +180,9 @@ def feed_calls(monkeypatch):
         return None
 
     class _Session:
+        async def get(self, *_a, **_k):
+            return None  # no approval row: no delegation rule can apply
+
         async def commit(self):
             pass
 

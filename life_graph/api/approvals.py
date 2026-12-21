@@ -15,7 +15,7 @@ See docs/specs/approvals-feed.md.
 from __future__ import annotations
 
 import uuid
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -26,14 +26,18 @@ from life_graph.api.approval_identity import (
     OWNER_REQUIRED,
     decided_by,
     note_with_claim,
+    owner_only,
     refuse_self_approval,
     require_owner,
     resolver,
 )
+from life_graph.api.auth import ingress_for
 from life_graph.api.responses import success_response
+from life_graph.config import settings
 from life_graph.core.events import EventType, event_bus
 from life_graph.core.tenant import get_current_tenant_id
 from life_graph.models.db import AgentTask, Approval
+from life_graph.services import approval_delegation as delegation_rules
 from life_graph.services.approvals import (
     ApprovalActionError,
     ApprovalAlreadyResolvedError,
@@ -44,6 +48,9 @@ from life_graph.services.approvals import (
 from life_graph.services.dev.review_lessons import OwnerOnlyApprovalError
 from life_graph.services.notifications.decision_hash import STALE_DIFF
 from life_graph.storage.database import get_session
+
+if TYPE_CHECKING:
+    from life_graph.services.approval_delegation import Grant
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
 
@@ -83,6 +90,65 @@ async def list_approvals(
     service = ApprovalService(session)
     data = await service.list_approvals(tenant_id, status=status, limit=limit)
     return success_response(data)
+
+
+# ── Delegation rules (services/approval_delegation.py) ───────────────────
+
+_DELEGATE = "Delegating approvals"
+
+
+@router.get("/delegations/me", summary="How the server sees this caller (for naming a delegate)")
+async def delegation_whoami(request: Request) -> dict[str, Any]:
+    """The caller's label: what a delegation rule's ``delegate`` must be."""
+    ingress = ingress_for(request)
+    return success_response({"label": resolver(request), "is_owner": ingress.is_owner})
+
+
+@router.get("/delegations", summary="The owner's approval delegation rules")
+async def list_delegations(
+    tenant_id: str = Depends(get_current_tenant_id),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    rules = await delegation_rules.list_rules(session, tenant_id)
+    return success_response(
+        {
+            "rules": rules,
+            "delegable_kinds": sorted(delegation_rules.DELEGABLE_KINDS),
+            # With this on, no rule applies (only the owner decides).
+            "suspended": bool(settings.approvals_require_owner),
+        }
+    )
+
+
+@router.post("/delegations", summary="Delegate narrow approvals to an agent (owner)")
+async def create_delegation(
+    body: delegation_rules.RuleIn,
+    request: Request,
+    tenant_id: str = Depends(get_current_tenant_id),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    owner_only(request, _DELEGATE)
+    try:
+        rule = await delegation_rules.create_rule(session, tenant_id, body, resolver(request))
+    except delegation_rules.DelegationLimitError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    await session.commit()
+    return success_response(rule)
+
+
+@router.post("/delegations/{rule_id}/revoke", summary="Revoke a delegation rule (owner)")
+async def revoke_delegation(
+    rule_id: str,
+    request: Request,
+    tenant_id: str = Depends(get_current_tenant_id),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    owner_only(request, _DELEGATE)
+    rule = await delegation_rules.revoke_rule(session, tenant_id, rule_id, resolver(request))
+    if rule is None:
+        raise HTTPException(status_code=404, detail="Delegation rule not found")
+    await session.commit()
+    return success_response(rule)
 
 
 def _note(body: ResolveBody | None) -> str | None:
@@ -156,6 +222,7 @@ async def _resolve(
     session: AsyncSession,
     resolved_by: str | None = None,
     decider: str | None = None,
+    delegation: Grant | None = None,
 ):
     service = ApprovalService(session)
     note = _note(body)
@@ -164,10 +231,12 @@ async def _resolve(
     stale_check: dict[str, Any] = (
         {"expected_hash": body.expected_hash} if body and body.expected_hash else {}
     )
+    # Only with a grant, so every other call is unchanged.
+    delegated: dict[str, Any] = {"delegation": delegation} if delegation is not None else {}
     try:
         result = await service.resolve(
             tenant_id, approval_id, decision, note=note, resolved_by=resolved_by,
-            decided_by=decider, **retry, **stale_check,
+            decided_by=decider, **retry, **stale_check, **delegated,
         )  # fmt: skip
     except LookupError:
         raise HTTPException(status_code=404, detail="Approval not found") from None
@@ -197,6 +266,7 @@ async def _resolve(
             "status": result["status"],
             "tenant_id": tenant_id,
             "decided_by": decider,
+            "delegation_rule": delegation.rule_id if delegation else None,
         },
         source="approvals",
     )
@@ -212,14 +282,47 @@ async def _decide(
     session: AsyncSession,
 ):
     require_owner(request)
+    grant = None
     if decision == "approve":
-        # Withdrawing one's own request (reject) stays allowed: it can only
-        # stop work, never start it.
-        refuse_self_approval(request, await _requested_by(session, tenant_id, approval_id))
+        requested = await _requested_by(session, tenant_id, approval_id)
+        grant = await _delegation(request, session, tenant_id, approval_id, requested)
+        if grant is None:
+            # Withdrawing one's own request (reject) stays allowed: it can only
+            # stop work, never start it.
+            refuse_self_approval(request, requested)
     who = decided_by(request, body.decided_by if body is not None else None)
     return await _resolve(
-        approval_id, decision, body, tenant_id, session, resolver(request), decider=who
+        approval_id, decision, body, tenant_id, session, resolver(request), decider=who,
+        delegation=grant,
+    )  # fmt: skip
+
+
+async def _delegation(
+    request: Request,
+    session: AsyncSession,
+    tenant_id: str,
+    approval_id: str,
+    requested_by: str | None,
+) -> Grant | None:
+    """The owner's delegation rule covering this approve, for a non-owner caller.
+
+    None for the owner (needs none), with ``approvals_require_owner`` on (no
+    delegation then), and when no rule covers it. When a rule for this caller
+    and kind exists but its conditions fail, 403 says which ones.
+    """
+    if settings.approvals_require_owner or ingress_for(request).is_owner:
+        return None
+    service = ApprovalService(session)
+
+    async def facts_for(appr: Approval) -> dict[str, Any]:
+        return await service.delegation_facts(tenant_id, appr)
+
+    match = await delegation_rules.grant_for(
+        session, tenant_id, approval_id, resolver(request), requested_by, facts_for=facts_for
     )
+    if match.grant is None and match.reasons:
+        raise HTTPException(status_code=403, detail=match.refusal())
+    return match.grant
 
 
 @router.post("/{approval_id}/approve", summary="Approve an item (runs its side-effect)")

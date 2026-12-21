@@ -37,6 +37,7 @@ from sqlalchemy import select
 
 from life_graph.drivers.workdir import preserve_verified_work
 from life_graph.models.db import AgentTask, Approval
+from life_graph.services.approval_delegation import changed_lines
 from life_graph.services.dev import kept_diff, outcome_log, task_events
 from life_graph.services.dev.github_pr import _SHA_RE, _git, describe_landing, landed_diff
 from life_graph.services.dev.local_merge import pr_mode
@@ -66,6 +67,30 @@ class ObjectionLandingError(Exception):
 def title_for(instruction: str) -> str:
     line = instruction.strip().splitlines()[0] if instruction.strip() else "dev task"
     return f"Reviewer objected: {line[:100]}"
+
+
+async def delegation_facts(session: AsyncSession, tenant_id: str, appr: Any) -> dict[str, Any]:
+    """What an owner's delegation rule is checked against (services/approval_delegation.py).
+
+    All read here, server-side: the reviewer's verdict, the project and its
+    ``pr_mode``, and the task's kept diff (its files, changed lines, whether
+    it was cut).
+    """
+    payload = appr.payload or {}
+    task_id = str(payload.get("task_id") or appr.source_ref or "")
+    diff = await kept_diff.kept(session, tenant_id, task_id, max_chars=_MAX_CHARS)
+    text = (diff or {}).get("diff") or ""
+    return {
+        "task_id": task_id,
+        "project_id": str(payload.get("project_id") or ""),
+        "verdict": str(payload.get("verdict") or ""),
+        "pr_mode": await pr_mode(session, payload.get("project_id"), tenant_id),
+        "has_diff": bool(text.strip()),
+        "truncated": bool((diff or {}).get("truncated")),
+        "files": kept_diff.changed_files(text),
+        "changed_lines": changed_lines(text),
+        "diff_hash": (diff or {}).get("diff_hash"),
+    }
 
 
 def detail_for(reviewer: str, verdict: str, objection: str, *, local: bool) -> str:
