@@ -4,7 +4,8 @@ A Bun project's prepared dependencies (sandbox_deps.DepsPlan) reach the
 claude_code container as read-only binds at each workspace's node_modules,
 with the plan's PATH first and only allowlisted env. Any failure leaves the
 agent running without project tools. The Python path is pinned byte for byte.
-OpenCode has no task runtime, so Bun stays explicitly unsupported there.
+OpenCode has no task runtime, so its agent gets no Bun deps; its run_tests
+tool runs Bun test files in the check-phase sandbox instead (tools/run_tests.py).
 """
 
 from __future__ import annotations
@@ -371,7 +372,12 @@ async def test_the_python_argv_is_unchanged(task_mode, work, tmp_path, monkeypat
     assert result.metadata["tool_env"] == "mounted read-only"
 
 
-# ── OpenCode: no task runtime, so Bun is explicitly unsupported ──
+# ── OpenCode / Qwen Code: run_tests reaches Bun through the check sandbox ──
+#
+# They have no task runtime, so the agent itself gets no Bun deps; but since
+# 2026-12-21 run_tests runs Bun test files in the check-phase sandbox with the
+# prepared deps (tools/run_tests.py, verifiers._bun_plan), as it does Gradle
+# for JVM. Checked live on race-app (27 tests).
 
 
 @pytest.mark.parametrize(
@@ -379,7 +385,11 @@ async def test_the_python_argv_is_unchanged(task_mode, work, tmp_path, monkeypat
     [
         ({}, "offered"),
         ({"sandbox_toolchain": "jvm"}, "offered"),
-        (BUN_CTX, "unsupported: bun toolchain (opencode has no task runtime)"),
+        (BUN_CTX, "offered"),
+        (
+            {"sandbox_toolchain": "node"},
+            "unsupported: node toolchain (opencode has no task runtime)",
+        ),
     ],
 )
 def test_opencode_offers_run_tests_only_where_it_can(monkeypatch, ctx, status):

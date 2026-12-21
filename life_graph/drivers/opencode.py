@@ -64,7 +64,7 @@ _WRITE_TOOLS = frozenset({"file_write", "code_edit"})
 # a Bun project's read-only node_modules mounts (sandbox_deps.DepsPlan) never
 # reach it -- only the claude_code container gets them. A Bun project on
 # OpenCode runs without tests and its metadata says so (_run_tests_status).
-_RUN_TESTS_TOOLCHAINS = ("python", "jvm")
+_RUN_TESTS_TOOLCHAINS = ("python", "jvm", "bun")
 
 
 def _toolchain(packet: ContextPacket) -> str:
@@ -72,7 +72,7 @@ def _toolchain(packet: ContextPacket) -> str:
 
 
 def _can_run_tests(packet: ContextPacket) -> bool:
-    """A Python or JVM project, with the sandbox on and run_tests in the persona's tools."""
+    """A Python, JVM or Bun project, with the sandbox on and run_tests in the persona's tools."""
     return _run_tests_status(packet) == "offered"
 
 
