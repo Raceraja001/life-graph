@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-21 05:08 UTC` from `master` @ `8c684d5`
+Generated `2026-12-21 07:36 UTC` from `master` @ `6e47ef5`
 
 ---
 
@@ -16,23 +16,23 @@ Generated `2026-12-21 05:08 UTC` from `master` @ `8c684d5`
 
 | | |
 |---|---|
-| HTTP operations | **499** across 435 paths, 54 tags |
-| Database tables | **113** |
-| Migrations | **82** (head: `082_yearly_dates`) |
+| HTTP operations | **503** across 438 paths, 54 tags |
+| Database tables | **114** |
+| Migrations | **83** (head: `083_approval_delegations`) |
 | Event types | **96** |
 | Built-in personas | **16** |
 | Agent tools | **15** |
 | Scheduled jobs | **49** |
 | Config settings | **502** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8414** in 833 files |
+| Test functions | **8437** in 834 files |
 | Dashboard pages | **23** |
-| Python | 736 files, 216,381 lines |
+| Python | 738 files, 216,975 lines |
 
 ---
 
 ## HTTP API
 
-499 operations, grouped by OpenAPI tag.
+503 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -450,6 +450,18 @@ Generated `2026-12-21 05:08 UTC` from `master` @ `8c684d5`
 | GET | `/api/v1/tech-watch/tools` | The tool watch: what changed on the v2 library's tools |
 | POST | `/api/v1/tech-watch/{finding_id}/decision` | Consider, rule out or dismiss an idea |
 
+### `approvals` — 7
+
+| Method | Path | Summary |
+|---|---|---|
+| GET | `/api/v1/approvals` | List items awaiting a decision |
+| GET | `/api/v1/approvals/delegations` | The owner's approval delegation rules |
+| POST | `/api/v1/approvals/delegations` | Delegate narrow approvals to an agent (owner) |
+| GET | `/api/v1/approvals/delegations/me` | How the server sees this caller (for naming a delegate) |
+| POST | `/api/v1/approvals/delegations/{rule_id}/revoke` | Revoke a delegation rule (owner) |
+| POST | `/api/v1/approvals/{approval_id}/approve` | Approve an item (runs its side-effect) |
+| POST | `/api/v1/approvals/{approval_id}/reject` | Reject an item |
+
 ### `procedures` — 7
 
 | Method | Path | Summary |
@@ -719,14 +731,6 @@ Generated `2026-12-21 05:08 UTC` from `master` @ `8c684d5`
 | GET | `/api/v1/workflows/{workflow_id}/runs/{run_id}` | Get workflow run with step details |
 | POST | `/api/v1/workflows/{workflow_id}/runs/{run_id}/cancel` | Cancel a workflow run |
 
-### `approvals` — 3
-
-| Method | Path | Summary |
-|---|---|---|
-| GET | `/api/v1/approvals` | List items awaiting a decision |
-| POST | `/api/v1/approvals/{approval_id}/approve` | Approve an item (runs its side-effect) |
-| POST | `/api/v1/approvals/{approval_id}/reject` | Reject an item |
-
 ### `interview` — 3
 
 | Method | Path | Summary |
@@ -807,7 +811,7 @@ Generated `2026-12-21 05:08 UTC` from `master` @ `8c684d5`
 
 ## Database tables
 
-113 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
+114 tables. **Tenant** marks a `tenant_id` column — the multi-tenancy invariant requires every query to filter on it.
 
 | Table | Columns | Tenant | Created by |
 |---|---:|:---:|---|
@@ -820,6 +824,7 @@ Generated `2026-12-21 05:08 UTC` from `master` @ `8c684d5`
 | `agent_run_steps` | 12 | ✓ | `044_agent_run_steps` |
 | `agent_sessions` | 15 | ✓ | `—` |
 | `agent_tasks` | 40 | ✓ | `—` |
+| `approval_delegations` | 11 | ✓ | `083_approval_delegations` |
 | `approval_queue` | 26 | ✓ | `018_autonomous_ai` |
 | `approvals` | 15 | ✓ | `026_approvals` |
 | `audit_log` | 22 | ✓ | `018_autonomous_ai` |
@@ -1217,9 +1222,9 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 
 ## Migrations
 
-82 revisions, head `082_yearly_dates`.
+83 revisions, head `083_approval_delegations`.
 
-`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks` · `075_skill_catalog` · `076_quality_trends_audits` · `077_product_releases` · `078_site_flows` · `079_topic_findings_library` · `080_tool_facts` · `081_entity_areas_relations` · `082_yearly_dates`
+`001_initial_schema` · `002_add_age_graph` · `003_multi_tenancy` · `004_webhooks_tenants_dedup` · `005_cold_start_config` · `006_confidence_decay` · `007_bm25_search` · `008_impact_scoring` · `009_memory_links` · `010_procedures` · `011_os_kernel` · `012_scheduled_jobs` · `013_projects_notifications` · `014_personal_ai` · `015_self_improving` · `016_ambient_ai` · `017_agent_networks` · `018_autonomous_ai` · `019_capture_spine` · `020_judgment_engine` · `021_agent_drivers` · `022_trust_tiers` · `023_budget_spend` · `024_shadow_mode` · `025_embedding_dim` · `026_approvals` · `027_conversations` · `028_push_subscriptions` · `029_conversation_last_distilled_at` · `030_external_sessions` · `031_add_kind_instruction_to_autonomy` · `032_autonomy_kill_switch` · `033_widen_evidence_stance` · `034_notification_channel_name` · `035_decay_horizon_six_months` · `036_backfill_memory_trust_tiers` · `037_telegram_bridge` · `038_extraction_traces` · `039_connectors` · `040_connector_contacts` · `041_connector_code` · `042_connector_tasks` · `043_assistant_message_surface` · `044_agent_run_steps` · `045_documents` · `046_money` · `047_page_monitors` · `048_review_cards` · `049_invoices` · `050_llm_offers` · `051_topic_findings` · `052_devices` · `053_entities` · `054_feature_ideas` · `055_feature_idea_worth` · `056_study_upgrade` · `057_entity_aliases` · `058_vault_secrets` · `059_durable_capabilities_and_standing_rules` · `060_dev_task_events` · `061_approval_queue_requested_by` · `062_telegram_capture_idempotency` · `063_decision_superseded_at` · `064_autonomy_policies` · `065_agent_accounts` · `066_dev_automation` · `067_dev_task_groups_pr_watches` · `068_dev_outcome_log` · `069_breaker_auto_pause` · `070_outcome_decided_by` · `071_outcome_reverted` · `072_push_action_tokens` · `073_dev_task_artifacts` · `074_push_log_success_checks` · `075_skill_catalog` · `076_quality_trends_audits` · `077_product_releases` · `078_site_flows` · `079_topic_findings_library` · `080_tool_facts` · `081_entity_areas_relations` · `082_yearly_dates` · `083_approval_delegations`
 
 ---
 
@@ -1229,10 +1234,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 656 | 7286 |
+| `tests/unit/` | 657 | 7309 |
 | `tests/integration/` | 176 | 1116 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **833** | **8414** |
+| **total** | **834** | **8437** |
 
 ---
 
