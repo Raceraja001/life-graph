@@ -286,6 +286,7 @@ modules:
   life_graph.services.ambient_context: life
   life_graph.services.app_health: factory
   life_graph.services.approvals: base
+  life_graph.services.approval_delegation: base
   life_graph.services.assistant_chat: life
   life_graph.services.assistant_daily: life
   life_graph.services.autonomous_approvals: base
@@ -481,6 +482,7 @@ tables:
   telegram_bindings: base
   telegram_pairing_codes: base
   approvals: base
+  approval_delegations: base
   approval_queue: base
   audit_log: base
   action_safety_rules: base

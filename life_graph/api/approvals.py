@@ -231,10 +231,12 @@ async def _resolve(
     stale_check: dict[str, Any] = (
         {"expected_hash": body.expected_hash} if body and body.expected_hash else {}
     )
+    # Only with a grant, so every other call is unchanged.
+    delegated: dict[str, Any] = {"delegation": delegation} if delegation is not None else {}
     try:
         result = await service.resolve(
             tenant_id, approval_id, decision, note=note, resolved_by=resolved_by,
-            decided_by=decider, delegation=delegation, **retry, **stale_check,
+            decided_by=decider, **retry, **stale_check, **delegated,
         )  # fmt: skip
     except LookupError:
         raise HTTPException(status_code=404, detail="Approval not found") from None
@@ -310,8 +312,13 @@ async def _delegation(
     """
     if settings.approvals_require_owner or ingress_for(request).is_owner:
         return None
+    service = ApprovalService(session)
+
+    async def facts_for(appr: Approval) -> dict[str, Any]:
+        return await service.delegation_facts(tenant_id, appr)
+
     match = await delegation_rules.grant_for(
-        session, tenant_id, approval_id, resolver(request), requested_by
+        session, tenant_id, approval_id, resolver(request), requested_by, facts_for=facts_for
     )
     if match.grant is None and match.reasons:
         raise HTTPException(status_code=403, detail=match.refusal())

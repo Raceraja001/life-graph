@@ -47,14 +47,17 @@ from sqlalchemy import select
 
 from life_graph.models.approval_delegation import ApprovalDelegation
 from life_graph.models.db import Approval
-from life_graph.services.dev import kept_diff, objection_override
-from life_graph.services.dev.local_merge import pr_mode
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from sqlalchemy.ext.asyncio import AsyncSession
 
+    #: Reads the facts a rule is checked against (ApprovalService.delegation_facts).
+    FactsFor = Callable[[Approval], Awaitable[dict[str, Any]]]
+
 #: The approval kinds a rule may cover. Adding one is a code change, reviewed.
-DELEGABLE_KINDS = frozenset({objection_override.KIND})
+DELEGABLE_KINDS = frozenset({"driver_objection"})  # services/dev/objection_override.KIND
 #: Test files in the layouts the projects use.
 TEST_PATHS = (
     "tests/**",
@@ -285,25 +288,6 @@ async def revoke_rule(
     return serialize(rule)
 
 
-async def _objection_facts(session: AsyncSession, tenant_id: str, appr: Approval) -> dict[str, Any]:
-    """What a ``driver_objection`` rule is checked against, all read server-side."""
-    payload = appr.payload or {}
-    task_id = str(payload.get("task_id") or appr.source_ref or "")
-    diff = await kept_diff.kept(session, tenant_id, task_id, max_chars=kept_diff.MAX_BYTES + 1)
-    text = (diff or {}).get("diff") or ""
-    return {
-        "task_id": task_id,
-        "project_id": str(payload.get("project_id") or ""),
-        "verdict": str(payload.get("verdict") or ""),
-        "pr_mode": await pr_mode(session, payload.get("project_id"), tenant_id),
-        "has_diff": bool(text.strip()),
-        "truncated": bool((diff or {}).get("truncated")),
-        "files": kept_diff.changed_files(text),
-        "changed_lines": changed_lines(text),
-        "diff_hash": (diff or {}).get("diff_hash"),
-    }
-
-
 def _misses(rule: ApprovalDelegation, facts: dict[str, Any], own: bool) -> list[str]:
     """Why *rule* does not cover an objection with these *facts* (empty: it does)."""
     cond = rule.conditions or {}
@@ -336,12 +320,17 @@ async def grant_for(
     approval_id: str,
     caller: str,
     requested_by: str | None,
+    *,
+    facts_for: FactsFor,
     now: datetime | None = None,
 ) -> Match:
     """The first active rule letting *caller* approve *approval_id*, or why none does.
 
     *caller* is the non-owner key label (api/approval_identity.resolver);
     *requested_by* who asked for the work (api/approvals._requested_by).
+    *facts_for* reads what the rule is checked against, all server-side
+    (ApprovalService.delegation_facts: the verdict, the kept diff, the
+    project's pr_mode); it lives with the approval kind's owner.
     """
     now = now or datetime.now(UTC)
     if not KEY_LABEL.match(caller or ""):
@@ -360,7 +349,7 @@ async def grant_for(
     ]
     if not rules:
         return Match()
-    facts = await _objection_facts(session, tenant_id, appr)
+    facts = await facts_for(appr)
     own = bool(requested_by) and requested_by == caller
     reasons: list[str] = []
     for rule in rules:

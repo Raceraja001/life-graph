@@ -113,6 +113,29 @@ def test_a_rule_must_be_scoped_and_name_a_service_key(bad):
         ad.RuleIn(**bad)
 
 
+async def test_objection_facts_are_read_from_the_kept_diff_and_project(monkeypatch):
+    diff = (
+        "diff --git a/tests/unit/test_x.py b/tests/unit/test_x.py\n--- a/tests/unit/test_x.py\n"
+        "+++ b/tests/unit/test_x.py\n@@ -1 +1,2 @@\n-a\n+b\n+c\n"
+    )
+
+    async def kept(_s, tenant, task_id, *, max_chars):
+        assert (tenant, task_id) == ("t", TASK)
+        return {"diff": diff, "truncated": False, "diff_hash": "dh"}
+
+    async def mode(_s, project_id, _t):
+        return "github" if project_id == PROJECT else "local"
+
+    monkeypatch.setattr(oo.kept_diff, "kept", kept)
+    monkeypatch.setattr(oo, "pr_mode", mode)
+    facts = await svc_mod.ApprovalService(None).delegation_facts("t", _objection())
+    assert facts == _facts(changed_lines=3, diff_hash="dh")
+    with pytest.raises(ValueError, match="not delegable"):
+        await svc_mod.ApprovalService(None).delegation_facts(
+            "t", SimpleNamespace(kind="driver_merge")
+        )
+
+
 def test_only_objections_are_delegable():
     assert frozenset({oo.KIND}) == ad.DELEGABLE_KINDS
     assert not ad.DELEGABLE_KINDS & svc_mod.OWNER_ONLY_KINDS
@@ -165,17 +188,22 @@ def matching(monkeypatch):
     async def active(_s, _t, _now, *, kind=None):
         return [r for r in state["rules"] if kind is None or r.kind == kind]
 
-    async def facts(_s, _t, _appr):
+    monkeypatch.setattr(ad, "_active", active)
+    return state
+
+
+async def _grant_for(state, appr, caller, requested_by):
+    async def facts(_appr):
         return state["facts"]
 
-    monkeypatch.setattr(ad, "_active", active)
-    monkeypatch.setattr(ad, "_objection_facts", facts)
-    return state
+    return await ad.grant_for(
+        _GetSession(appr), "t", str(appr.id), caller, requested_by, facts_for=facts
+    )
 
 
 async def test_grant_for_the_named_key(matching):
     appr = _objection()
-    match = await ad.grant_for(_GetSession(appr), "t", str(appr.id), KEY, OTHER)
+    match = await _grant_for(matching, appr, KEY, OTHER)
     assert match.grant is not None and match.grant.approval_id == str(appr.id)
     assert match.grant.rule_id == str(matching["rules"][0].id)
     assert match.grant.facts["files"] == ["tests/unit/test_x.py"]
@@ -184,26 +212,26 @@ async def test_grant_for_the_named_key(matching):
 @pytest.mark.parametrize("caller", [OTHER, "owner", "phone:dev1"])
 async def test_no_rule_for_this_caller_is_silent(matching, caller):
     appr = _objection()
-    match = await ad.grant_for(_GetSession(appr), "t", str(appr.id), caller, None)
+    match = await _grant_for(matching, appr, caller, None)
     assert match.grant is None and match.reasons == []
 
 
 async def test_other_kinds_and_decided_items_get_nothing(matching):
     for appr in (_objection(), _objection()):
         appr.kind = "driver_merge"
-        assert (await ad.grant_for(_GetSession(appr), "t", str(appr.id), KEY, None)).grant is None
+        assert (await _grant_for(matching, appr, KEY, None)).grant is None
     appr = _objection()
     appr.status = "approved"
-    assert (await ad.grant_for(_GetSession(appr), "t", str(appr.id), KEY, None)).grant is None
+    assert (await _grant_for(matching, appr, KEY, None)).grant is None
     appr = _objection()
     appr.tenant_id = "other"
-    assert (await ad.grant_for(_GetSession(appr), "t", str(appr.id), KEY, None)).grant is None
+    assert (await _grant_for(matching, appr, KEY, None)).grant is None
 
 
 async def test_a_failing_condition_says_why(matching):
     matching["facts"] = _facts(files=["life_graph/drivers/endpoints.py"])
     appr = _objection()
-    match = await ad.grant_for(_GetSession(appr), "t", str(appr.id), KEY, None)
+    match = await _grant_for(matching, appr, KEY, None)
     assert match.grant is None
     assert "life_graph/drivers/endpoints.py" in match.refusal()
     assert match.refusal().startswith(ad.NO_RULE)
@@ -211,9 +239,9 @@ async def test_a_failing_condition_says_why(matching):
 
 async def test_own_request_needs_the_flag(matching):
     appr = _objection()
-    assert (await ad.grant_for(_GetSession(appr), "t", str(appr.id), KEY, KEY)).grant is None
+    assert (await _grant_for(matching, appr, KEY, KEY)).grant is None
     matching["rules"] = [_rule(own_requests=True)]
-    assert (await ad.grant_for(_GetSession(appr), "t", str(appr.id), KEY, KEY)).grant is not None
+    assert (await _grant_for(matching, appr, KEY, KEY)).grant is not None
 
 
 def test_serialize_marks_revoked_and_expired_rules_inactive():

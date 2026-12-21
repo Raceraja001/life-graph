@@ -624,6 +624,12 @@ class ApprovalService:
         await self.session.flush()
         await DevOutcomeRecorder.handle(self.session, str(pr_appr.id))
 
+    async def delegation_facts(self, tenant_id: str, appr: Approval) -> dict[str, Any]:
+        """What a delegation rule for *appr* is checked against (its kind's owner reads it)."""
+        if appr.kind == objection_override.KIND:
+            return await objection_override.delegation_facts(self.session, tenant_id, appr)
+        raise ValueError(f"{appr.kind} approvals are not delegable")
+
     async def _is_local(self, project_id: Any, tenant_id: str) -> bool:
         return await pr_mode(self.session, project_id, tenant_id) == "local"
 
