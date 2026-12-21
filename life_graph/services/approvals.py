@@ -24,6 +24,7 @@ from life_graph.core.events import EventType, event_bus
 from life_graph.core.tenant import get_scoped
 from life_graph.models.db import Approval, Memory, Project
 from life_graph.self_improving.models import OptimizationRun, PromptVersion
+from life_graph.services.approval_delegation import DELEGABLE_KINDS
 from life_graph.services.dev import (
     flaky_ci,
     objection_override,
@@ -46,6 +47,8 @@ from life_graph.services.notifications.decision_hash import decision_hash, match
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+    from life_graph.services.approval_delegation import Grant
 
 logger = logging.getLogger(__name__)
 
@@ -287,6 +290,7 @@ class ApprovalService:
         durable_claim: bool = True,
         decided_by: str | None = None,
         expected_hash: str | None = None,
+        delegation: Grant | None = None,
     ) -> dict[str, Any]:
         """Approve or reject an item; run its side-effect on approve.
 
@@ -299,6 +303,11 @@ class ApprovalService:
         ``payload.decided_by``: who made the decision, which the outcome log's
         calibration reads (services/dev/outcome_log.py). Default: worked out
         from ``resolved_by`` (``decided_by_for``).
+
+        ``delegation`` is an owner-granted rule the API checked just now for
+        this approval (services/approval_delegation.grant_for). Only with one
+        may a delegate approve a delegable owner-only kind (``driver_objection``);
+        it is recorded as ``payload.delegation`` and in the note.
 
         For :data:`DURABLE_CLAIM_KINDS` an approve commits an execution claim
         on the row first (this commits the caller's session), runs the side
@@ -342,14 +351,20 @@ class ApprovalService:
             raise ApprovalReasonRequiredError(f"Rejecting a {appr.kind} needs a reason.")
         # A change to the rules agents follow (review lessons into AGENTS.md)
         # lands only on the owner's own approval (services/dev/review_lessons.py).
+        delegated = _covers(delegation, appr, approve, who)
         if approve and who != "owner":
             # Overruling a reviewer's objection is the person's call alone
-            # (services/dev/objection_override.py).
-            if appr.kind == objection_override.KIND:
+            # (services/dev/objection_override.py), unless the person delegated
+            # this one ahead of time (services/approval_delegation.py).
+            if appr.kind == objection_override.KIND and not delegated:
                 raise review_lessons.OwnerOnlyApprovalError(objection_override.OWNER_ONLY)
             if await review_lessons.owner_only_task(self.session, tenant_id, appr):
                 raise review_lessons.OwnerOnlyApprovalError(review_lessons.OWNER_ONLY)
         appr.payload = {**(appr.payload or {}), "decided_by": who}
+        if delegated and delegation is not None:
+            appr.payload = {**appr.payload, "delegation": delegation.record()}
+            line = delegation.note_line()
+            note = f"{note}\n{line}" if note else line
         if appr.kind == "autonomous_action":
             await self._check_queue_agrees(tenant_id, appr, approve)
         if approve and durable_claim and appr.kind in DURABLE_CLAIM_KINDS:
@@ -558,6 +573,12 @@ class ApprovalService:
                 logger.info("Objection rejected; task %s not dismissed: %s", task_id, state)
             return
 
+        delegation = payload.get("delegation") or {}
+        if delegation and await self._is_local(payload.get("project_id"), tenant_id):
+            # Checked when the rule was matched too: a delegate never merges.
+            raise ApprovalActionError(
+                "A delegated approval cannot land a local-merge project; the owner decides it."
+            )
         reason = note or objection_override.DEFAULT_REASON
         try:
             pr_payload = await objection_override.prepare_landing(
@@ -566,12 +587,17 @@ class ApprovalService:
         except objection_override.ObjectionLandingError as exc:
             raise ApprovalActionError(str(exc)) from exc
         local = await self._is_local(pr_payload.get("project_id"), tenant_id)
+        by = (
+            f"{delegation.get('name')}'s (under the owner's delegation)"
+            if delegation
+            else "the owner's"
+        )
         pr_appr = Approval(
             tenant_id=tenant_id,
             kind="driver_pr",
             title=f"{'Merge' if local else 'Open PR'} (objection overruled): "
             f"{(pr_payload.get('instruction') or task_id).strip().splitlines()[0][:80]}",
-            detail=f"Filed and approved by the owner's overruling of approval {appr.id}.",
+            detail=f"Filed and approved by {by} overruling of approval {appr.id}.",
             source="driver",
             source_ref=task_id,
             payload=pr_payload,
@@ -1836,6 +1862,22 @@ def _is_stale(claim: dict, kind: str, now: datetime | None = None) -> bool:
     if started.tzinfo is None:
         started = started.replace(tzinfo=UTC)
     return ((now or datetime.now(UTC)) - started).total_seconds() > _stale_after(kind)
+
+
+def _covers(delegation: Grant | None, appr: Any, approve: bool, who: str) -> bool:
+    """Whether *delegation* was checked for exactly this approval and decision.
+
+    Only a delegate's approve of a delegable kind, and only the grant made for
+    this row (the API matched the rule against this approval just before).
+    """
+    return (
+        delegation is not None
+        and approve
+        and who == "delegate"
+        and appr.kind in DELEGABLE_KINDS
+        and delegation.kind == appr.kind
+        and delegation.approval_id == str(appr.id)
+    )
 
 
 def _check_execution(appr: Any, approve: bool, retry: bool) -> None:

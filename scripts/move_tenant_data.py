@@ -118,6 +118,7 @@ LEAVE_CONFIG: dict[str, str] = {
     "tenant_configs": "the tenant's own settings row",
     "agent_personas": "persona definitions",
     "autonomy_policies": "owner auto-approval policy (global + per project)",
+    "approval_delegations": "owner-granted approval delegations (they name this machine's keys)",
     "agent_accounts": "coding-CLI logins (home dirs are per tenant on this machine)",
     "dev_automation_settings": "dev automation settings",
     "dev_intake_sources": "dev intake sources",

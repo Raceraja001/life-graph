@@ -37,6 +37,7 @@ from life_graph.models.agents import (
     WorkflowStep,
     WorkflowStepRun,
 )
+from life_graph.models.approval_delegation import ApprovalDelegation
 from life_graph.models.authorization import Capability, StandingRuleRecord
 from life_graph.models.base import _EMBED_DIM, Base, _utcnow
 from life_graph.models.dev_automation import (
@@ -92,6 +93,7 @@ from life_graph.models.tenancy import (
 from life_graph.models.vault import VaultSecret
 
 __all__ = [
+    "ApprovalDelegation",
     "Capability",
     "StandingRuleRecord",
     "Base",
