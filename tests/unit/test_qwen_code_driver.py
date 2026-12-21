@@ -138,14 +138,14 @@ def test_parser_reports_a_failed_result():
 
 
 def test_argv_never_yolo_and_plan_when_read_only():
-    argv = qwen_argv("qwen", "do it", read_only=False, wall_seconds=600, model_name="qwen4")
-    assert argv[0] == "qwen" and argv[-1] == "do it"
+    argv = qwen_argv("qwen", read_only=False, wall_seconds=600, model_name="qwen4")
+    assert argv[0] == "qwen" and argv[-1] == "600s"  # the prompt goes on stdin
     assert argv[argv.index("--approval-mode") + 1] == "auto-edit"
     assert argv[argv.index("--allowed-mcp-server-names") + 1] == "lg_tests"
     assert argv[argv.index("--max-wall-time") + 1] == "600s"
     assert "--yolo" not in argv and "yolo" not in argv
     assert "--resume" not in argv
-    ro = qwen_argv("qwen", "p", read_only=True, wall_seconds=60, model_name="", resume="abc-1234")
+    ro = qwen_argv("qwen", read_only=True, wall_seconds=60, model_name="", resume="abc-1234")
     assert ro[ro.index("--approval-mode") + 1] == "plan"
     assert ro[ro.index("--resume") + 1] == "abc-1234"
     assert "-m" not in ro
@@ -242,7 +242,7 @@ def _fake_qwen(tmp_path, runs: list[str]):
         f"rec = {{'argv': sys.argv[1:], 'home': os.environ.get('HOME'), 'settings': s,"
         f" 'settings_body': json.load(open(s)), 'base': os.environ.get('OPENAI_BASE_URL'),"
         f" 'key_set': bool(os.environ.get('OPENAI_API_KEY')),"
-        f" 'db_url': os.environ.get('LIFE_GRAPH_DATABASE_URL')}}\n"
+        f" 'db_url': os.environ.get('LIFE_GRAPH_DATABASE_URL'), 'stdin': sys.stdin.read()}}\n"
         f"open({str(seen)!r}, 'a').write(json.dumps(rec) + '\\n')\n"
         f"print(json.load(open({str(canned)!r}))[min(n, {len(runs) - 1})])\n"
     )
@@ -264,8 +264,8 @@ async def test_dispatch_runs_headless_with_settings_outside_the_worktree(tmp_pat
     assert result.success is True, result.error
     assert result.output == "I'll read the file.\n\nDone."
     assert call["argv"][call["argv"].index("-m") + 1] == "qwen4"
-    assert "add remove()" in call["argv"][-1]
-    assert "cannot run shell commands" in call["argv"][-1]
+    assert "add remove()" in call["stdin"] and "add remove()" not in " ".join(call["argv"])
+    assert "cannot run shell commands" in call["stdin"]
     assert call["base"] == "http://127.0.0.1:11435/v1" and call["key_set"] is True
     assert call["db_url"] is None  # allowlisted environment, not the API's
     assert not call["home"].startswith(str(work)) and not call["settings"].startswith(str(work))
@@ -301,7 +301,7 @@ async def test_a_failing_self_check_resumes_the_same_session(tmp_path, monkeypat
     assert len(calls) == 2 and result.metadata["self_checks"] == 1
     second = calls[1]["argv"]
     assert second[second.index("--resume") + 1] == "123f18d9-de5c-42d2-92ff-2629885d4143"
-    assert second[-1] == "tests failed: test_x"
+    assert calls[1]["stdin"] == "tests failed: test_x"
     assert calls[0]["home"] == calls[1]["home"]  # the session lives in that home
 
 
@@ -319,7 +319,7 @@ async def test_a_plan_runs_read_only_without_self_checks(tmp_path, monkeypatch):
     call = json.loads(seen.read_text().splitlines()[0])
     assert result.success is True
     assert call["argv"][call["argv"].index("--approval-mode") + 1] == "plan"
-    assert "read-only" in call["argv"][-1]
+    assert "read-only" in call["stdin"]
     assert result.metadata["read_only"] is True and result.metadata["self_checks"] == 0
 
 

@@ -6,15 +6,17 @@ the harness benchmark (``~/harness-bench``, eight hidden-tested multi-file
 tasks x2 on qwen4): Qwen Code 16/16, median 73 s, no timeouts, ~620k
 tokens per run; dsh 15/16; OpenCode 15/16 with ~1.77M tokens.
 
-One headless process per round, in the task's worktree, the prompt as the
-positional argument (``-p`` is deprecated in 0.30), JSON lines on stdout.
+One headless process per round, in the task's worktree, the prompt on stdin
+(never on argv: a prompt or self-check feedback starting with "-" would be read
+as a flag, and argv is visible to every local user), JSON lines on stdout.
+
 Flags verified against ``qwen --help`` of 0.30.8 and real runs on qwen4
 (2026-12-21)::
 
     qwen --auth-type openai -m <model> -o stream-json
          --approval-mode auto-edit|plan
          --allowed-mcp-server-names lg_tests
-         --max-wall-time <s>s [--resume <session id>] "<prompt>"
+         --max-wall-time <s>s [--resume <session id>]   < prompt
     env: HOME=<run-scoped home>  QWEN_CODE_SYSTEM_SETTINGS_PATH=<run-scoped file>
          OPENAI_BASE_URL=<local endpoint>  OPENAI_API_KEY=<"local" or the key>
 
@@ -169,7 +171,6 @@ def system_settings(packet: ContextPacket, workdir: Path, *, read_only: bool) ->
 
 def qwen_argv(
     binary: str,
-    prompt: str,
     *,
     read_only: bool,
     wall_seconds: int,
@@ -184,7 +185,6 @@ def qwen_argv(
     argv += ["--max-wall-time", f"{max(1, wall_seconds)}s"]
     if resume:
         argv += ["--resume", resume]
-    argv.append(prompt)
     return argv
 
 
@@ -420,7 +420,6 @@ class QwenCodeDriver:
             parser = QwenEventParser()
             argv = qwen_argv(
                 binary,
-                prompt,
                 read_only=read_only,
                 wall_seconds=max(1, remaining - WALL_MARGIN_SECONDS),
                 model_name=model(),
@@ -431,6 +430,7 @@ class QwenCodeDriver:
                 cwd=cwd,
                 env=env,
                 timeout=remaining,
+                stdin=prompt,
                 on_stdout_line=_LiveSteps(packet, parser, self.name),
             )
             if parser.run.lines == 0:
