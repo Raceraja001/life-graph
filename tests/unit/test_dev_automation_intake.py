@@ -132,7 +132,7 @@ async def test_starts_respect_max_concurrent_and_max_per_day():
     assert report.added == 4 and report.started == 2
     assert all(not c["start_now"] for c in env.tasks.created)  # automatic = queued, unattended
     assert env.tasks.created[0]["properties"]["origin"] == "intake"
-    assert env.tasks.created[0]["persona"] == "code-fixer-local"
+    assert env.tasks.created[0]["persona"] == "code-fixer-qwen"
     # Both finish: room for one more today (3 per day).
     for c in env.tasks.created:
         env.tasks.set(c["id"], "completed", "merged")
@@ -161,7 +161,7 @@ async def test_gate_blocks_automatic_starts():
     env.gate.reasons = ["Budget: monthly cap reached"]
     report = await env.poll()
     assert report.started == 0 and report.blocked == ["Budget: monthly cap reached"]
-    assert env.gate.asked == ["local"]  # the persona's driver is what the gate checks
+    assert env.gate.asked == ["qwen_code"]  # the persona's driver is what the gate checks
     env.gate.reasons = []
     env.gate.is_paused = True
     assert (await env.poll()).started == 0

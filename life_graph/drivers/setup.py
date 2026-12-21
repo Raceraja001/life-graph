@@ -17,11 +17,13 @@ def register_default_drivers() -> list[str]:
     from life_graph.drivers.gemini import GeminiDriver
     from life_graph.drivers.local import LocalDriver
     from life_graph.drivers.opencode import OpencodeDriver
+    from life_graph.drivers.qwen_code import QwenCodeDriver
 
     for driver in (
         LocalDriver(),
         ClaudeCodeDriver(),
         OpencodeDriver(),
+        QwenCodeDriver(),
         CloudDriver(),
         CodexDriver(),
         GeminiDriver(),

@@ -292,7 +292,8 @@ async def _file_findings(
     session_factory, tenant_id: str, project: dict[str, Any], findings: list[dict]
 ) -> list[dict]:
     filed = []
-    persona = (project.get("scan_metadata") or {}).get("fix_persona") or "code-fixer-local"
+    meta = project.get("scan_metadata") or {}
+    persona = meta.get("fix_persona") or settings.dev_default_code_persona
     for f in findings[: settings.quality_audit_max_tasks]:
         if f["severity"] == "low":
             continue

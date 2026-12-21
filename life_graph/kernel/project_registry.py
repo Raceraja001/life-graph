@@ -64,7 +64,7 @@ logger = logging.getLogger(__name__)
 #                          separate opt-in: opening is reversible, merging isn't
 #   nightly_suggestions   queue nightly dev tasks for failing tests / lint / TODOs
 #   nightly_max_tasks     cap on open nightly tasks per project (default 2)
-#   nightly_persona       persona that works them (default code-fixer-local)
+#   nightly_persona       persona that works them (default dev_default_code_persona)
 #   nightly_lint_paths    paths the nightly ruff scan covers (default: the whole repo)
 #   nightly_lint_exclude  more folders/globs that scan never makes tasks for (added to
 #                          settings.nightly_lint_exclude: docs, research, generated, ...)
@@ -81,7 +81,7 @@ logger = logging.getLogger(__name__)
 #   smoke_command        run after a successful deploy; failing it runs rollback_command
 #                          (if set) and queues a fix task (services/dev/production_findings.py)
 #   rollback_command      undo a deploy whose smoke check failed
-#   fix_persona           persona that works production fix tasks (default code-fixer-local)
+#   fix_persona           persona that works production fix tasks (default dev_default_code_persona)
 #   health_url            polled hourly by the app_uptime watcher: status, latency, TLS expiry
 #   backup_check_command  run daily by the same watcher; non-zero exit = backups are failing
 #   auto_approve_plans    let a small, gap-free, non-sensitive plan from a trusted driver

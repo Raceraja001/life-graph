@@ -249,7 +249,11 @@ class FakeTasks:
 
     def __init__(self) -> None:
         self.projects = {PROJECT_ID: dict(PROJECT)}
-        self.personas = {"code-fixer-local": "local", "code-fixer": "claude_code"}
+        self.personas = {
+            "code-fixer-local": "local",
+            "code-fixer-qwen": "qwen_code",
+            "code-fixer": "claude_code",
+        }
         self.created: list[dict[str, Any]] = []
         self.cancelled: list[str] = []
         self.task_views: dict[str, dict[str, Any]] = {}

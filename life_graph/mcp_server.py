@@ -742,7 +742,7 @@ async def list_projects(tenant_id: str | None = None) -> ToolResult:
 async def start_dev_task(
     instruction: str,
     project: str,
-    persona_name: str = "code-fixer-local",
+    persona_name: str = "code-fixer-qwen",
     plan_only: bool = False,
     spec_first: bool = False,
     tenant_id: str | None = None,

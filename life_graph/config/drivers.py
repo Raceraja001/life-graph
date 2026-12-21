@@ -70,6 +70,27 @@ class DriverSettings(BaseModel):
     # The host is not sandboxed for this driver, so OpenCode's shell stays
     # denied unless this is set. Tests run in the verifier sandbox regardless.
     driver_opencode_allow_bash: bool = False
+    # Qwen Code driver (drivers/qwen_code.py): Qwen's open-source coding CLI
+    # (Apache-2.0) on a local OpenAI-compatible model. Install:
+    #   npm install --prefix ~/.local/node -g @qwen-code/qwen-code
+    # Chosen 2026-12-21 after the harness benchmark (16/16 hard tasks on qwen4,
+    # fastest, fewest tokens, no timeouts; OpenCode 15/16, dsh 15/16).
+    # Empty api base / model = the resident local model (local_resident_*).
+    # A non-local api base makes its runs billed "api" and not budget-exempt.
+    driver_qwen_code_enabled: bool = False
+    driver_qwen_code_bin: str = "qwen"
+    driver_qwen_code_api_base: str = ""
+    driver_qwen_code_model: str = ""
+    # Only for an endpoint that wants a key; passed as OPENAI_API_KEY, never on argv.
+    driver_qwen_code_api_key: str = ""
+    driver_qwen_code_timeout_seconds: int = 1200
+    # The persona a code task gets when nothing names one: queued and nightly
+    # tasks, production fixes, suggestions, the MCP start_dev_task default and
+    # a project's nightly_persona / fix_persona default. Was code-fixer-local
+    # until 2026-12-21. With driver_qwen_code off, code-fixer-qwen's pin is
+    # unavailable and driver selection picks as before (the local driver).
+    # Roll back by setting it to code-fixer-local.
+    dev_default_code_persona: str = "code-fixer-qwen"
     # Subscription coding CLIs (drivers/codex.py, drivers/gemini.py; spec
     # agent-drivers.md, Phase 3a). Off until the owner opts in: each sends the
     # task and the code to its provider (never memories or preferences), and

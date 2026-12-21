@@ -53,7 +53,9 @@ BASELINE = {
     # register_default_drivers, like the four drivers before them (Phase 3a).
     # 56 -> 57: drivers/accounts_hook.py's _sf() imports storage.database
     # lazily, like services/dev/task_events.py (no engine at import) (Phase 3b).
-    "drivers": 57,
+    # 57 -> 58: drivers/setup.py imports the qwen_code driver inside
+    # register_default_drivers, like the six drivers before it (2026-12-21).
+    "drivers": 58,
     "extraction": 10,
     "integrations": 25,
     "jobs": 5,

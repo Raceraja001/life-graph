@@ -36,6 +36,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import life_graph
 from life_graph.config import settings
 from life_graph.drivers import self_check
 from life_graph.drivers.base import ContextPacket, DriverResult
@@ -97,15 +98,38 @@ def _allow_csv(raw) -> str:
     return raw if isinstance(raw, str) else ",".join(str(x) for x in raw)
 
 
-def _run_tests_server(packet: ContextPacket, workdir: Path) -> dict | None:
-    """OpenCode's way to run tests: the sandbox-only run_tests tool, served
-    over MCP (tools/run_tests_mcp.py). Bash stays denied."""
-    if not _can_run_tests(packet):
-        return None
+def run_tests_mcp_command() -> list[str]:
+    """How to start the run_tests MCP server: isolated, on this process's own code.
+
+    ``-I``: the CLI starts the server in the worktree, and ``python -m`` puts
+    the current directory first on sys.path. Task 4b3249d4 imported the
+    worktree's life_graph (cut from master, no run_tests_mcp) and the server
+    died; on the life-graph project an agent could also rewrite the very tool
+    that keeps tests in the sandbox. Isolated mode ignores the current
+    directory and PYTHON* variables, so the package root is put on the path
+    explicitly: the one this process imported, not the venv's editable
+    install. That install named a deleted worktree from 2026-12-02 on, and
+    every ``-I -m`` start failed with "No module named life_graph.tools"
+    (found 2026-12-21); the prod edition's own root comes from PYTHONPATH,
+    which ``-I`` drops.
+    """
+    root = str(Path(life_graph.__file__).resolve().parent.parent)
+    boot = (
+        "import runpy, sys; "
+        f"sys.path.insert(0, {root!r}); "
+        "runpy.run_module('life_graph.tools.run_tests_mcp', run_name='__main__', alter_sys=True)"
+    )
+    return [sys.executable, "-I", "-c", boot]
+
+
+def run_tests_mcp_env(packet: ContextPacket, workdir: Path) -> dict[str, str]:
+    """The run_tests MCP server's environment: the sandbox settings it needs.
+
+    The server starts in the worktree, which has no .env, so they are passed
+    explicitly; nothing else from this process's environment.
+    """
     ctx = packet.project_context or {}
-    # The server starts in the worktree, which has no .env: pass the sandbox
-    # settings it needs explicitly.
-    env = {
+    return {
         "LG_RUN_TESTS_WORKDIR": str(workdir),
         "LG_RUN_TESTS_SETUP": ctx.get("sandbox_setup") or "",
         "LG_RUN_TESTS_SETUP_ALLOW": _allow_csv(ctx.get("sandbox_setup_allow")),
@@ -123,16 +147,17 @@ def _run_tests_server(packet: ContextPacket, workdir: Path) -> dict | None:
         "LIFE_GRAPH_VERIFIER_SETUP_EGRESS_PYTHON": settings.verifier_setup_egress_python,
         "LIFE_GRAPH_VERIFIER_SETUP_EGRESS_JVM": settings.verifier_setup_egress_jvm,
     }
+
+
+def _run_tests_server(packet: ContextPacket, workdir: Path) -> dict | None:
+    """OpenCode's way to run tests: the sandbox-only run_tests tool, served
+    over MCP (tools/run_tests_mcp.py). Bash stays denied."""
+    if not _can_run_tests(packet):
+        return None
     return {
         "type": "local",
-        # -I: OpenCode starts the server in the worktree, and `python -m` puts
-        # the current directory first on sys.path. Task 4b3249d4 imported the
-        # worktree's life_graph (cut from master, no run_tests_mcp) and the
-        # server died; on the life-graph project an agent could also rewrite
-        # the very tool that keeps tests in the sandbox. Isolated mode imports
-        # only the installed life_graph and ignores PYTHON* variables.
-        "command": [sys.executable, "-I", "-m", "life_graph.tools.run_tests_mcp"],
-        "environment": env,
+        "command": run_tests_mcp_command(),
+        "environment": run_tests_mcp_env(packet, workdir),
         "enabled": True,
     }
 

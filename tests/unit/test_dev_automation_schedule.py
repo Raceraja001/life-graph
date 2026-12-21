@@ -144,7 +144,7 @@ async def test_tick_runs_a_job_once_per_day():
     results = await env.tick(at("2026-11-27T02:00"))
     assert [r["outcome"] for r in results] == ["started"]
     created = env.tasks.created[0]
-    assert created["start_now"] is False and created["persona"] == "code-fixer-local"
+    assert created["start_now"] is False and created["persona"] == "code-fixer-qwen"
     assert created["properties"]["automation"]["job_id"] == J1
     env.tasks.set(created["id"], "completed", "awaiting_pr")
     assert await env.tick(at("2026-11-27T02:01")) == []
