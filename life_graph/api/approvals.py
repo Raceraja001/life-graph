@@ -6,8 +6,11 @@
 Who decided (``resolved_by``) comes from how the server recognised the
 caller, never from the request body (api/approval_identity.py, shared with
 the autonomy queue). With ``approvals_require_owner`` on, only the owner (an
-owner key or a paired phone) may approve or reject; whatever the setting, a
-non-owner caller may not approve an approval for a dev task it started.
+owner key or a paired phone) may approve or reject, or a caller that an
+owner's delegation rule covers for that one approve
+(services/approval_delegation.py); whatever the setting, a non-owner caller
+may not approve an approval for a dev task it started unless such a rule
+says it may.
 
 See docs/specs/approvals-feed.md.
 """
@@ -114,8 +117,8 @@ async def list_delegations(
         {
             "rules": rules,
             "delegable_kinds": sorted(delegation_rules.DELEGABLE_KINDS),
-            # With this on, no rule applies (only the owner decides).
-            "suspended": bool(settings.approvals_require_owner),
+            # With this on, only the owner and the owner's rules decide.
+            "owner_required": bool(settings.approvals_require_owner),
         }
     )
 
@@ -281,12 +284,17 @@ async def _decide(
     tenant_id: str,
     session: AsyncSession,
 ):
-    require_owner(request)
     grant = None
+    requested: str | None = None
     if decision == "approve":
         requested = await _requested_by(session, tenant_id, approval_id)
         grant = await _delegation(request, session, tenant_id, approval_id, requested)
-        if grant is None:
+    if grant is None:
+        # An owner's rule that covers this approve is the owner's decision,
+        # made in advance (services/approval_delegation.py): it stands in for
+        # the owner here. Everything else needs the owner when the setting is on.
+        require_owner(request)
+        if decision == "approve":
             # Withdrawing one's own request (reject) stays allowed: it can only
             # stop work, never start it.
             refuse_self_approval(request, requested)
@@ -306,11 +314,12 @@ async def _delegation(
 ) -> Grant | None:
     """The owner's delegation rule covering this approve, for a non-owner caller.
 
-    None for the owner (needs none), with ``approvals_require_owner`` on (no
-    delegation then), and when no rule covers it. When a rule for this caller
-    and kind exists but its conditions fail, 403 says which ones.
+    None for the owner (needs none) and when no rule covers it. When a rule
+    for this caller and kind exists but its conditions fail, 403 says which
+    ones. Checked whatever ``approvals_require_owner`` says: a rule is the
+    owner's own decision, made in advance, so it satisfies that setting too.
     """
-    if settings.approvals_require_owner or ingress_for(request).is_owner:
+    if ingress_for(request).is_owner:
         return None
     service = ApprovalService(session)
 
