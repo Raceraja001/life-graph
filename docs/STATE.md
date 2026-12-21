@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-15 08:52 UTC` from `master` @ `6a8ca14`
+Generated `2026-12-21 03:56 UTC` from `master` @ `f6c32ff`
 
 ---
 
@@ -20,13 +20,13 @@ Generated `2026-12-15 08:52 UTC` from `master` @ `6a8ca14`
 | Database tables | **113** |
 | Migrations | **82** (head: `082_yearly_dates`) |
 | Event types | **96** |
-| Built-in personas | **15** |
+| Built-in personas | **16** |
 | Agent tools | **15** |
 | Scheduled jobs | **49** |
-| Config settings | **495** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8398** in 832 files |
+| Config settings | **502** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8412** in 833 files |
 | Dashboard pages | **23** |
-| Python | 734 files, 215,734 lines |
+| Python | 736 files, 216,366 lines |
 
 ---
 
@@ -1017,7 +1017,7 @@ Generated `2026-12-15 08:52 UTC` from `master` @ `6a8ca14`
 
 ## Built-in personas
 
-15 active personas seeded at startup, plus 7 retired (seeded switched off; docs/design/11_persona_roster_plan.md).
+16 active personas seeded at startup, plus 7 retired (seeded switched off; docs/design/11_persona_roster_plan.md).
 
 | Persona | Driver | Task types | Verifiers | Tools |
 |---|---|---|---|---:|
@@ -1043,6 +1043,7 @@ Generated `2026-12-15 08:52 UTC` from `master` @ `6a8ca14`
 | **jarvis** — The user's assistant and the lead: the one persona the user talks to. | `—` | — | — | 37 |
 | **code-fixer-codex** — Code Fixer on OpenAI's Codex CLI (the owner's ChatGPT plan, through a codex agent account). Same prompt, verification and PR approval as Code Fixer; needs driver_codex_enabled. | `codex` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `names_resolve`, `fixtures_resolve` | 3 |
 | **code-fixer-gemini** — Code Fixer on Google's Gemini CLI (Login with Google, through a gemini agent account). Same prompt, verification and PR approval as Code Fixer; needs driver_gemini_enabled. | `gemini` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `names_resolve`, `fixtures_resolve` | 3 |
+| **code-fixer-qwen** — Code Fixer on Qwen Code, Qwen's open-source coding agent, with the local model: the code never leaves the machine. The default code engine since 2026-12-21 (harness benchmark: 16/16 hard tasks). Same verification and PR approval as Code Fixer; needs driver_qwen_code_enabled, otherwise its tasks fall through to driver selection. | `qwen_code` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `names_resolve`, `fixtures_resolve`, `diff_within_scope`, `tests_exercise_code` | 5 |
 
 ---
 
@@ -1228,16 +1229,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 655 | 7270 |
+| `tests/unit/` | 656 | 7284 |
 | `tests/integration/` | 176 | 1116 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **832** | **8398** |
+| **total** | **833** | **8412** |
 
 ---
 
 ## Configuration
 
-495 settings, all overridable by environment variable.
+502 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1474,6 +1475,13 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_OPENCODE_OLLAMA_BASE` | `'http://localhost:11434/v1'` |
 | `LIFE_GRAPH_DRIVER_OPENCODE_TIMEOUT_SECONDS` | `1200` |
 | `LIFE_GRAPH_DRIVER_OPENCODE_ALLOW_BASH` | `False` |
+| `LIFE_GRAPH_DRIVER_QWEN_CODE_ENABLED` | `False` |
+| `LIFE_GRAPH_DRIVER_QWEN_CODE_BIN` | `'qwen'` |
+| `LIFE_GRAPH_DRIVER_QWEN_CODE_API_BASE` | `''` |
+| `LIFE_GRAPH_DRIVER_QWEN_CODE_MODEL` | `''` |
+| `LIFE_GRAPH_DRIVER_QWEN_CODE_API_KEY` | `''` |
+| `LIFE_GRAPH_DRIVER_QWEN_CODE_TIMEOUT_SECONDS` | `1200` |
+| `LIFE_GRAPH_DEV_DEFAULT_CODE_PERSONA` | `'code-fixer-qwen'` |
 | `LIFE_GRAPH_DRIVER_CODEX_ENABLED` | `False` |
 | `LIFE_GRAPH_DRIVER_CODEX_BIN` | `'codex'` |
 | `LIFE_GRAPH_DRIVER_CODEX_MODEL` | `''` |
