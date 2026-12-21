@@ -71,7 +71,8 @@ async def test_queue_respects_cap_seen_keys_and_open_tasks(project):
     assert all(
         r.properties["run_mode"] == "queue" and r.properties["origin"] == "nightly" for r in rows
     )
-    assert all(r.assigned_agent == "code-fixer-local" for r in rows)
+    # The project names no nightly_persona: the default code persona works them.
+    assert all(r.assigned_agent == "code-fixer-qwen" for r in rows)
 
     # Two nightly tasks still open: nothing more tonight, even with new findings.
     second = await queue_suggestions(async_session, TENANT, project, findings + [_finding(9)])
