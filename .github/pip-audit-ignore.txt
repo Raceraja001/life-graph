@@ -17,3 +17,9 @@
 # 1.45.2). filelock 3.32.7 remains only for Python < 3.12, where pr-agent is not
 # installed; the audit runs on 3.12. pip-audit of the exported lock with no
 # ignores reports "No known vulnerabilities found".
+
+# Added 2026-12-22 (reviewed by the owner's go-ahead): pillow 13.0.0 is the latest
+# release and has no fix. The flaw is ImageMath integer divide/modulo on a crafted
+# mode-I TIFF; the repo does not use ImageMath. Re-check PyPI for a fixed pillow
+# and re-lock, or renew this entry with the new findings, by the review-by date.
+GHSA-rr9w-vmjp-9cg9  pillow  2027-01-21  ImageMath divide/modulo crash on crafted TIFF; repo does not use ImageMath; no fixed release yet
