@@ -1,6 +1,7 @@
 """Product specs: starting a run, versions, the owner's decision, and the read view.
 
-Each version is one read-only ``product_spec`` dev task pinned to claude_code, with its
+Each version is one read-only ``product_spec`` dev task pinned to Qwen Code (the free local
+engine) when that driver is enabled, else to claude_code, with its
 state in ``properties.product_spec`` and the rendered spec in ``result.metadata.spec``,
 where the conformance check and the plan views already look. No table of its own.
 
@@ -20,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
 
+from life_graph.config import settings
 from life_graph.models.db import AgentTask, Approval, Project
 from life_graph.services.dev import acceptance, task_events
 from life_graph.services.dev import product_spec as ps
@@ -35,6 +37,22 @@ logger = logging.getLogger(__name__)
 ORIGIN = "spec_writer"
 DRIVER = "claude_code"
 PERSONA = "code-fixer"
+QWEN_DRIVER = "qwen_code"
+QWEN_PERSONA = "code-fixer-qwen"
+
+
+def engine() -> tuple[str, str]:
+    """The (driver, persona) a spec run uses: Qwen Code when it is enabled, else Claude Code.
+
+    Writing a spec is read-only planning, which the local engine does well, so it needs no
+    paid or logged-in engine. ``DRIVER``/``PERSONA`` stay as the Claude fallback (the site
+    flow reuses ``PERSONA``).
+    """
+    if settings.driver_qwen_code_enabled:
+        return QWEN_DRIVER, QWEN_PERSONA
+    return DRIVER, PERSONA
+
+
 TIMEOUT_SECONDS = 900
 WRITING, PENDING, APPROVED = "writing", "pending", "approved"
 CHANGES, SUPERSEDED, FAILED = "changes_requested", "superseded", "failed"
@@ -79,6 +97,7 @@ async def _queue(
     state: dict[str, Any],
     requested_by: str | None,
 ) -> dict[str, Any]:
+    driver, persona = engine()
     return await dev_tasks.create_dev_task(
         session_factory,
         tenant_id,
@@ -86,14 +105,14 @@ async def _queue(
             project["name"], state["idea"], state.get("previous"), state.get("feedback") or ""
         ),
         project=project,
-        persona_name=PERSONA,
+        persona_name=persona,
         task_type=ps.TASK_TYPE,
         verify_chain=["no_diff_in_plan"],
         timeout_seconds=TIMEOUT_SECONDS,
         dedupe_scope=ORIGIN,
         properties={
             "origin": ORIGIN,
-            "driver_pin": DRIVER,
+            "driver_pin": driver,
             "mockup_first": False,
             "requested_by": requested_by,
             ps.KIND: {**state, "state": WRITING},
