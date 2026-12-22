@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Life Graph — the world</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#f3ead6;color:#3b2f1e;font:13px/1.45 "Trebuchet MS",Geist,system-ui,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;pointer-events:none;text-shadow:0 0 3px #f3ead6,0 0 3px #f3ead6,0 0 6px #f3ead6}
+.lab.d{font-weight:800;font-size:15px;letter-spacing:.04em;text-transform:uppercase;opacity:.85}
+.lab.d small{display:block;font-weight:500;font-size:11px;text-transform:none;letter-spacing:0;opacity:.7;text-align:center}
+.lab.a{font-size:11px;font-weight:700}
+.lab.a .bub{display:block;margin:0 auto 2px;background:#fffaf0;border:1.5px solid var(--c);border-radius:10px;padding:1px 8px;font-weight:500;font-size:10.5px;width:max-content}
+.lab.a.bad .bub{background:#d62828;color:#fff;border-color:#d62828}
+.lab.n{width:26px;height:26px;border-radius:50%;background:#3b2f1e;color:#fffaf0;font:800 14px/26px sans-serif;text-align:center;border:2px solid #fffaf0}.lab.n.cur{background:#ff6d00;transform:translate(-50%,-100%) scale(1.3)}
+.lab.b{font-size:11px;font-weight:700;background:rgba(255,250,240,.92);border:1px solid #3b2f1e55;border-radius:5px;padding:0 5px}
+header{position:fixed;left:14px;top:10px;pointer-events:none}header h1{margin:0;font-size:16px}header p{margin:1px 0 0;font-size:11.5px;opacity:.7}
+#bar{position:fixed;left:14px;top:58px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 370px)}
+#q{width:230px;padding:6px 9px;border:1px solid #3b2f1e66;border-radius:7px;background:#fffaf0;font:inherit;color:inherit}
+button{font:inherit;color:inherit;background:#fffaf0;border:1px solid #3b2f1e66;border-radius:7px;padding:5px 9px;cursor:pointer}
+button:hover{background:#fff}button.on{background:#3b2f1e;color:#fffaf0}
+#res{position:fixed;left:14px;top:96px;width:300px;max-height:40vh;overflow:auto;background:#fffaf0;border:1px solid #3b2f1e55;border-radius:8px;display:none;z-index:5}
+#res div{padding:5px 9px;cursor:pointer;border-bottom:1px solid #3b2f1e18}#res div:hover{background:#f3ead6}#res small{opacity:.6;float:right}
+aside{position:fixed;right:0;top:0;bottom:0;width:350px;background:#fffaf0;border-left:1px solid #3b2f1e44;display:flex;flex-direction:column}
+#panel{flex:1;overflow:auto;padding:14px}
+#ask{border-top:2px solid #3b2f1e33;padding:8px 14px 12px;background:#fff6e4;max-height:55%;overflow:auto}
+#ask h2{margin:2px 0 4px}#scope{font-size:11.5px;opacity:.75;margin-bottom:5px}
+#ans{font-size:12.5px;margin-bottom:6px}#ans .meta{font-size:10.5px;opacity:.6;margin-top:4px}
+#askf{display:flex;gap:5px}#askq{flex:1;padding:6px 8px;border:1px solid #3b2f1e66;border-radius:7px;background:#fff;font:inherit;color:inherit}
+aside h2{font-size:12px;margin:14px 0 5px;text-transform:uppercase;letter-spacing:.07em;opacity:.65}
+aside h3{margin:0;font-size:17px}code{font-size:11.5px;background:#3b2f1e14;padding:1px 4px;border-radius:3px;word-break:break-all}
+.chip{display:inline-block;margin:2px 3px 2px 0;padding:1px 7px;border:1px solid #3b2f1e55;border-radius:10px;font-size:11.5px;cursor:pointer}
+.chip.up{border-color:#e07a5f}.chip.down{border-color:#3d6fd6}.chip.tb{border-style:dashed;cursor:default}
+.stat{display:flex;gap:14px;margin:6px 0}.stat b{font-size:18px;display:block}
+textarea{width:100%;min-height:80px;border:1px solid #3b2f1e66;border-radius:7px;background:#fff;font:inherit;padding:6px;color:inherit}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;background:#3b2f1e18}
+.pill.live{background:#2e7d32;color:#fff}.pill.off{background:#9e9e9e;color:#fff}
+.sim{color:#b71c1c;font-weight:700}
+ul.defs{margin:0;padding:0;list-style:none;font-size:12px}ul.defs li{display:flex;justify-content:space-between;border-bottom:1px dotted #3b2f1e22}
+.hint{position:fixed;left:14px;bottom:10px;font-size:11px;opacity:.65}
+#tip{position:fixed;pointer-events:none;background:#3b2f1e;color:#fffaf0;border-radius:6px;padding:3px 8px;font-size:11.5px;display:none;z-index:6}
+</style></head><body>
+<canvas id="c"></canvas><div id="labels"></div><div id="tip"></div>
+<header><h1>Life Graph — the world</h1><p id="sub"></p></header>
+<div id="bar"><input id="q" placeholder="Find a module, e.g. recall, approvals…" autocomplete="off">
+<button id="bLinks" class="on" title="Roads show how many imports connect two districts. The moving dots are decoration, not live traffic.">Roads</button>
+<button id="bLabels" class="on">Labels</button>
+<button id="bReset">Overview</button>
+<button id="bHeat" title="Colour houses by how often git changed them in the last 30 days">What changed</button>
+<button id="bSim" title="Preview how an error looks. Not real data.">Preview an alert</button>
+<span id="live" class="pill off">live feed: not connected</span></div>
+<div id="res"></div>
+<aside><div id="panel"></div><div id="ask"><h2>Ask about the code</h2><div id="scope"></div><div id="ans"></div><form id="askf"><input id="askq" placeholder="e.g. what happens when a memory is stored?" autocomplete="off"><button id="askb">Ask</button></form></div></aside>
+<div id="legend" style="display:none;position:fixed;left:14px;bottom:30px;background:#fffaf0;border:1px solid #3b2f1e55;border-radius:8px;padding:6px 10px;font-size:11.5px"><b>Changes in the last 30 days</b><br><span style="color:#b9b39e">■</span> none · <span style="color:#e0b45a">■</span> 1 · <span style="color:#e9a23b">■</span> 2–3 · <span style="color:#e07a5f">■</span> 4–8 · <span style="color:#c62828">■</span> 9+<br><span style="opacity:.7">from the real git history; a grey block is coloured by its busiest file</span></div>
+<div class="hint">Drag = turn · wheel = zoom · right-drag = move · click a house or a person · house height = lines of code (log scale) · roads = how many imports connect two districts, not live traffic</div>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script src="data.js"></script>
+<script type="module" src="world.js"></script>
+</body></html>

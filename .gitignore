@@ -91,3 +91,7 @@ evals/local/
 # Local run output that was once committed at the root (audit L20)
 /cold_start_*.json
 /uv.err
+
+# 3D world: generated nightly by life-graph-world-data.timer (see docs/world/v1/README.md)
+docs/world/v1/data.js
+docs/world/v1/data.js.tmp
