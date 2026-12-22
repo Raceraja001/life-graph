@@ -242,7 +242,7 @@ function showAgent(i) {
   $('panel').innerHTML = `<h3>${esc(a.name)} <span class="pill">agent</span></h3><p>${esc(a.role)}</p><div><code>${esc(a.path)}</code></div>
   <h2>Right now</h2><p>${p.bad ? `<span class="sim">${esc(p.status)}</span>` : esc(p.status)}</p>
   ${p.sim ? `<h2 class="sim">SIMULATION — not real</h2><p class="sim">This only shows how an alert looks. With a live feed it would show the real event, file and line.</p>` : ((events[a.name] || []).length ? '' : '<p><span class="pill off">no live events yet</span> — start the page with <code>?live=URL</code> to watch real events.</p>')}
-  ${(events[a.name] || []).length ? `<h2>Last events <span style="text-transform:none;font-weight:400">(which person owns an event is a guess — see EVENT_OWNER)</span></h2><ul class="defs">${events[a.name].map((e) => `<li><span class="${e.bad ? 'sim' : ''}">${esc(e.type)}${e.src ? ' · ' + esc(e.src) : ''}</span><span>${new Date(e.ts).toLocaleTimeString()}</span></li>`).join('')}</ul>` : ''}
+  ${(events[a.name] || []).length ? `<h2>Last events <span style="text-transform:none;font-weight:400">(who owns an event: by its source component, else by type — an editable guess, see SRC_OWNER)</span></h2><ul class="defs">${events[a.name].map((e) => `<li><span class="${e.bad ? 'sim' : ''}">${esc(e.type)}${e.src ? ' · ' + esc(e.src) : ''}</span><span>${new Date(e.ts).toLocaleTimeString()}</span></li>`).join('')}</ul>` : ''}
   <p><span class="chip" data-b="${a.b}">open its house</span></p><p><button id="back">← back</button></p>`;
   $('back').onclick = () => select(null);
   $('panel').querySelectorAll('[data-b]').forEach((e) => (e.onclick = () => select(+e.dataset.b)));
@@ -369,6 +369,16 @@ addEventListener('keydown', (e) => {
 // ---------- live feed (optional) ----------
 // Events arrive as {type, ts, src} (the relay strips all content). The page never invents events; with no feed it stays "not connected".
 // Which agent "owns" an event type is a plain, editable guess (see EVENT_OWNER) — correct it as you learn.
+// 1) the component that emitted the event (the `source=` life-graph sets: counted in the code, dispatcher 28,
+//    approvals 11, process_manager 6, ...) decides; 2) otherwise the event type. Both are readable guesses to edit.
+const SRC_OWNER = {
+  dispatcher: 'Dev runner', driver: 'Dev runner', runner: 'Dev runner', dev_tasks: 'Dev runner', product_deploy: 'Dev runner',
+  approvals: 'Approver', delegation: 'Approver', autonomy_pipeline: 'Approver', shadow: 'Approver',
+  watcher_framework: 'Watcher', pr_watch: 'Watcher', research_engine: 'Watcher',
+  process_manager: 'Scheduler', scheduler: 'Scheduler',
+  workflow_engine: 'Orchestrator', agent: 'Orchestrator', messaging: 'Orchestrator',
+  api: 'MCP desk', preference_store: 'MCP desk',
+};
 const EVENT_OWNER = [
   [/^(approval:|driver:approval|autonomy:action)/, 'Approver'], [/^(driver:|dev:)/, 'Dev runner'], [/^watcher:/, 'Watcher'],
   [/^kernel:(task|schedule)/, 'Scheduler'], [/^agent:/, 'Orchestrator'],
@@ -378,8 +388,8 @@ const BAD = /(failed|fail|timeout|error)/; // a human 'rejected' or a dissent is
 const agentIdx = (name) => W.agents.findIndex((a) => a.name === name);
 const events = {}; // agent name -> last events
 function feed(ev) {
-  const hit = EVENT_OWNER.find(([re]) => re.test(ev.type)); if (!hit) return;
-  const i = agentIdx(hit[1]); const p = people[i]; if (!p) return;
+  const owner = SRC_OWNER[ev.src] || (EVENT_OWNER.find(([re]) => re.test(ev.type)) || [])[1]; if (!owner) return;
+  const i = agentIdx(owner); const p = people[i]; if (!p) return;
   const bad = BAD.test(ev.type), now = Date.now();
   (events[p.a.name] ||= []).unshift({ type: ev.type, ts: ev.ts || now, bad, src: ev.src || '' });
   p.lastEvent = now;
@@ -398,7 +408,7 @@ let liveUrl = liveDefault;
 if (liveParam) { try { liveUrl = new URL(liveParam, location.href).hostname === location.hostname ? liveParam : null; } catch { liveUrl = null; } if (!liveUrl) { $('live').textContent = 'live feed: blocked (other host)'; } }
 if (new URLSearchParams(location.search).get('selftest')) { // developer check only: fake events, clearly labelled
   $('live').textContent = 'SELF-TEST: fake events'; $('live').className = 'pill sim';
-  setTimeout(() => { feed({ type: 'watcher:completed' }); feed({ type: 'agent:task:failed', data: {} }); showAgent(agentIdx('Orchestrator')); }, 800);
+  setTimeout(() => { feed({ type: 'watcher:completed', src: 'pr_watch' }); feed({ type: 'driver:verification:failed', src: 'dispatcher' }); showAgent(agentIdx('Dev runner')); }, 800);
 }
 if (liveUrl) {
   const pill = $('live'); const set = (t, cls) => { pill.textContent = t; pill.className = 'pill ' + cls; };

@@ -111,7 +111,7 @@ misses, so a smarter combination might still help.
 
 1. Prove the live path with a real event (above).
 2. Retrieval for whole-code questions (8/12). Try query rewriting or a reranker before more infrastructure.
-3. Event→person mapping (`EVENT_OWNER` in `world.js`) is a guess; the relay's `src` field can sharpen it.
+3. Event→person mapping is now by source component first (`SRC_OWNER`), then type (`EVENT_OWNER`); both are still guesses to tune against real events.
 4. Notes live in the browser's localStorage; durable storage needs the owner's say (life-library rule).
 5. Layout: agent labels overlap within a district; roads cross houses; fixed 350 px side panel.
 6. Learning features: note-based quizzes, test/risk colouring, PR panel.
