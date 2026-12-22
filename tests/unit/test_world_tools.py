@@ -137,3 +137,45 @@ def test_relay_forwards_only_type_time_and_source():
         "ts": "2026-12-22T10:00:00+00:00",
         "src": "dispatch_approvals",
     }
+
+
+_QUIZ_CHECK = r"""
+import { makeQuestion, mask } from '%(quiz)s';
+import fs from 'node:fs';
+const t = fs.readFileSync(process.argv[2], 'utf8'); const W = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+let seed = 12345; const rnd = () => ((seed = (seed * 1664525 + 1013904223) %% 4294967296) / 4294967296);
+const notes = { [W.buildings.find((b) => !b.folded && b.loc > 100).mod]: 'This is where memories get their importance score' };
+const kinds = {}; let bad = [];
+for (let i = 0; i < 400; i++) {
+  const q = makeQuestion(W, { notes, stats: {}, rnd }); if (!q) { bad.push('null question'); continue; }
+  kinds[q.kind] = (kinds[q.kind] || 0) + 1;
+  if (!(q.answer >= 0 && q.answer < q.options.length)) bad.push(q.kind + ': bad answer index');
+  if (new Set(q.options).size !== q.options.length) bad.push(q.kind + ': duplicate options');
+  if (q.options.length !== 4) bad.push(q.kind + ': not 4 options');
+  const right = q.options[q.answer]; const name = right.split('/').pop().toLowerCase();
+  // the prompt must not contain the answer's own name (stems of 5+ letters) unless the question is about another file
+  if (q.kind === 'what' || q.kind === 'tour') {
+    for (const w of name.split(/[_\W]+/).filter((x) => x.length >= 5)) if (q.prompt.toLowerCase().includes(w)) bad.push(q.kind + ': prompt leaks "' + w + '": ' + q.prompt.slice(0, 80));
+  }
+}
+console.log(JSON.stringify({ kinds, bad: bad.slice(0, 5), nbad: bad.length }));
+"""
+
+
+def test_quiz_questions_are_well_formed_and_never_leak_the_answer(world_data, tmp_path):
+    import shutil
+    import subprocess
+
+    if shutil.which("node") is None:
+        pytest.skip("node not installed")
+    quiz = Path(__file__).resolve().parents[2] / "docs" / "world" / "v1" / "quiz.js"
+    data = tmp_path / "data.js"
+    data.write_text("window.WORLD = " + json.dumps(world_data) + ";")
+    script = tmp_path / "check.mjs"
+    script.write_text(_QUIZ_CHECK % {"quiz": quiz.as_posix()})
+    out = subprocess.run(
+        ["node", str(script), str(data)], capture_output=True, text=True, timeout=60, check=True
+    ).stdout
+    res = json.loads(out)
+    assert res["nbad"] == 0, res["bad"]
+    assert {"what", "where", "who", "note"} <= set(res["kinds"]), res["kinds"]

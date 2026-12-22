@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
+import { makeQuestion } from './quiz.js';
 
 const W = window.WORLD;
 const $ = (id) => document.getElementById(id);
@@ -162,7 +163,7 @@ function refreshFlags() {
   });
 }
 refreshFlags();
-let tour = null; let sel = null; const linkGroup = new THREE.Group(); scene.add(linkGroup);
+let tour = null; let quiz = null; let sel = null; const linkGroup = new THREE.Group(); scene.add(linkGroup);
 const arc = (a, b, color) => {
   const mid = a.clone().lerp(b, 0.5); mid.y += 2 + a.distanceTo(b) * 0.18;
   const pts = new THREE.QuadraticBezierCurve3(a, mid, b).getPoints(28);
@@ -180,6 +181,7 @@ function paintHouses() {
 }
 function select(bid) {
   if (tour) endTour(false);
+  if (quiz) quiz = null;
   sel = bid; linkGroup.clear();
   linkGroup.children.forEach((l) => { l.geometry.dispose(); l.material.dispose(); });
   paintHouses();
@@ -200,6 +202,13 @@ const more = (shown, total) => (total > shown ? `<span class="chip tb">+${total 
 function renderPanel() {
   updateScope();
   const P = $('panel');
+  if (quiz) {
+    P.innerHTML = quizCard();
+    P.querySelectorAll('.qopt').forEach((e) => (e.onclick = () => answerQuiz(+e.dataset.i)));
+    const nx = $('qnext'); if (nx) nx.onclick = nextQuestion; const sh = $('qshow'); if (sh) sh.onclick = () => flyTo(bPos[(quiz.q.kind === 'who' ? quiz.q.explainRight : quiz.q.bid)]);
+    $('qend').onclick = endQuiz;
+    return;
+  }
   if (tour) {
     P.innerHTML = tourCard();
     $('tprev').onclick = () => goStep(tour.i - 1); $('tnext').onclick = () => goStep(tour.i + 1); $('tend').onclick = () => endTour(true);
@@ -210,6 +219,7 @@ function renderPanel() {
   if (sel == null) {
     const top = [...W.buildings].filter((b) => !b.folded).sort((a, b) => b.loc - a.loc).slice(0, 8);
     P.innerHTML = `<h3>Welcome, owner</h3><p>This is life-graph, read straight from its code. Each <b>district</b> is a folder, each <b>house</b> is a file (a grey block groups many small files), taller = more lines (log scale: twice as tall is much more code). <b>People</b> are the agents. Roads are the busiest connections.</p>
+    <h2>Test yourself</h2><p style="margin:4px 0"><button id="qstart"><b>? Quiz me</b></button> <span style="font-size:11.5px;opacity:.7">questions from the real code${'' }</span></p>
     <h2>Guided tours — start here</h2>${W.tours.map((t) => `<p style="margin:4px 0"><button data-tour="${t.id}"><b>▶ ${esc(t.title)}</b></button><br><span style="font-size:11.5px;opacity:.7">${esc(t.intro)} (${t.steps.length} stops)</span></p>`).join('')}
     <h2>Biggest houses</h2>${top.map((b) => `<span class="chip" data-b="${b.id}">${esc(b.d)}/${esc(b.name)} · ${fmt(b.loc)}</span>`).join('')}
     <h2>People (agents) — roles are written by hand; the files are real</h2>${W.agents.map((a, i) => `<span class="chip" data-a="${i}">${esc(a.name)}</span>`).join('')}
@@ -231,13 +241,14 @@ function renderPanel() {
     $('note').addEventListener('input', (e) => { const v = e.target.value.trim(); if (v) notes[mod] = v; else delete notes[mod]; localStorage.setItem('lgworld.notes', JSON.stringify(notes)); refreshFlags(); });
     $('back').onclick = () => select(null);
   }
+  const qs = $('qstart'); if (qs) qs.onclick = startQuiz;
   P.querySelectorAll('[data-tour]').forEach((e) => (e.onclick = () => startTour(e.dataset.tour)));
   P.querySelectorAll('[data-b]').forEach((e) => (e.onclick = () => e.dataset.b !== '' && select(+e.dataset.b)));
   P.querySelectorAll('[data-a]').forEach((e) => (e.onclick = () => showAgent(+e.dataset.a)));
   const ex = $('exp'); if (ex) ex.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' })); a.download = 'life-graph-world-notes.json'; a.click(); };
 }
 function showAgent(i) {
-  if (tour) endTour(false); const p = people[i]; if (!p) return; const a = p.a; sel = null; linkGroup.clear(); paintHouses();
+  if (tour) endTour(false); quiz = null; const p = people[i]; if (!p) return; const a = p.a; sel = null; linkGroup.clear(); paintHouses();
   flyTo(p.g.position.clone().add(new THREE.Vector3(0, 1, 0)));
   $('panel').innerHTML = `<h3>${esc(a.name)} <span class="pill">agent</span></h3><p>${esc(a.role)}</p><div><code>${esc(a.path)}</code></div>
   <h2>Right now</h2><p>${p.bad ? `<span class="sim">${esc(p.status)}</span>` : esc(p.status)}</p>
@@ -280,7 +291,7 @@ function dimOthers(keep) {
     [m.body, m.roof].forEach((x) => { x.material.transparent = !on; x.material.opacity = on ? 1 : 0.18; x.material.needsUpdate = true; x.castShadow = on; }); });
 }
 function startTour(id) {
-  endTour(false); select(null);
+  endTour(false); quiz = null; select(null);
   const t = W.tours.find((x) => x.id === id); if (!t) return;
   tour = { t, i: 0 };
   dimOthers(new Set(t.steps.map((st) => st.b)));
@@ -323,6 +334,32 @@ function tourCard() {
   <p><span class="chip" data-open="${st.b}">open full details</span></p>`;
 }
 
+
+// ---------- quiz ----------
+let qStats = {}; try { qStats = JSON.parse(localStorage.getItem('lgworld.quiz') || '{}') || {}; } catch { qStats = {}; }
+const saveStats = () => localStorage.setItem('lgworld.quiz', JSON.stringify(qStats));
+function startQuiz() { if (tour) endTour(false); sel = null; linkGroup.clear(); paintHouses(); quiz = { n: 0, right: 0, streak: 0, q: null, picked: null }; nextQuestion(); }
+function nextQuestion() { quiz.q = makeQuestion(W, { notes, stats: qStats }); quiz.picked = null; quiz.n += quiz.q ? 1 : 0; renderPanel(); }
+function endQuiz() { quiz = null; renderPanel(); }
+function answerQuiz(i) {
+  if (!quiz || quiz.picked != null) return; quiz.picked = i; const q = quiz.q, ok = i === q.answer;
+  const st = (qStats[q.mod] ||= { right: 0, wrong: 0 }); ok ? st.right++ : st.wrong++; saveStats();
+  quiz.right += ok; quiz.streak = ok ? quiz.streak + 1 : 0; renderPanel();
+}
+function quizCard() {
+  const q = quiz.q, seen = Object.keys(qStats).length;
+  if (!q) return '<h2>Quiz</h2><p>I could not build a question from the data.</p><p><button id="qend">Leave quiz</button></p>';
+  const done = quiz.picked != null, b = W.buildings[q.bid];
+  return `<h2>Quiz · question ${quiz.n} · ${quiz.right}/${quiz.n - (done ? 0 : 1)} right · streak ${quiz.streak}</h2>
+  <p style="font-size:14px;white-space:pre-wrap"><b>${esc(q.prompt)}</b></p>
+  ${q.options.map((o, i) => `<p style="margin:5px 0"><button class="qopt" data-i="${i}" style="width:100%;text-align:left;${done ? (i === q.answer ? 'background:#c8e6c9;' : i === quiz.picked ? 'background:#ffcdd2;' : 'opacity:.6;') : ''}">${'ABCD'[i]}. ${esc(o)}</button></p>`).join('')}
+  ${done ? `<div style="margin-top:8px;font-size:12.5px"><b>${quiz.picked === q.answer ? 'Right.' : 'Not quite.'}</b> The answer is <b>${esc(q.options[q.answer])}</b>.<br>
+  <code>${esc((q.kind === 'who' ? W.buildings[q.explainRight] : b).path)}</code><br>${esc(((q.kind === 'who' ? W.buildings[q.explainRight] : b).doc) || '')}</div>
+  <p><button id="qnext" class="on">Next question →</button> <button id="qshow">Show it on the map</button></p>` : ''}
+  <p style="font-size:11px;opacity:.6">Wrong answers come back more often. ${seen} houses seen so far. Questions come from the real code${Object.keys(notes).length ? ' and your notes' : ''}.</p>
+  <p><button id="qend">Leave quiz</button></p>`;
+}
+
 // ---------- interaction ----------
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let down = null;
 const pick = (ev) => { const r = renderer.domElement.getBoundingClientRect(); mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera); return ray.intersectObjects(bodies, false)[0]?.object.userData; };
@@ -340,7 +377,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 });
 $('bLinks').onclick = (e) => { roadGroup.visible = !roadGroup.visible; e.target.classList.toggle('on', roadGroup.visible); };
 $('bLabels').onclick = (e) => { showLabels = !showLabels; e.target.classList.toggle('on', showLabels); labels.style.display = showLabels ? '' : 'none'; };
-$('bReset').onclick = () => { if (tour) endTour(false); select(null); fly = { t: 0, from: controls.target.clone(), to: home.tgt.clone(), cf: camera.position.clone(), ct: home.pos.clone() }; };
+$('bReset').onclick = () => { if (tour) endTour(false); quiz = null; select(null); fly = { t: 0, from: controls.target.clone(), to: home.tgt.clone(), cf: camera.position.clone(), ct: home.pos.clone() }; };
 $('bHeat').onclick = (e) => { heat = !heat; e.target.classList.toggle('on', heat); $('legend').style.display = heat ? 'block' : 'none'; paintHouses(); };
 let simOn = false;
 $('bSim').onclick = (e) => {
@@ -360,7 +397,7 @@ q.addEventListener('input', () => {
 });
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-  if (e.key === 'Escape') { if (tour) endTour(true); else select(null); res.style.display = 'none'; }
+  if (e.key === 'Escape') { if (quiz) endQuiz(); else if (tour) endTour(true); else select(null); res.style.display = 'none'; }
   if (tour && e.key === 'ArrowRight') goStep(tour.i + 1);
   if (tour && e.key === 'ArrowLeft') goStep(tour.i - 1);
 });
@@ -448,4 +485,5 @@ const openQ = new URLSearchParams(location.search).get('open'); // deep link, e.
 if (openQ) { const b = W.buildings.find((x) => x.mod.endsWith(openQ)); if (b) setTimeout(() => select(b.id), 300); }
 const tq = new URLSearchParams(location.search).get('tour'); if (tq) setTimeout(() => { startTour(tq); const st = +(new URLSearchParams(location.search).get('step') || 0); if (st) goStep(st); }, 400);
 if (new URLSearchParams(location.search).get('heat')) $('bHeat').click();
-window.__world = { select, showAgent, feed, W };
+if (new URLSearchParams(location.search).get('quiz')) setTimeout(() => { startQuiz(); const pk = new URLSearchParams(location.search).get('qpick'); if (pk != null) answerQuiz(+pk); }, 400); // ?qpick=N answers option N (test aid)
+window.__world = { select, showAgent, feed, startQuiz, W };
