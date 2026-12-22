@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-22 10:27 UTC` from `master` @ `3403a37`
+Generated `2026-12-22 11:12 UTC` from `master` @ `5fb8124`
 
 ---
 
@@ -24,7 +24,7 @@ Generated `2026-12-22 10:27 UTC` from `master` @ `3403a37`
 | Agent tools | **15** |
 | Scheduled jobs | **49** |
 | Config settings | **502** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8451** in 836 files |
+| Test functions | **8457** in 837 files |
 | Dashboard pages | **23** |
 | Python | 738 files, 217,084 lines |
 
@@ -1217,6 +1217,7 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 | `template-gallery` | Not this product | — |
 | `web-chat-wave1` | Unclassified | — |
 | `whatsapp-bot` | Not this product | — |
+| `world-3d-map` | Unclassified | — |
 
 ---
 
@@ -1234,10 +1235,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 659 | 7323 |
+| `tests/unit/` | 660 | 7329 |
 | `tests/integration/` | 176 | 1116 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **836** | **8451** |
+| **total** | **837** | **8457** |
 
 ---
 
