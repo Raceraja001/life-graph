@@ -8,7 +8,10 @@
 > approvals tour, the change-heat view, the Ask-quality eval (`scripts/eval_world_ask.py`), unit tests
 > (`tests/unit/test_world_tools.py`), and four systemd user units.
 >
-> Not built: quizzes from the owner's notes, test/risk colouring, a PR panel, durable (non-browser) notes,
+> Also built 2026-12-22: a **quiz** (`docs/world/v1/quiz.js`) — questions from the real code and the owner's notes,
+> wrong answers come back more often, progress in the browser. Tested so no question gives away its answer.
+>
+> Not built: test/risk colouring, a PR panel, durable (non-browser) notes,
 > character/asset packs, a mobile layout.
 
 > **Purpose**: Make life-graph *the owner's own* project, not "some AI built one". The owner reads code but does
@@ -47,6 +50,9 @@
   plus the first 90 lines of the file, names the houses it used, and says it may be wrong.
 - **What changed**: houses coloured by git commits in the last 30 days; the panel shows the latest PR title.
 - **Live**: real life-graph events move the matching person; failures turn them red for 60 s.
+- **Quiz me**: multiple-choice questions generated from the code (which file does this, which folder, who imports it,
+  which file a tour hands over to, and "which file is your note about"). Docstrings and tour text are masked so a
+  question never contains its own answer (`test_quiz_questions_are_well_formed_and_never_leak_the_answer`).
 
 ## Architecture
 
@@ -104,8 +110,8 @@ misses, so a smarter combination might still help.
 - [x] Each tour hop is verified against real imports.
 - [x] Relay: fake life-graph socket carries secret text; none appears in the SSE output; small and large frames parse.
 - [x] Services restart on failure and at boot; sandbox verified through `/proc/<pid>/root`.
-- [ ] **A real life-graph event seen end to end** — the relay was connected and healthy, but no real dispatch,
-      approval or watcher event had occurred by the time of writing. Check `:8498/status` `counts`.
+- [x] **A real life-graph event seen end to end** — 2026-12-22 ~11:50, `capture:received` appeared in the relay's
+      `/status` counts, content stripped. (Which person it lands on is still the guess in `SRC_OWNER`/`EVENT_OWNER`.)
 
 ## Open items
 
@@ -114,5 +120,5 @@ misses, so a smarter combination might still help.
 3. Event→person mapping is now by source component first (`SRC_OWNER`), then type (`EVENT_OWNER`); both are still guesses to tune against real events.
 4. Notes live in the browser's localStorage; durable storage needs the owner's say (life-library rule).
 5. Layout: agent labels overlap within a district; roads cross houses; fixed 350 px side panel.
-6. Learning features: note-based quizzes, test/risk colouring, PR panel.
+6. Learning features still open: test/risk colouring, PR panel. (Quizzes are built; their progress lives in the browser like notes.)
 7. A "Deep answer (Claude)" button, on explicit press only, if the local model proves insufficient.
