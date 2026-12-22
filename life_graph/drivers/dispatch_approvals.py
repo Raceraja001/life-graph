@@ -10,6 +10,8 @@ import uuid as uuid_mod
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from sqlalchemy import exc as sa_exc
+
 from life_graph.autonomy.safety.classifier import RiskLevel
 from life_graph.config import settings
 from life_graph.core.events import EventType
@@ -43,10 +45,39 @@ async def end_transaction(session) -> None:
     app's session factories use ``expire_on_commit=False``, so ORM objects
     survive it. A session not in a transaction (or a test's mock) is left
     alone.
+
+    A transaction whose connection the server already closed (Postgres's
+    ``idle_in_transaction_session_timeout`` after a 10-minute agent run: a spec run
+    failed at landing, 2026-12-22, after the work was done) cannot commit. Its
+    writes were rolled back by the server, so this rolls the session back, which
+    drops the dead connection, logs the loss, and lets the dispatch go on: the next
+    statement takes a fresh connection. Any other commit error still raises.
     """
     in_transaction = getattr(session, "in_transaction", None)
     if callable(in_transaction) and in_transaction() is True:
-        await session.commit()
+        try:
+            await session.commit()
+        except (sa_exc.InterfaceError, sa_exc.OperationalError) as exc:
+            if not _connection_lost(exc):
+                raise
+            logger.warning(
+                "dispatch: the database closed the session's connection during a long step; "
+                "writes since the last commit were lost, continuing on a fresh connection: %s",
+                str(exc).splitlines()[0][:200],
+            )
+            await session.rollback()
+
+
+def _connection_lost(exc: Exception) -> bool:
+    """True when *exc* says the connection itself is gone (not a failed statement)."""
+    if getattr(exc, "connection_invalidated", False):
+        return True
+    text = str(exc).lower()
+    return (
+        "connection is closed" in text
+        or "connection was closed" in text
+        or ("terminating connection" in text)
+    )
 
 
 async def _mockup_match_line(session: AsyncSession, tenant_id: str, task_id: str) -> str | None:
