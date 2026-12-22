@@ -1,0 +1,27 @@
+[Unit]
+Description=Life Graph world relay (live events, content stripped), tailnet only
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I %h/life-graph/scripts/world_relay.py --host 100.104.207.76 --port 8498 --key-file %h/.config/life-graph-world/relay.key --origin http://100.104.207.76:8497
+Restart=on-failure
+RestartSec=5
+# sees only its own script and its key; nothing else under $HOME
+ProtectHome=tmpfs
+BindReadOnlyPaths=%h/life-graph/scripts/world_relay.py %h/.config/life-graph-world
+ProtectSystem=strict
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=200M
+
+[Install]
+WantedBy=default.target

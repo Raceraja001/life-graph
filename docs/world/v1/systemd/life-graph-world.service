@@ -1,0 +1,28 @@
+[Unit]
+Description=Life Graph world (3D code map + local Ask box), tailnet only
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I %h/life-graph/scripts/world_server.py --host 100.104.207.76 --port 8497
+WorkingDirectory=/
+Restart=on-failure
+RestartSec=5
+# sees only the world pages, its script and the source files it quotes; NOT the relay key or any .env
+ProtectHome=tmpfs
+BindReadOnlyPaths=%h/life-graph/docs/world %h/life-graph/life_graph %h/life-graph/scripts/world_server.py
+ProtectSystem=strict
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=300M
+
+[Install]
+WantedBy=default.target

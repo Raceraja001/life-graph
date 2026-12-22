@@ -307,3 +307,10 @@ of google/fonts at `659809eda7` (`design-kit/data/google-fonts.json`).
   - `life_graph/services/dev/ui_check/quality.py` (rule ids and labels)
   - `life_graph/services/dev/ui_check/IMPECCABLE-LICENSE.txt` (the full licence text)
   - `life_graph/services/dev/ui_check/IMPECCABLE-NOTICE.md` (its NOTICE file, unmodified, section 4(d))
+
+## three.js (vendored, unmodified)
+
+- Source: https://github.com/mrdoob/three.js — version 0.188.0
+- Licence: MIT, Copyright 2010-2026 three.js authors (full text: `docs/world/v1/vendor/THREE_LICENSE`)
+- Use: renders the offline 3D world page (`docs/world/v1/`). Files: `docs/world/v1/vendor/three.module.js`,
+  `three.core.js`, `OrbitControls.js`.

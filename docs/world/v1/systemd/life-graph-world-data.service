@@ -1,0 +1,24 @@
+[Unit]
+Description=Regenerate the Life Graph world's data (reads the code and git history)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/life-graph/scripts/gen_world_data.py
+WorkingDirectory=%h/life-graph
+# may read the repo, may write only the one data folder, cannot see secrets
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/life-graph/docs/world/v1
+InaccessiblePaths=%h/.config %h/.ssh %h/.claude
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=500M
+TimeoutStartSec=300
