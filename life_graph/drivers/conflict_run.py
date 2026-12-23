@@ -150,6 +150,11 @@ def _why(run: _DispatchRun) -> str:
 ALONE_TRIES = 2
 
 
+def _being_applied(appr: Approval) -> bool:
+    """Somebody's approve of this is running (services/approvals.py marks a dead one)."""
+    return ((appr.payload or {}).get("execution") or {}).get("state") == "started"
+
+
 class ConflictRunMixin:
     """:meth:`conflict_dispatch` -- the dispatcher half of the clash fix."""
 
@@ -437,8 +442,9 @@ class ConflictRunMixin:
         await session.commit()
         reviewed = await review_if_unreviewed(payload, again=True)
         # That took a while: the owner may have decided, or stopped the watch.
-        await session.refresh(appr)
-        if appr.status != "pending":
+        await session.refresh(appr, with_for_update=True)
+        if appr.status != "pending" or _being_applied(appr):
+            await session.rollback()
             return False
         watch = await session.scalar(
             select(PrWatch.state).where(PrWatch.tenant_id == tenant_id, PrWatch.task_id == task.id)
@@ -451,19 +457,34 @@ class ConflictRunMixin:
                 payload, "needs review: the second reviewer could not run"
             )
         else:
-            appr.payload = {**(reviewed or payload), "auto_merge": True}
+            # The claim a person's approve takes (services/approvals.py): from its commit
+            # on, a tap is told "being applied" instead of being overwritten here.
+            now = datetime.now(UTC).isoformat()
+            claim = {"state": "started", "attempt_id": uuid.uuid4().hex, "attempt": tries,
+                     "started_at": now, "by": "auto: land_alone"}  # fmt: skip
+            appr.payload = {**(reviewed or payload), "auto_merge": True, "execution": claim}
+            await session.commit()
             await self._auto_open_pr(
                 appr, str(payload.get("driver") or ""), task.project_id, session
             )
+            done = {k: v for k, v in appr.payload.items() if k != "execution"}
+            if appr.status != "pending":
+                done["execution"] = {
+                    **claim, "state": "done", "finished_at": datetime.now(UTC).isoformat(),
+                }  # fmt: skip
+            appr.payload = done
         opened = appr.status != "pending"
         await session.commit()
         if not opened:
-            await self._emit(
-                EventType.APPROVAL_FILED,
-                {"tenant_id": tenant_id, "kind": "driver_pr", "approval_id": str(appr.id),
-                 "title": appr.title, "detail": appr.detail},
-            )  # fmt: skip
+            await self._tell_waiting(appr)
         return opened
+
+    async def _tell_waiting(self, appr: Approval) -> None:
+        await self._emit(
+            EventType.APPROVAL_FILED,
+            {"tenant_id": appr.tenant_id, "kind": "driver_pr", "approval_id": str(appr.id),
+             "title": appr.title, "detail": appr.detail},
+        )  # fmt: skip
 
     async def retry_alone(self, session_factory: Any) -> int:
         """Finish what an interrupted :meth:`land_alone` left undecided; how many it tried."""
@@ -471,22 +492,28 @@ class ConflictRunMixin:
         async with session_factory() as session:
             rows = (
                 await session.execute(
-                    select(Approval.tenant_id, Approval.source_ref, Approval.payload).where(
+                    select(Approval).where(
                         Approval.kind == "driver_pr",
                         Approval.status == "pending",
                         Approval.updated_at < before,
                         Approval.payload["continuation"]["alone"].astext == "true",
                     )
                 )
-            ).all()
-        tried = 0
-        for tenant_id, task_id, payload in rows:
-            decided = (payload.get("autonomy") or {}).get("policy_note")
-            if decided or int(payload["continuation"].get("alone_tries") or 0) >= ALONE_TRIES:
-                continue
-            tried += 1
-            async with session_factory() as session:
-                await self.land_alone(session, tenant_id, task_id)
+            ).scalars()
+            found = rows.all()
+            tried = 0
+            for appr in found:
+                if (appr.payload.get("autonomy") or {}).get("policy_note") or _being_applied(appr):
+                    continue
+                if int(appr.payload["continuation"].get("alone_tries") or 0) >= ALONE_TRIES:
+                    why = f"it could not be pushed in {ALONE_TRIES} tries"
+                    appr.payload = with_policy_note(appr.payload, why)
+                    await session.commit()
+                    await self._tell_waiting(appr)
+                    continue
+                tried += 1
+                async with session_factory() as own:
+                    await self.land_alone(own, appr.tenant_id, appr.source_ref)
         return tried
 
 

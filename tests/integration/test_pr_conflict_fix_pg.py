@@ -278,7 +278,7 @@ async def test_the_whole_run_from_the_runner_to_the_update_approval(monkeypatch,
 @skip_on_db_error
 @pytest.mark.parametrize("case", ["lands", "reviewer objects", "was held", "watch stopped",
                                   "reviewer away", "newer code", "objected before",
-                                  "panel objects", "cut short"])  # fmt: skip
+                                  "panel objects", "cut short", "owner rejects", "owner taps"])  # fmt: skip
 async def test_a_hands_free_project_updates_and_merges_by_itself(monkeypatch, tmp_path, case):
     """docs/specs/hands-free-projects.md: no approval by a person, no earned trust."""
     tenant = f"clash_{uuid.uuid4().hex[:8]}"
@@ -310,6 +310,16 @@ async def test_a_hands_free_project_updates_and_merges_by_itself(monkeypatch, tm
         return ReviewVerdict.approve()
 
     async def second(*_a):
+        if case in ("owner rejects", "owner taps"):  # while the reviewer reads
+            async with async_session() as s:
+                mine = (await s.execute(select(Approval).where(
+                    Approval.source_ref == str(task.id), Approval.kind == "driver_pr",
+                    Approval.status == "pending"))).scalar_one()  # fmt: skip
+                if case == "owner rejects":
+                    mine.status = "rejected"
+                else:
+                    mine.payload = {**mine.payload, "execution": {"state": "started", "by": "me"}}
+                await s.commit()
         return {
             "reviewer objects": (False, "second opinion: wrong"),
             "reviewer away": (False, "second-opinion review unavailable (Timeout)"),
@@ -396,10 +406,15 @@ async def test_a_hands_free_project_updates_and_merges_by_itself(monkeypatch, tm
             assert "newer code" in newest["driver_merge:2"].payload["autonomy"]["policy_note"]
             return
         if case not in ("lands", "cut short"):
-            assert calls == [] and newest["driver:2"].status == "pending"
+            stays = "rejected" if case == "owner rejects" else "pending"
+            assert calls == [] and newest["driver:2"].status == stays
+            if case == "owner taps":
+                assert newest["driver:2"].payload["execution"]["by"] == "me"
             why = {"reviewer objects": "wrong", "reviewer away": "could not run"}.get(case, "")
             assert why in note
             return
+        assert newest["driver:2"].payload["execution"]["state"] == "done"
+        assert "execution" not in newest["driver_merge:2"].payload
         assert calls == ["push", "merge"], newest["driver:2"].payload.get("autonomy")
         assert not [a for a in rows if a.status == "pending"]
         for source in ("driver:2", "driver_merge:2"):
