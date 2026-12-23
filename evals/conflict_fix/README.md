@@ -20,4 +20,7 @@ Run: `python scripts/bench_conflict_fix.py --project <sdlc-check> [--engine ...]
   (checked once, no agent involved).
 - The second opinion looked at every fix and approved it. No fix was wrong, so this run does not
   show whether the reviewer would catch a wrong one.
+- After a code review the run was changed (unpushed work, renamed tests, waiting). All six cases
+  were run once more on qwen4: 4 of 4 fixed and right, the lock file went to a person
+  (`20261223-qwen4-after-review.json`, not counted above).
 - Small sample: a small project and short changes. Bigger clashes will be harder.

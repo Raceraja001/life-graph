@@ -43,10 +43,15 @@ _MAX_CLASH_BYTES = 1_000_000
 _DIVIDER_RE = re.compile(r"^={7}$", re.MULTILINE)
 _TEST_NAME_RE = re.compile(r"\bdef\s+(test\w*)|\b(?:it|test)\s*\(\s*(['\"`].*?['\"`])")
 _NO_BLOB = "0" * 40
+_EMAIL = "life-graph@localhost"
 
 
 class MergeError(Exception):
     """The merge could not be prepared or landed; the message is for the owner."""
+
+
+class UnpushedWorkError(MergeError):
+    """The branch holds commits the pull request does not: a person decides."""
 
 
 @dataclass
@@ -69,6 +74,8 @@ class MergePrep:
     clashes: list[Clash] = field(default_factory=list)
     needs_person: list[str] = field(default_factory=list)
     task_tests: set[str] = field(default_factory=set)
+    renamed: dict[str, str] = field(default_factory=dict)  # new path -> path before both changes
+    names: dict[str, set[str]] = field(default_factory=dict)  # path before -> every path since
 
     @property
     def clean(self) -> bool:
@@ -133,6 +140,34 @@ async def _why_person(worktree: Path, path: str, stages: dict[int, tuple[str, st
     return None
 
 
+async def branch_tip(repo: Path | str, branch: str, head: str) -> str:
+    """Where *branch* stands (all zeros: gone). Raises when it holds work of its own.
+
+    It may stand at *head* (the pull request) or at a clash fix of *head* that was
+    committed just before a restart. Anything else was never pushed, and moving
+    the branch would drop it.
+    """
+    ref = f"refs/heads/{branch}"
+    code, tip, _ = await _git(repo, "rev-parse", "--verify", "--quiet", ref)
+    if code != 0:
+        return _NO_BLOB
+    tip = tip.strip()
+    if tip == head:
+        return tip
+    said = (await _ok(repo, "log", "-1", "--format=%P%x00%ce", tip)).strip()
+    parents, committer = said.split("\0")
+    if parents.split()[:1] == [head] and len(parents.split()) == 2 and committer == _EMAIL:
+        return tip
+    raise UnpushedWorkError("the task's branch has commits that are not in the pull request")
+
+
+async def _renames(worktree: Path, old: str, new: str) -> dict[str, str]:
+    """``{path in old: path in new}`` of the files renamed between two commits."""
+    out = _paths(await _ok(worktree, "diff", "--name-status", "-M", "--diff-filter=R", "-z",
+                           old, new))  # fmt: skip
+    return {out[i + 1]: out[i + 2] for i in range(0, len(out) - 2, 3)}
+
+
 async def prepare(worktree: Path, head: str) -> MergePrep:
     """Merge the task's commit *head* into *worktree* (at the newest base), uncommitted."""
     if not SHA_RE.match(head):
@@ -142,7 +177,7 @@ async def prepare(worktree: Path, head: str) -> MergePrep:
     if merge_base == head:
         raise MergeError("the newest code already contains this change")
     code, out, err = await _git(
-        worktree, "-c", "user.email=life-graph@localhost", "-c", "user.name=Life Graph",
+        worktree, "-c", f"user.email={_EMAIL}", "-c", "user.name=Life Graph",
         "-c", "merge.conflictStyle=zdiff3", "-c", "rerere.enabled=false",
         "merge", "--no-commit", "--no-ff", "--no-verify", head,
     )  # fmt: skip
@@ -170,9 +205,14 @@ async def prepare(worktree: Path, head: str) -> MergePrep:
     # Forget the merge, keep its result: from here on it is a plain change on the base.
     await _ok(worktree, "merge", "--quit")
     changed = _paths(await _ok(worktree, "diff", "--name-only", "-z", merge_base, head))
+    names: dict[str, set[str]] = {}
+    for side in (base, head):
+        for was, now in (await _renames(worktree, merge_base, side)).items():
+            names.setdefault(was, {was}).add(now)
     return MergePrep(
         base=base, head=head, merge_base=merge_base, snapshot=snapshot, clashes=clashes,
         needs_person=person, task_tests={p for p in changed if _is_test_path(p)},
+        renamed={now: was for was, every in names.items() for now in every}, names=names,
     )  # fmt: skip
 
 
@@ -208,14 +248,22 @@ def _matching(text: str, pattern: re.Pattern) -> Counter:
     return Counter(line.strip() for line in text.splitlines() if pattern.search(line))
 
 
+async def _sides(worktree: Path, prep: MergePrep, path: str) -> list[str]:
+    """*path* before both changes, on the base and in the task, under the name each uses."""
+    every = [path, *sorted(prep.names.get(prep.renamed.get(path, ""), set()) - {path})]
+    texts = []
+    for commit in (prep.merge_base, prep.base, prep.head):
+        found = [await _text(worktree, commit, name) for name in every]
+        texts.append(next((t for t in found if t), ""))
+    return texts
+
+
 async def lost_tests(worktree: Path, prep: MergePrep, files: list[str]) -> str | None:
     """What either side's tests lost in *files* (None = nothing)."""
     for rel in files:
         path = worktree / rel
         now = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-        mb, base, head = [
-            await _text(worktree, c, rel) for c in (prep.merge_base, prep.base, prep.head)
-        ]
+        mb, base, head = await _sides(worktree, prep, rel)
         have = _names(now)
         gone = sorted(k for k, n in _wanted(_names(mb), _names(base), _names(head)).items()
                       if have[k] < n)  # fmt: skip
@@ -253,7 +301,7 @@ async def problem(worktree: Path, prep: MergePrep) -> str | None:
         if not path.is_file():
             return f"{clash.path} was removed, but neither side removed it"
         text = path.read_text(encoding="utf-8", errors="replace")
-        sides = [await _text(worktree, c, clash.path) for c in (prep.base, prep.head)]
+        _, *sides = await _sides(worktree, prep, clash.path)
         if len(_DIVIDER_RE.findall(text)) > max(len(_DIVIDER_RE.findall(s)) for s in sides):
             return f"clash markers are left in {clash.path}"
     tests = sorted({p for p in [*changed, *clashing] if _is_test_path(p)})
@@ -271,24 +319,38 @@ async def fix_diff(worktree: Path, prep: MergePrep) -> str:
     return await _ok(worktree, "diff", "--no-color", prep.snapshot, tree)
 
 
-async def land(worktree: Path, prep: MergePrep, branch: str, message: str) -> str:
+async def land(worktree: Path, prep: MergePrep, branch: str, message: str, tip: str) -> str:
     """Commit the result as a merge commit and move *branch* to it; the new commit.
 
     First parent the branch's commit, second the base: a push of it is a
-    fast-forward. The branch moves only from the value read here (compare and swap).
+    fast-forward. The branch moves only from *tip*, what :func:`branch_tip` said at
+    the start (compare and swap).
     """
     tree = await _current_tree(worktree)
     commit = (
         await _ok(
-            worktree, "-c", "user.email=life-graph@localhost", "-c", "user.name=Life Graph",
+            worktree, "-c", f"user.email={_EMAIL}", "-c", "user.name=Life Graph",
             "-c", "commit.gpgsign=false",
             "commit-tree", tree, "-p", prep.head, "-p", prep.base, "-m", message,
         )
     ).strip()  # fmt: skip
     ref = f"refs/heads/{branch}"
-    code, old, _ = await _git(worktree, "rev-parse", "--verify", "--quiet", ref)
-    await _ok(worktree, "update-ref", ref, commit, old.strip() if code == 0 else _NO_BLOB)
+    code, _, _ = await _git(worktree, "update-ref", ref, commit, tip)
+    if code != 0:
+        raise UnpushedWorkError("the task's branch changed while the clash was being fixed")
     return commit
+
+
+async def undo(repo: Path | str, branch: str, commit: str, kept: Path | None) -> bool:
+    """Take back a landed fix the owner declined: the branch, and the *kept* worktree.
+
+    True when a kept worktree stands at the task's own commit again.
+    """
+    head = (await _ok(repo, "rev-parse", "--verify", f"{commit}^1")).strip()
+    await _ok(repo, "update-ref", f"refs/heads/{branch}", head, commit)
+    if kept is None or not kept.is_dir():
+        return False
+    return await _move_kept(kept, commit, head)
 
 
 async def advance_kept(kept: Path, prep: MergePrep, commit: str) -> bool:
@@ -297,11 +359,15 @@ async def advance_kept(kept: Path, prep: MergePrep, commit: str) -> bool:
     Left at the old commit, its next landing would drop the merge. False when it
     could not be moved safely (it changed, or stands elsewhere).
     """
+    return await _move_kept(kept, prep.head, commit)
+
+
+async def _move_kept(kept: Path, old: str, new: str) -> bool:
     code, head, _ = await _git(kept, "rev-parse", "HEAD")
-    if code != 0 or head.strip() != prep.head:
+    if code != 0 or head.strip() != old:
         return False
     code, dirty, _ = await _git(kept, "status", "--porcelain")
     if code != 0 or dirty.strip():
         return False
-    code, _, _ = await _git(kept, "checkout", "--quiet", "--detach", commit)
+    code, _, _ = await _git(kept, "checkout", "--quiet", "--detach", new)
     return code == 0

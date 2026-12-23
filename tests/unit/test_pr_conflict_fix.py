@@ -419,10 +419,75 @@ async def test_a_kept_worktree_moves_to_the_merge(tmp_path, run_fix):
     git(repo.work, "worktree", "add", "-q", "--detach", str(wt), repo.base)
     prep = await bm.prepare(wt, repo.head)
     keep_both(wt / "tests/test_desk.py")
-    commit = await bm.land(wt, prep, repo.branch, "m")
+    commit = await bm.land(wt, prep, repo.branch, "m", repo.head)
     assert await bm.advance_kept(kept, prep, commit)
     assert git(kept, "rev-parse", "HEAD") == commit
     assert not await bm.advance_kept(kept, prep, commit)  # stands elsewhere now
+    # A restart between the commit and the approval: the fix may run again.
+    assert await bm.branch_tip(repo.work, repo.branch, repo.head) == commit
+    # The owner declines it: both are as they were.
+    assert await bm.undo(repo.work, repo.branch, commit, kept)
+    assert repo.tip() == repo.head == git(kept, "rev-parse", "HEAD")
+
+
+async def test_work_that_was_never_pushed_is_not_dropped(tmp_path, run_fix):
+    repo = both_add_tests(tmp_path)
+    git(repo.work, "checkout", "-q", "--detach", repo.head)
+    mine = repo._commit({"more.py": "x = 1\n"}, "a round that was never pushed")
+    git(repo.work, "branch", "-f", repo.branch, mine)
+    git(repo.work, "checkout", "-q", "main")
+    result = await run_fix(repo, lambda w: keep_both(w / "tests/test_desk.py"))
+    assert result.metadata["conflict"]["outcome"] == "person"
+    assert "not in the pull request" in result.metadata["conflict"]["reason"]
+    assert repo.tip() == mine and not run_fix.seen.agent.briefs
+
+
+async def test_a_branch_that_moves_during_the_run_is_not_dropped(tmp_path, run_fix):
+    repo = both_add_tests(tmp_path)
+
+    def act(w):
+        keep_both(w / "tests/test_desk.py")
+        git(repo.work, "branch", "-f", repo.branch, repo.start)
+
+    result = await run_fix(repo, act)
+    assert "changed while" in result.metadata["conflict"]["reason"]
+    assert repo.tip() == repo.start and run_fix.seen.approval is None
+
+
+@pytest.mark.parametrize("renamer", ["base", "task"])
+@pytest.mark.parametrize("drop", ["test_fine", "test_renew", None])
+async def test_a_lost_test_is_seen_through_a_rename(tmp_path, run_fix, renamer, drop):
+    renew = TESTS + "\n\ndef test_renew():\n    assert True\n"
+    fine = TESTS + "\n\ndef test_fine():\n    assert lend(2) == 2\n"
+    old, new = "tests/test_desk.py", "tests/test_counter.py"
+    repo = Repo(
+        tmp_path, {"desk.py": DESK, old: TESTS},
+        task={old: None, new: renew} if renamer == "task" else {old: renew},
+        other={old: None, new: fine} if renamer == "base" else {old: fine},
+    )  # fmt: skip
+
+    def act(w):
+        keep_both(w / new)
+        text = (w / new).read_text()
+        if drop:
+            body = {"test_fine": "    assert lend(2) == 2\n", "test_renew": "    assert True\n"}
+            text = text.replace(f"def {drop}():\n{body[drop]}", "")
+        (w / new).write_text(text)
+
+    result = await run_fix(repo, act)
+    if drop:
+        refused(result, repo, f"a test was lost in {new}: {drop}")
+    else:
+        assert result.success, result.error
+
+
+async def test_the_formatter_keeps_to_the_files_that_clashed(tmp_path):
+    from life_graph.services.dev.verifiers import mechanical_autofix
+
+    repo = both_add_tests(tmp_path)
+    (repo.work / "desk.py").write_text("x=1\n")
+    done = await mechanical_autofix(repo.work, {"autofix_only": ["tests/test_desk.py"]})
+    assert done["ran"] is False and (repo.work / "desk.py").read_text() == "x=1\n"
 
 
 # ── US-1, US-4: the watch ───────────────────────────────────────
@@ -477,7 +542,7 @@ def poll(monkeypatch):
     monkeypatch.setattr(conflict_fix, "notify_runner", _noop)
     monkeypatch.setattr(pr_watch, "_notify_needs_you", notify)
 
-    async def go(repo, row, task, appr, mergeable="CONFLICTING", head=None, gate=gate):
+    async def go(repo, row, task, appr, mergeable="CONFLICTING", head=None, gate=gate, now=NOW):
         class Gh:
             async def pr_view(self, *_a):
                 return {"state": "OPEN", "mergeable": mergeable, "headRefOid": head or repo.head}
@@ -487,7 +552,7 @@ def poll(monkeypatch):
 
         return await pr_watch.check_one(
             session_factory(FakeSession(row, task, appr, task)), "t1", row.id,
-            pr_watch.current_settings(), force=True, gh=Gh(), now=NOW,
+            pr_watch.current_settings(), force=True, gh=Gh(), now=now,
             continue_fn=None, gate=gate,
         )  # fmt: skip
 
@@ -536,13 +601,49 @@ async def test_no_free_model_is_not_a_try_and_a_person_case_is_told_at_once(tmp_
     repo = both_add_tests(tmp_path)
     task = make_task(repo)
     row, appr = watch(task), approvals(task, repo)
-    for _ in range(4):
-        assert await poll(repo, row, task, appr) == "fixing"
-        conflict_rows.close(task, {"outcome": "waiting", "reason": "no model"})
     assert await poll(repo, row, task, appr) == "fixing"
+    conflict_rows.close(task, {"outcome": "waiting", "reason": "no model"})
+    assert await poll(repo, row, task, appr) == "blocked"  # not again at once
+    assert "tries again later: no model" in appr[1].payload["clash"]["text"]
+    assert await poll(repo, row, task, appr, now=NOW + timedelta(minutes=31)) == "fixing"
     conflict_rows.close(task, {"outcome": "person", "reason": "uv.lock is a lock file"})
     assert await poll(repo, row, task, appr) == "needs_you"
     assert "uv.lock is a lock file" in poll.told[0]
+
+
+async def test_waiting_ends_with_a_message(tmp_path, poll):
+    repo = both_add_tests(tmp_path)
+    task = make_task(repo)
+    row, appr, now, runs = watch(task), approvals(task, repo), NOW, 0
+    while (out := await poll(repo, row, task, appr, now=now)) != "needs_you":
+        if out == "fixing":
+            runs += 1
+            conflict_rows.close(task, {"outcome": "waiting", "reason": "the budget is used up"})
+        now += timedelta(minutes=30)
+    assert runs == 8 and timedelta(hours=20) < now - NOW < timedelta(days=2)
+    assert len(poll.told) == 1 and "the budget is used up" in poll.told[0]
+
+
+async def test_an_update_of_a_settled_pull_request_is_not_pushed(tmp_path, monkeypatch):
+    repo = both_add_tests(tmp_path)
+
+    real = github_pr._run
+
+    async def gh(argv, *a, **k):
+        if "pr" not in argv:
+            return await real(argv, *a, **k)
+        assert "create" not in argv
+        return 0, "MERGED", ""
+
+    monkeypatch.setattr(github_pr, "_run", gh)
+    monkeypatch.setattr("life_graph.tools._guards.resolve_in_roots", lambda p, **_k: Path(p))
+    git(repo.work, "branch", "-f", repo.branch, repo.start)
+    payload = {"branch": repo.branch, "head_commit": repo.start, "base_commit": repo.start,
+               "base_branch": "main", "repo_path": str(repo.work),
+               "continuation": {"pr_url": PR}}  # fmt: skip
+    with pytest.raises(github_pr.PullRequestError, match="already merged"):
+        await github_pr.open_pull_request(payload)
+    assert git(repo.origin, "rev-parse", repo.branch) == repo.head
 
 
 async def test_a_pull_request_somebody_pushed_to_is_left_alone(tmp_path, poll):

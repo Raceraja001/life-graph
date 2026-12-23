@@ -40,7 +40,7 @@ from sqlalchemy import select
 from life_graph.config import settings
 from life_graph.core.events import Event, EventBus, EventType, event_bus
 from life_graph.models.db import AgentTask, Approval
-from life_graph.services.dev import flaky_ci, outcome_log, review_panel
+from life_graph.services.dev import conflict_fix, conflict_rows, flaky_ci, outcome_log, review_panel
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -259,6 +259,7 @@ class DevOutcomeRecorder:
         updates = ((appr.payload or {}).get("continuation") or {}).get("pr_url")
         if appr.kind == "driver_pr" and appr.status == "rejected" and updates:
             # An update was declined, not the change: its PR is still open.
+            await conflict_fix.declined(session, appr)
             await outcome_log.record_decision(
                 session, appr.tenant_id, task_id, "update_declined", decided_by=decided_by
             )
@@ -431,6 +432,26 @@ def _user_comments(pr: dict, inline: list, viewer: str) -> list[dict]:
     ]
 
 
+async def _withdraw_update(
+    session: AsyncSession, pr_approval: Approval, url: str, state: str
+) -> None:
+    """An "Update PR" still waiting for a PR that was merged or closed on GitHub is moot."""
+    rows = await session.scalars(
+        select(Approval).where(
+            Approval.tenant_id == pr_approval.tenant_id,
+            Approval.kind == "driver_pr",
+            Approval.source_ref == pr_approval.source_ref,
+            Approval.status == "pending",
+            Approval.payload["continuation"]["pr_url"].astext == url,
+        )
+    )
+    for row in rows.all():
+        row.status = "rejected"
+        row.resolved_at = datetime.now(UTC)
+        row.resolved_by = "github"
+        row.resolution_note = f"The pull request was {state.lower()} on GitHub"
+
+
 async def sync_pr(session: AsyncSession, pr_approval: Approval, viewer: str) -> dict[str, Any]:
     """Reconcile one PR task with GitHub: final state + new review comments."""
     from life_graph.services.capture import CaptureService
@@ -442,7 +463,9 @@ async def sync_pr(session: AsyncSession, pr_approval: Approval, viewer: str) -> 
         return {"skipped": "no pr url"}
     owner, repo, number = m.groups()
 
-    code, out = await _gh("pr", "view", url, "--json", "state,mergeCommit,comments,reviews,title")
+    code, out = await _gh(
+        "pr", "view", url, "--json", "state,mergeable,mergeCommit,comments,reviews,title"
+    )
     if code != 0:
         return {"error": out[-300:]}
     pr = json.loads(out)
@@ -476,6 +499,11 @@ async def sync_pr(session: AsyncSession, pr_approval: Approval, viewer: str) -> 
     report["new_comments"] = len(new)
 
     state = pr.get("state")
+    if state in ("MERGED", "CLOSED"):
+        await _withdraw_update(session, pr_approval, url, state)
+    elif pr.get("mergeable") == "MERGEABLE":
+        # The clash is gone, whoever solved it: the Merge button comes back.
+        await conflict_rows.clear_note(session, pr_approval.tenant_id, pr_approval.source_ref)
     if state in ("MERGED", "CLOSED") and payload.get("outcome") not in FINAL:
         outcome = "merged" if state == "MERGED" else "closed"
         await record_outcome(session, pr_approval, outcome, source="github")

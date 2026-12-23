@@ -50,7 +50,7 @@ from life_graph.core.events import EventType, event_bus
 from life_graph.drivers.branch_merge import MergeError
 from life_graph.drivers.registry import driver_registry
 from life_graph.models.db import AgentTask, Approval, PrWatch
-from life_graph.services.dev import conflict_fix, flaky_ci, task_events
+from life_graph.services.dev import conflict_fix, conflict_rows, flaky_ci, task_events
 from life_graph.services.dev import pr_feedback_signals as sig
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.automation_gate import blockers
@@ -188,6 +188,7 @@ async def discover(
     A kept worktree (``continue_task``), or a project the clash fix is on for.
     Returns the new task ids.
     """
+    feedback = current_settings().enabled
     wanted = AgentTask.properties.has_key("continuation")
     if settings.driver_conflict_fix_enabled:
         with_pr = select(Approval.source_ref).where(
@@ -231,7 +232,7 @@ async def discover(
         approvals = await dev_tasks._approvals_by_task(session, tenant, [str(i) for i in ids])
         for task in rows:
             if task.id in watched or (
-                _kept_worktree(task) is None and not conflict_fix.enabled_for(task)
+                not (feedback and _kept_worktree(task)) and not conflict_fix.enabled_for(task)
             ):
                 continue
             mine = approvals.get(str(task.id), [])
@@ -465,15 +466,29 @@ async def _hand_back(
     return "sent"
 
 
-def _tries(row: PrWatch, last: dict[str, Any], base: str) -> int:
-    """How often the clash with *base* was tried; settles the fix that just ended."""
+# No free model or no budget left: 30 minutes, then twice as long up to 6 hours. About a
+# day and a half in all before the owner is told.
+_WAIT_MINUTES = 30
+_MAX_WAIT_MINUTES = 360
+_MAX_WAITS = 8
+
+
+def _settle(row: PrWatch, last: dict[str, Any], base: str, now: datetime) -> dict[str, Any]:
+    """What was tried for the clash with *base*; counts the fix that just ended."""
     state = dict((row.properties or {}).get("conflict") or {})
-    if state.pop("running", False) and last.get("outcome") != "waiting":
-        state["tries"] = int(state.get("tries") or 0) + 1
+    if state.pop("running", False):
+        if last.get("outcome") == "waiting":
+            waits = int(state.get("waits") or 0) + 1
+            minutes = min(_WAIT_MINUTES * 2 ** (waits - 1), _MAX_WAIT_MINUTES)
+            state.update(waits=waits, not_before=(now + timedelta(minutes=minutes)).isoformat())
+        else:
+            state["tries"] = int(state.get("tries") or 0) + 1
+            state.pop("waits", None)
+            state.pop("not_before", None)
     if state.get("base") != base:
-        state = {"base": base, "tries": 0}
+        state.update(base=base, tries=0)
     row.properties = {**(row.properties or {}), "conflict": state}
-    return int(state["tries"])
+    return state
 
 
 async def _fix_clash(
@@ -513,7 +528,17 @@ async def _fix_clash(
     except MergeError as exc:
         row.last_error = f"Waiting: {exc}"[:300]
         return "blocked"
-    tries = _tries(row, last, base)
+    state = _settle(row, last, base, rnd.now)
+    tries = int(state.get("tries") or 0)
+    if int(state.get("waits") or 0) >= _MAX_WAITS:
+        return await give_up(
+            f"Life Graph waited {state['waits']} times and could not start: {last.get('reason')}."
+        )
+    if state.get("not_before") and rnd.now < datetime.fromisoformat(state["not_before"]):
+        why = f"Clashes with newer code. Life Graph tries again later: {last.get('reason')}"
+        conflict_fix.show_on_merge(approvals, "fixing", why)
+        row.last_error = f"Waiting: {last.get('reason')}"[:300]
+        return "blocked"
     if tries >= settings.driver_conflict_fix_max_tries:
         times = "once" if tries == 1 else f"{tries} times"
         return await give_up(
@@ -527,7 +552,7 @@ async def _fix_clash(
     row.state = "feeding_back"
     row.last_feedback = "clashes with newer code"
     row.properties = {
-        **(row.properties or {}), "conflict": {"base": base, "tries": tries, "running": True},
+        **(row.properties or {}), "conflict": {**state, "tries": tries, "running": True},
     }  # fmt: skip
     conflict_fix.show_on_merge(approvals, "fixing")
     _timeline(row, f"clash with newer code: fix {tries + 1} started", {"base": base})
@@ -601,6 +626,7 @@ async def _check(rnd: _Round, session: AsyncSession, row: PrWatch, force: bool) 
     )
     fixes = conflict_fix.enabled_for(task)
     if not (rnd.settings.enabled or fixes):
+        row.last_checked_at = rnd.now  # to the back of the line (poll)
         return "quiet"
     held = _in_flight(row, task, dev_tasks._stage(task, approvals))
     if held == "round_failed":
@@ -708,7 +734,12 @@ async def poll(
             where.append(PrWatch.tenant_id == tenant_id)
         # Install-wide for the cron (tenant_id None); each row keeps its tenant.
         rows = (
-            await session.execute(select(PrWatch.id, PrWatch.tenant_id).where(*where).limit(200))
+            await session.execute(
+                select(PrWatch.id, PrWatch.tenant_id)
+                .where(*where)
+                .order_by(PrWatch.last_checked_at.asc().nulls_first())
+                .limit(200)
+            )
         ).all()
     outcomes: dict[str, int] = {}
     for watch_id, watch_tenant in rows:
@@ -781,5 +812,10 @@ async def stop_watch(
             return None
         if row.state in ACTIVE_STATES or row.state == "needs_you":
             await _stop(row, "stopped", "Stopped by the owner.")
+            task = await session.get(AgentTask, pk, with_for_update=True)
+            if task is not None and task.status == "queued":
+                conflict_rows.cancel(task)  # one that runs ends by itself, with "Update PR"
+            if task is None or conflict_rows.pending(task) is None:
+                await conflict_rows.clear_note(session, tenant_id, pk)
         await session.commit()
         return view(row)

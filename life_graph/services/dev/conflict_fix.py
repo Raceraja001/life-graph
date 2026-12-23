@@ -9,13 +9,16 @@ services/dev/conflict_rows.py writes down how it ended.
 
 from __future__ import annotations
 
+import logging
+import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
 from life_graph.config import settings
-from life_graph.drivers.branch_merge import SHA_RE, MergeError, fetch_base
+from life_graph.drivers.branch_merge import SHA_RE, MergeError, fetch_base, undo
 from life_graph.models.db import AgentTask, Approval
 from life_graph.services.dev import task_events
 from life_graph.services.dev import tasks as dev_tasks
@@ -25,6 +28,8 @@ from life_graph.services.dev.runner import notify_runner
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
 
 FIXING = "Clashes with newer code. Life Graph is fixing it."
 
@@ -131,3 +136,36 @@ def show_on_merge(approvals: list[Approval], state: str | None, text: str | None
             payload["clash"] = {"state": state, "text": (text or FIXING)[:400]}
         if payload != (appr.payload or {}):
             appr.payload = payload
+
+
+async def declined(session: AsyncSession, appr: Approval) -> None:
+    """The owner rejected "Update PR #n": nothing of the fix may ride along later.
+
+    The branch and a kept worktree go back to the pull request's own commit. A
+    kept worktree that cannot is not continued from any more. Never raises: a
+    rejection always goes through.
+    """
+    payload = appr.payload or {}
+    if (payload.get("continuation") or {}).get("kind") != "conflict_fix":
+        return
+    task = await session.get(AgentTask, uuid.UUID(str(appr.source_ref)))
+    if task is not None and task.tenant_id != appr.tenant_id:
+        return
+    props = dict((task.properties if task is not None else None) or {})
+    kept = props.get("continuation")
+    moved = isinstance(kept, dict) and bool((props.get("conflict_fix") or {}).get("kept_moved"))
+    back = False
+    try:
+        back = await undo(
+            payload["repo_path"], payload["branch"], payload["head_commit"],
+            Path(kept["worktree"]) if moved and kept.get("worktree") else None,
+        )  # fmt: skip
+    except (MergeError, KeyError, OSError) as exc:
+        logger.warning("Could not take back the clash fix of %s: %s", payload.get("task_id"), exc)
+    if not moved:
+        return
+    if back:
+        kept = {**kept, "base_commit": (props["conflict_fix"]).get("kept_base")}
+    else:
+        kept = {k: v for k, v in kept.items() if k != "session_id"}
+    task.properties = {**props, "continuation": kept}

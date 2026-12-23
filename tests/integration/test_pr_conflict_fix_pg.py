@@ -15,7 +15,7 @@ from life_graph.config import settings
 from life_graph.drivers.dispatcher import TaskDispatcher
 from life_graph.models.db import AgentTask, Approval, Project, PrWatch
 from life_graph.services.approvals import ApprovalService
-from life_graph.services.dev import conflict_fix, conflict_rows, pr_watch
+from life_graph.services.dev import conflict_fix, conflict_rows, outcomes, pr_watch
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.pr_agent_review import PRAgentReviewer
 from life_graph.services.dev.second_opinion import ReviewVerdict
@@ -134,7 +134,8 @@ async def test_found_queued_and_put_back(monkeypatch):
 
 @pytest.mark.asyncio
 @skip_on_db_error
-async def test_the_whole_run_from_the_runner_to_the_update_approval(monkeypatch, tmp_path):
+@pytest.mark.parametrize("ending", ["approved", "declined", "merged on GitHub"])
+async def test_the_whole_run_from_the_runner_to_the_update_approval(monkeypatch, tmp_path, ending):
     """Only the agent, the checks and the reviewer are stand-ins; git and rows are real."""
     tenant = f"clash_{uuid.uuid4().hex[:8]}"
     repo = both_add_tests(tmp_path)
@@ -198,6 +199,32 @@ async def test_the_whole_run_from_the_runner_to_the_update_approval(monkeypatch,
         assert stage == "awaiting_pr"
     assert git(repo.origin, "branch", "--list", branch) == ""  # nothing pushed
 
+    if ending == "declined":
+        async with async_session() as s:
+            update = await s.get(Approval, update.id)
+            update.status = "rejected"
+            done = await outcomes.DevOutcomeRecorder.handle(s, str(update.id))
+            assert done == "update_declined"
+            await s.commit()
+            stage = (await dev_tasks.get_dev_task(s, tenant, str(task.id)))["stage"]
+            assert stage == "pr_open"
+        assert git(repo.work, "rev-parse", branch) == repo.head  # nothing of the fix is left
+        return
+    if ending == "merged on GitHub":
+
+        async def merged(*_args):
+            return 0, '{"state": "MERGED"}'
+
+        monkeypatch.setattr("life_graph.services.dev.outcomes._gh", merged)
+        async with async_session() as s:
+            await outcomes.sync_pr(s, await s.get(Approval, approvals[0].id), "owner")
+            await s.commit()
+            moot = await s.get(Approval, update.id)
+            assert (moot.status, moot.resolved_by) == ("rejected", "github")
+            stage = (await dev_tasks.get_dev_task(s, tenant, str(task.id)))["stage"]
+            assert stage == "merged"
+        return
+
     # The owner approves: the same PR is updated, and a second merge approval follows.
     async def opened(payload):
         assert payload["head_commit"] == git(repo.work, "rev-parse", branch)
@@ -226,7 +253,6 @@ async def test_the_whole_run_from_the_runner_to_the_update_approval(monkeypatch,
     from sqlalchemy import func
 
     from life_graph.autonomy.models import TrustScore
-    from life_graph.services.dev import outcomes
 
     async with async_session() as s:
         merge = await s.get(Approval, merge.id)
@@ -246,3 +272,25 @@ async def test_the_whole_run_from_the_runner_to_the_update_approval(monkeypatch,
         assert score == 1
         await s.commit()
         assert (await dev_tasks.get_dev_task(s, tenant, str(task.id)))["stage"] == "merged"
+
+
+@pytest.mark.asyncio
+@skip_on_db_error
+async def test_stopping_the_watch_stops_a_waiting_fix(monkeypatch):
+    tenant = f"clash_{uuid.uuid4().hex[:8]}"
+    task, approvals = _finished(tenant, "sdlc-check")
+    async with async_session() as s:
+        s.add(task)
+        await s.flush()
+        s.add_all(approvals)
+        s.add(PrWatch(tenant_id=tenant, task_id=task.id, pr_url=approvals[0].payload["pr_url"],
+                      state="feeding_back", since=datetime.now(UTC)))  # fmt: skip
+        assert await conflict_fix.request_fix(s, task, approvals[0].payload, 1) is None
+        conflict_fix.show_on_merge(approvals, "fixing")
+        await s.commit()
+    assert (await pr_watch.stop_watch(async_session, tenant, str(task.id)))["state"] == "stopped"
+    async with async_session() as s:
+        row = await s.get(AgentTask, task.id)
+        assert row.status == "completed" and "conflict_request" not in row.properties
+        for a in approvals:
+            assert "clash" not in (await s.get(Approval, a.id)).payload

@@ -104,8 +104,14 @@ Details settled while building:
 
 - A file one side removed and the other changed has no clash markers. The agent makes the file
   empty to remove it (it has no delete tool), and "Update PR" tells the owner to look at it.
-- No free model, or a budget refusal, is not counted as a try.
-- If the owner rejects "Update PR #n", the fix is not tried again.
+- No free model, or a budget refusal, is not counted as a try. It waits longer each time (30
+  minutes up to 6 hours) and after 8 waits, about a day and a half, the owner is told.
+- If the task's branch holds commits that are not in the pull request, a person decides. The
+  branch only moves from where it stood when the fix began.
+- Tests are followed through a rename, so a test lost in a renamed file is noticed.
+- If the owner rejects "Update PR #n", the fix is not tried again, and the task's branch and kept
+  worktree go back to the pull request's own commit.
+- If the pull request is merged or closed on GitHub first, a waiting "Update PR" is withdrawn.
 - A check that could not run refuses the fix; it is never offered as "unverified".
 - A pull request counts once in the agent's track record, however often it was updated. Declining
   an update is not counted as rejecting the pull request.

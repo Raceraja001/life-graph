@@ -322,7 +322,8 @@ async def test_poll_is_off_by_default():
     assert out == {"enabled": False, "checked": 0, "outcomes": {}}
 
 
-async def test_discover_watches_open_prs_with_a_kept_worktree(tmp_path):
+async def test_discover_watches_open_prs_with_a_kept_worktree(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "driver_pr_feedback_enabled", True)
     task = make_task(tmp_path)
     no_worktree = make_task(tmp_path)
     no_worktree.properties["continuation"] = {"session_id": "s", "worktree": "/nope"}

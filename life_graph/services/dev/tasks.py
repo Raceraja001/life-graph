@@ -1078,11 +1078,31 @@ def _created_key(approval: Approval) -> datetime:
     return created if created.tzinfo else created.replace(tzinfo=UTC)
 
 
+def _pr_outcome(pr: Approval | None, approvals: list[Approval]) -> str | None:
+    """``merged`` | ``closed`` once the newest approval's pull request is settled.
+
+    An update that never went out has no outcome of its own; its PR has one.
+    """
+
+    def url(appr: Approval) -> str | None:
+        payload = appr.payload or {}
+        return payload.get("pr_url") or (payload.get("continuation") or {}).get("pr_url")
+
+    if pr is None:
+        return None
+    same = [pr, *(a for a in approvals if a.kind == "driver_pr" and url(pr) and url(a) == url(pr))]
+    found = ((a.payload or {}).get("outcome") for a in same)
+    return next((o for o in found if o in ("merged", "closed")), None)
+
+
 def _stage(task: AgentTask, approvals: list[Approval]) -> str:
     """One word for where the task is in the pipeline, for the UI."""
     # Newest last: a continued task can have more than one approval per kind.
     by_kind = {a.kind: a for a in sorted(approvals, key=_created_key)}
     merge, pr = by_kind.get("driver_merge"), by_kind.get("driver_pr")
+    outcome = _pr_outcome(pr, approvals)
+    if outcome is not None:
+        return outcome
     # An "Update PR" waiting for the owner replaces the merge decided before it.
     if (
         merge is not None
@@ -1091,11 +1111,6 @@ def _stage(task: AgentTask, approvals: list[Approval]) -> str:
         and _created_key(pr) > _created_key(merge)
     ):
         return "awaiting_pr"
-    outcome = (pr.payload or {}).get("outcome") if pr is not None else None
-    if outcome == "merged":
-        return "merged"
-    if outcome == "closed":
-        return "closed"
     if merge is not None:
         return {"approved": "merged", "rejected": "pr_open"}.get(merge.status, "awaiting_merge")
     if pr is not None:
@@ -1436,6 +1451,8 @@ async def fail_interrupted(
             ):
                 continue
             if conflict_rows.recover(task):
+                if conflict_rows.pending(task) is None:
+                    await conflict_rows.clear_note(session, task.tenant_id, task.id)
                 # A clash fix of a finished task: never re-run the task itself.
                 continue
             if props.get("cancel_requested_at"):
@@ -2599,7 +2616,9 @@ async def _request_cancel(
             )
             if task.status == PARKED:
                 task.properties = {k: v for k, v in (task.properties or {}).items() if k != "park"}
-            if not conflict_rows.cancel(task):
+            if conflict_rows.cancel(task):
+                await conflict_rows.clear_note(session, tenant_id, task_id)
+            else:
                 task.status = "cancelled"
                 task.completed_at = datetime.now(UTC)
                 task.status_history = _history(task, "cancelled", note)

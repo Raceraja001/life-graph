@@ -545,6 +545,7 @@ class _DispatchRun:
     swap_token: Any = None
     # The clash fix (drivers/conflict_run.py): the merge this run resolves.
     conflict: MergePrep | None = None
+    branch_tip: str = ""  # where the task's branch stood when the clash fix began
     # What the task's agent said about its change then: the checks read it again.
     earlier_account: str = ""
 
@@ -1533,6 +1534,7 @@ class TaskDispatcher(
             "scope_instruction": run.instruction,
             **{k: run.packet.project_context.get(k) for k in SANDBOX_SETTINGS},
             "acceptance_tests": run.acceptance_tests or [],
+            "autofix_only": run.packet.project_context.get("autofix_only"),
             # Where ui_geometry files the task's screenshots (services/dev/ui_artifacts.py).
             "tenant_id": run.tenant_id,
             "task_id": run.task_id,
@@ -2471,6 +2473,7 @@ class TaskDispatcher(
             "scope_instruction": packet.instruction,
             **{k: packet.project_context.get(k) for k in SANDBOX_SETTINGS},
             "acceptance_tests": acceptance_tests or [],
+            "autofix_only": packet.project_context.get("autofix_only"),
             "tenant_id": tenant_id,
             "task_id": task_id,
         }

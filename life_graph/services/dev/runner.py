@@ -376,6 +376,7 @@ class DevTaskRunner:
                 task_events.emit(task.tenant_id, tid, "status", "cancelled")
                 await task_events.flush()
                 if conflict_rows.cancel(task):
+                    await conflict_rows.clear_note(session, task.tenant_id, task.id)
                     await session.commit()
                     return
                 task.status = "cancelled"

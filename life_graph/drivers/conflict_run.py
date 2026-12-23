@@ -123,6 +123,10 @@ def _failed(run: _DispatchRun, reason: str, outcome: str = "failed") -> None:
     )
 
 
+def _outcome(exc: MergeError) -> str:
+    return "person" if isinstance(exc, branch_merge.UnpushedWorkError) else "failed"
+
+
 def _why(run: _DispatchRun) -> str:
     """The plain reason a run that got past the agent was refused."""
     md = (run.result.metadata if run.result else None) or {}
@@ -203,7 +207,7 @@ class ConflictRunMixin:
             try:
                 await self._merge_newest_base(run, request, scratch)
             except MergeError as exc:
-                _failed(run, str(exc))
+                _failed(run, str(exc), _outcome(exc))
                 return run.result
             prep = run.conflict
             if prep.needs_person:
@@ -247,6 +251,8 @@ class ConflictRunMixin:
         if not origin or not Path(origin).is_dir() or not base_branch:
             raise MergeError("the project's folder or base branch is not known")
         await self._end_transaction(run.session)
+        head = str(request.get("head") or "")
+        run.branch_tip = await branch_merge.branch_tip(origin, str(request["branch"]), head)
         base = await branch_merge.fetch_base(origin, base_branch, github_git)
         ctx["start_commit"], ctx["isolation"] = base, True
         run.workdir, run.worktree = await resolve_workdir(run.packet, scratch)
@@ -256,7 +262,9 @@ class ConflictRunMixin:
         ctx["path"], ctx["isolation"] = str(run.workdir), False
         # Read before the merge: the base branch's own standards.
         run.standards = quality_standards.read(run.workdir)
-        run.conflict = await branch_merge.prepare(run.worktree, str(request.get("head") or ""))
+        run.conflict = await branch_merge.prepare(run.worktree, head)
+        # The free formatter may only touch what the agent may.
+        ctx["autofix_only"] = sorted({*run.conflict.files, *run.conflict.task_tests})
         run.base_commit = base
 
     async def _resolve_clash(self, run: _DispatchRun) -> bool:
@@ -325,7 +333,7 @@ class ConflictRunMixin:
                 return
             await self._land_clash_fix(run, request)
         except MergeError as exc:
-            _failed(run, str(exc))
+            _failed(run, str(exc), _outcome(exc))
 
     async def _land_clash_fix(self, run: _DispatchRun, request: dict[str, Any]) -> None:
         prep, branch = run.conflict, str(request["branch"])
@@ -333,7 +341,7 @@ class ConflictRunMixin:
         await self._record_risk_report(run)
         base_branch = str(request.get("base_branch") or "the base branch")
         commit = await branch_merge.land(
-            run.worktree, prep, branch, f"Merge {base_branch} into {branch}"
+            run.worktree, prep, branch, f"Merge {base_branch} into {branch}", run.branch_tip
         )
         run.landed_branch = branch
         kept = request.get("kept_worktree")

@@ -14,7 +14,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from life_graph.models.db import AgentTask
+from sqlalchemy import select
+
+from life_graph.models.db import AgentTask, Approval
 from life_graph.services.dev import task_events
 from life_graph.services.llm import compute_router
 
@@ -37,6 +39,21 @@ def history(task: AgentTask, status: str, note: str) -> list:
     """The row's status history with one more entry."""
     entry = {"status": status, "at": datetime.now(UTC).isoformat(), "note": note[:500]}
     return [*(task.status_history or []), entry]
+
+
+async def clear_note(session: AsyncSession, tenant_id: str, task_id: Any) -> None:
+    """Take "Life Graph is fixing it" off the pending merge; the next look writes what is true."""
+    rows = await session.scalars(
+        select(Approval).where(
+            Approval.tenant_id == tenant_id,
+            Approval.source_ref == str(task_id),
+            Approval.kind == "driver_merge",
+            Approval.status == "pending",
+        )
+    )
+    for appr in rows.all():
+        if (appr.payload or {}).get("clash"):
+            appr.payload = {k: v for k, v in appr.payload.items() if k != "clash"}
 
 
 def _restore(task: AgentTask, props: dict[str, Any], prior: dict[str, Any]) -> None:
@@ -69,6 +86,8 @@ def close(task: AgentTask, outcome: dict[str, Any], result: dict[str, Any] | Non
         "at": now.isoformat(),
     }
     kept = props.get("continuation")
+    if isinstance(kept, dict):
+        props["conflict_fix"]["kept_base"] = kept.get("base_commit")  # for a declined fix
     if fixed and isinstance(kept, dict):
         if outcome.get("kept_moved"):
             props["continuation"] = {**kept, "base_commit": outcome.get("base")}
@@ -108,6 +127,8 @@ async def finish(
             outcome["outcome"] = "waiting"
         close(task, outcome, result_data if outcome["outcome"] == "fixed" else None)
         tenant_id = task.tenant_id
+        if outcome["outcome"] != "fixed":
+            await clear_note(session, tenant_id, task_pk)
         await session.commit()
     if models_exhausted:
         await compute_router.cool_cloud_route()

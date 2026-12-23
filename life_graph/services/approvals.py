@@ -643,7 +643,7 @@ class ApprovalService:
         after a partial success finishes the job.
         """
         if not approve:
-            return
+            return  # a declined clash fix is taken back by outcomes.DevOutcomeRecorder
         from life_graph.services.dev.github_pr import PullRequestError, open_pull_request
         from life_graph.services.dev.local_merge import merge_locally, pr_mode
 
