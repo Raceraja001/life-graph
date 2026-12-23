@@ -19,7 +19,11 @@ nothing is pushed until the owner approves.
 * ``max_rounds`` per PR; one more round of feedback after that turns the
   watch to ``needs_you`` with one notification.
 * Merged or closed stops the watch; a missing worktree or session stops it
-  with the reason; the owner can stop it (``POST .../pr-watch/{task}/stop``).
+  with the reason, and the owner gets one message; the owner can stop it
+  (``POST .../pr-watch/{task}/stop``).
+* A clash with newer code goes to the clash fix instead where that is on
+  (``driver_conflict_fix_enabled``, services/dev/conflict_fix.py): it needs no
+  kept worktree or session, so every task with an open PR is watched for it.
 * The dedupe keys (``seen``) and rounds live in ``pr_watches`` (066), so a
   restart never sends the same feedback twice.
 * Before each round: the kill switch, the subscription share and the
@@ -38,13 +42,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import String, cast, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from life_graph.config import settings
 from life_graph.core.events import EventType, event_bus
+from life_graph.drivers.branch_merge import MergeError
+from life_graph.drivers.registry import driver_registry
 from life_graph.models.db import AgentTask, Approval, PrWatch
-from life_graph.services.dev import flaky_ci, task_events
+from life_graph.services.dev import conflict_fix, conflict_rows, flaky_ci, task_events
 from life_graph.services.dev import pr_feedback_signals as sig
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.automation_gate import blockers
@@ -150,6 +156,13 @@ def _kept_worktree(task: AgentTask) -> dict | None:
     return record if worktree and Path(worktree).is_dir() else None
 
 
+def _resumable(task: AgentTask) -> bool:
+    """Whether failing checks and comments can be handed back to the task's own session."""
+    record = _kept_worktree(task)
+    driver = driver_registry.get(record.get("driver") or "") if record else None
+    return bool(getattr(driver, "supports_resume", False))
+
+
 def view(row: PrWatch) -> dict[str, Any]:
     """A watch as the API shows it (no paths)."""
     return {
@@ -170,16 +183,33 @@ def view(row: PrWatch) -> dict[str, Any]:
 async def discover(
     session: AsyncSession, *, now: datetime, tenant_id: str | None = None
 ) -> list[str]:
-    """Start watching every task with an open PR and a kept worktree; the new task ids."""
+    """Start watching every task with an open PR that something can be done for.
 
-    where = [
-        dev_tasks._kind_filter(),
-        AgentTask.status == "completed",
-        AgentTask.properties.has_key("continuation"),
-    ]
+    A kept worktree (``continue_task``), or a project the clash fix is on for.
+    Returns the new task ids.
+    """
+    feedback = current_settings().enabled
+    wanted = AgentTask.properties.has_key("continuation")
+    if settings.driver_conflict_fix_enabled:
+        with_pr = select(Approval.source_ref).where(
+            Approval.kind == "driver_pr",
+            Approval.tenant_id == AgentTask.tenant_id,
+            Approval.payload["pr_url"].astext.is_not(None),
+            Approval.payload["outcome"].astext.is_(None),
+        )
+        wanted = or_(wanted, cast(AgentTask.id, String).in_(with_pr))
+    where = [dev_tasks._kind_filter(), AgentTask.status == "completed", wanted]
     if tenant_id is not None:
         where.append(AgentTask.tenant_id == tenant_id)
-    tasks = (await session.execute(select(AgentTask).where(*where).limit(500))).scalars().all()
+    tasks = (
+        (
+            await session.execute(
+                select(AgentTask).where(*where).order_by(AgentTask.created_at.desc()).limit(500)
+            )
+        )
+        .scalars()
+        .all()
+    )
     if not tasks:
         return []
     by_tenant: dict[str, list[AgentTask]] = {}
@@ -201,7 +231,9 @@ async def discover(
         )
         approvals = await dev_tasks._approvals_by_task(session, tenant, [str(i) for i in ids])
         for task in rows:
-            if task.id in watched or _kept_worktree(task) is None:
+            if task.id in watched or (
+                not (feedback and _kept_worktree(task)) and not conflict_fix.enabled_for(task)
+            ):
                 continue
             mine = approvals.get(str(task.id), [])
             pr = _pr_approval(mine)
@@ -272,7 +304,11 @@ async def _needs_you(row: PrWatch, reason: str, now: datetime) -> None:
         await _notify_needs_you(row, reason)
 
 
-async def _stop(row: PrWatch, state: str, reason: str | None = None) -> None:
+async def _stop(
+    row: PrWatch, state: str, reason: str | None = None, *, tell: str | None = None
+) -> None:
+    """End the watch. *tell*: the message to the owner (AC-4.2: every stop that
+    leaves the PR open sends one, except the owner's own)."""
     row.state = state
     if reason:
         row.last_error = reason[:300]
@@ -282,6 +318,23 @@ async def _stop(row: PrWatch, state: str, reason: str | None = None) -> None:
         {"tenant_id": row.tenant_id, "task_id": str(row.task_id), "state": state,
          "reason": reason},
     )  # fmt: skip
+    if tell and row.notified_at is None:
+        row.notified_at = datetime.now(UTC)
+        await _notify_needs_you(row, tell)
+
+
+# Why feedback cannot go back to the agent, in the owner's words.
+_CANNOT = {
+    "resume_unsupported": "the agent that did this work cannot pick it up again",
+    "no_session": "the agent's session is gone",
+    "no_workdir": "its working copy is gone",
+    "continue_disabled": "continuing finished work is switched off",
+    "not_continuable": "the task can no longer be continued",
+}
+
+
+def _open_still(short: str, why: str) -> str:
+    return f"Still open: {short}. Life Graph cannot act on it, because {why}."
 
 
 @dataclass
@@ -297,6 +350,8 @@ class _Round:
     # Re-runs known-flaky failed jobs before a round (services/dev/flaky_ci.py);
     # None = off (the check hands every failure back, as before).
     ci: flaky_ci.CiJobs | None = None
+    # The clash fix queued by this check, announced once it is committed.
+    queued: tuple[str, str, int] | None = None
 
 
 def _in_flight(row: PrWatch, task: AgentTask, stage: str) -> str | None:
@@ -319,7 +374,10 @@ async def _read(
     """Read the PR: ``(outcome if it ends here, snapshot, (repo, number))``."""
     ref = sig.parse_pr_url(row.pr_url)
     if ref is None:
-        await _stop(row, "stopped", "Not a GitHub pull request URL.")
+        await _stop(
+            row, "stopped", "Not a GitHub pull request URL.",
+            tell="Its address is not a GitHub pull request, so it cannot be watched.",
+        )  # fmt: skip
         return "stopped", None, None
     repo, number = ref
     cwd = ((task.properties or {}).get("continuation") or {}).get("origin") or None
@@ -351,7 +409,10 @@ async def _hand_back(
     record = (task.properties or {}).get("continuation") or {}
     if _kept_worktree(task) is None:
         row.last_feedback = short
-        await _stop(row, "stopped", "The task's worktree or session is gone.")
+        await _stop(
+            row, "stopped", "The task's worktree or session is gone.",
+            tell=_open_still(short, _CANNOT["no_workdir"]),
+        )  # fmt: skip
         return "stopped"
     if row.rounds >= rnd.settings.max_rounds:
         plural = "" if row.rounds == 1 else "s"
@@ -387,7 +448,10 @@ async def _hand_back(
         if exc.code == "paused":
             row.last_error = f"Waiting: {exc}"[:300]
             return "blocked"
-        await _stop(row, "stopped", f"{exc.code}: {exc}")
+        await _stop(
+            row, "stopped", f"{exc.code}: {exc}",
+            tell=_open_still(short, _CANNOT.get(exc.code, str(exc))),
+        )  # fmt: skip
         return "stopped"
     row.state = "feeding_back"
     row.rounds = int(row.rounds or 0) + 1
@@ -400,6 +464,100 @@ async def _hand_back(
          "summary": short, "pr_url": row.pr_url},
     )  # fmt: skip
     return "sent"
+
+
+# No free model or no budget left: 30 minutes, then twice as long up to 6 hours. About a
+# day and a half in all before the owner is told.
+_WAIT_MINUTES = 30
+_MAX_WAIT_MINUTES = 360
+_MAX_WAITS = 8
+
+
+def _settle(row: PrWatch, last: dict[str, Any], base: str, now: datetime) -> dict[str, Any]:
+    """What was tried for the clash with *base*; counts the fix that just ended."""
+    state = dict((row.properties or {}).get("conflict") or {})
+    if state.pop("running", False):
+        if last.get("outcome") == "waiting":
+            waits = int(state.get("waits") or 0) + 1
+            minutes = min(_WAIT_MINUTES * 2 ** (waits - 1), _MAX_WAIT_MINUTES)
+            state.update(waits=waits, not_before=(now + timedelta(minutes=minutes)).isoformat())
+        else:
+            state["tries"] = int(state.get("tries") or 0) + 1
+            state.pop("waits", None)
+            state.pop("not_before", None)
+    if state.get("base") != base:
+        state.update(base=base, tries=0)
+    row.properties = {**(row.properties or {}), "conflict": state}
+    return state
+
+
+async def _fix_clash(
+    rnd: _Round,
+    session: AsyncSession,
+    row: PrWatch,
+    task: AgentTask,
+    approvals: list[Approval],
+    snapshot: sig.Snapshot,
+) -> str:
+    """The PR clashes with newer code: start the fix, or say why not."""
+
+    async def give_up(reason: str) -> str:
+        conflict_fix.show_on_merge(approvals, "needs_you", reason)
+        await _needs_you(row, f"it clashes with newer code. {reason}", rnd.now)
+        return "needs_you"
+
+    pr = _pr_approval(approvals)
+    payload = (pr.payload if pr is not None else None) or {}
+    if snapshot.head_sha != payload.get("head_commit"):
+        return await give_up(
+            "Somebody pushed to it after Life Graph checked it, so nothing was changed."
+        )
+    newest = max((a for a in approvals if a.kind == "driver_pr"), key=dev_tasks._created_key)
+    if newest is not pr and newest.status == "rejected":
+        return await give_up("You rejected the fix, so the pull request is as it was.")
+    last = (task.properties or {}).get("conflict_fix") or {}
+    ended = bool(((row.properties or {}).get("conflict") or {}).get("running"))
+    if ended and last.get("outcome") in ("person", "cancelled"):
+        return await give_up(f"This needs a person: {last.get('reason')}. Nothing was changed.")
+    reasons = await rnd.gate(row.tenant_id)
+    if reasons:
+        row.last_error = f"Waiting: {' '.join(reasons)}"[:300]
+        return "blocked"
+    try:
+        base = await conflict_fix.newest_base(payload)
+    except MergeError as exc:
+        row.last_error = f"Waiting: {exc}"[:300]
+        return "blocked"
+    state = _settle(row, last, base, rnd.now)
+    tries = int(state.get("tries") or 0)
+    if int(state.get("waits") or 0) >= _MAX_WAITS:
+        return await give_up(
+            f"Life Graph waited {state['waits']} times and could not start: {last.get('reason')}."
+        )
+    if state.get("not_before") and rnd.now < datetime.fromisoformat(state["not_before"]):
+        why = f"Clashes with newer code. Life Graph tries again later: {last.get('reason')}"
+        conflict_fix.show_on_merge(approvals, "fixing", why)
+        row.last_error = f"Waiting: {last.get('reason')}"[:300]
+        return "blocked"
+    if tries >= settings.driver_conflict_fix_max_tries:
+        times = "once" if tries == 1 else f"{tries} times"
+        return await give_up(
+            f"Life Graph tried {times} and could not fix it: {last.get('reason')}. "
+            "Nothing was changed."
+        )
+    why = await conflict_fix.request_fix(session, task, payload, tries + 1)
+    if why:
+        row.last_error = f"Waiting: {why}"[:300]
+        return "in_flight"
+    row.state = "feeding_back"
+    row.last_feedback = "clashes with newer code"
+    row.properties = {
+        **(row.properties or {}), "conflict": {**state, "tries": tries, "running": True},
+    }  # fmt: skip
+    conflict_fix.show_on_merge(approvals, "fixing")
+    _timeline(row, f"clash with newer code: fix {tries + 1} started", {"base": base})
+    rnd.queued = (row.tenant_id, str(task.id), tries + 1)
+    return "fixing"
 
 
 async def _rerun_flaky(
@@ -458,11 +616,18 @@ async def _check(rnd: _Round, session: AsyncSession, row: PrWatch, force: bool) 
         )
     ).scalar_one_or_none()
     if task is None:
-        await _stop(row, "stopped", "The task no longer exists.")
+        await _stop(
+            row, "stopped", "The task no longer exists.",
+            tell="Its task was removed, so Life Graph no longer watches it.",
+        )  # fmt: skip
         return "stopped"
     approvals = (await dev_tasks._approvals_by_task(session, row.tenant_id, [str(task.id)])).get(
         str(task.id), []
     )
+    fixes = conflict_fix.enabled_for(task)
+    if not (rnd.settings.enabled or fixes):
+        row.last_checked_at = rnd.now  # to the back of the line (poll)
+        return "quiet"
     held = _in_flight(row, task, dev_tasks._stage(task, approvals))
     if held == "round_failed":
         await _needs_you(row, f"the feedback round ended {task.status}.", rnd.now)
@@ -481,13 +646,20 @@ async def _check(rnd: _Round, session: AsyncSession, row: PrWatch, force: bool) 
     ended, snapshot, ref = await _read(rnd, row, task)
     if ended is not None or snapshot is None or ref is None:
         return ended or "stopped"
+    if fixes:
+        if snapshot.mergeable == "CONFLICTING":
+            return await _fix_clash(rnd, session, row, task, approvals, snapshot)
+        if snapshot.mergeable == "MERGEABLE":
+            conflict_fix.show_on_merge(approvals, None)
+        if not (rnd.settings.enabled and _resumable(task)):
+            return "quiet"  # nothing else can be handed back; keep watching for a clash
     signals = sig.new_signals(
         snapshot,
         set(row.seen or []),
         _aware(row.since),
         on_checks=rnd.settings.on_failing_checks,
         on_comments=rnd.settings.on_review_comments,
-        on_conflicts=rnd.settings.on_conflicts,
+        on_conflicts=rnd.settings.on_conflicts and not fixes,
     )
     if not signals.any():
         return "quiet"
@@ -529,7 +701,9 @@ async def check_one(
             return "skipped"
         outcome = await _check(rnd, session, row, force)
         await session.commit()
-        return outcome
+    if rnd.queued is not None:
+        await conflict_fix.announce(*rnd.queued)
+    return outcome
 
 
 async def poll(
@@ -545,7 +719,7 @@ async def poll(
 ) -> dict[str, Any]:
     """Discover new watches, then check every active one that is due (all with *force*)."""
     s = current_settings()
-    if not s.enabled:
+    if not (s.enabled or settings.driver_conflict_fix_enabled):
         return {"enabled": False, "checked": 0, "outcomes": {}}
     continue_fn = continue_fn or continue_task
     gate = gate or blockers
@@ -560,7 +734,12 @@ async def poll(
             where.append(PrWatch.tenant_id == tenant_id)
         # Install-wide for the cron (tenant_id None); each row keeps its tenant.
         rows = (
-            await session.execute(select(PrWatch.id, PrWatch.tenant_id).where(*where).limit(200))
+            await session.execute(
+                select(PrWatch.id, PrWatch.tenant_id)
+                .where(*where)
+                .order_by(PrWatch.last_checked_at.asc().nulls_first())
+                .limit(200)
+            )
         ).all()
     outcomes: dict[str, int] = {}
     for watch_id, watch_tenant in rows:
@@ -633,5 +812,10 @@ async def stop_watch(
             return None
         if row.state in ACTIVE_STATES or row.state == "needs_you":
             await _stop(row, "stopped", "Stopped by the owner.")
+            task = await session.get(AgentTask, pk, with_for_update=True)
+            if task is not None and task.status == "queued":
+                conflict_rows.cancel(task)  # one that runs ends by itself, with "Update PR"
+            if task is None or conflict_rows.pending(task) is None:
+                await conflict_rows.clear_note(session, tenant_id, pk)
         await session.commit()
         return view(row)

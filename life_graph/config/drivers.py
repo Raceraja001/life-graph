@@ -196,6 +196,15 @@ class DriverSettings(BaseModel):
     driver_pr_feedback_on_failing_checks: bool = True
     driver_pr_feedback_on_review_comments: bool = True
     driver_pr_feedback_on_conflicts: bool = True
+    # The clash fix (docs/specs/pr-conflict-fix.md): an open task PR that clashes
+    # with newer code gets the newest base merged into its branch by Life Graph;
+    # an agent only edits the clashing files, every check runs again, and the
+    # owner approves "Update PR #n". Works for every driver (no kept session).
+    driver_conflict_fix_enabled: bool = False
+    # Project names it is on for, comma separated; empty = every project.
+    driver_conflict_fix_projects: str = "sdlc-check"
+    # Tries per pull request and base commit, then "needs you".
+    driver_conflict_fix_max_tries: int = Field(2, ge=1, le=5)
     # Arena (Phase 4b): the owner races one instruction on several drivers or
     # accounts and picks the winner. Off: POST /kernel/drivers/arena is 409.
     driver_arena_enabled: bool = False

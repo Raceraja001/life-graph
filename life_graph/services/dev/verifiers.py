@@ -347,6 +347,10 @@ async def mechanical_autofix(workdir: Path, ctx: dict) -> dict:
         return {"ran": False, "note": "no changed .py files"}
 
     rel = [str(f.relative_to(workdir)) for f in changed]
+    if ctx.get("autofix_only") is not None:  # a clash fix: only the clashing files and tests
+        rel = [r for r in rel if r in set(ctx["autofix_only"])]
+        if not rel:
+            return {"ran": False, "note": "none of the changed files may be formatted"}
     ruff = "ruff (verifier image, sandboxed)"
     if sandbox.enabled():
         try:

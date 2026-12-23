@@ -247,11 +247,23 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
             "have; push that branch first so the PR contains only the agent's change"
         )
 
+    gh = settings.driver_gh_bin
+    updates = (payload.get("continuation") or {}).get("pr_url")
+    if updates:
+        # Pushing would bring back a deleted branch and open a second PR.
+        code, state, _ = await _run(
+            [gh, "pr", "view", updates, "--json", "state", "-q", ".state"], cwd=repo
+        )
+        if code == 0 and state in ("MERGED", "CLOSED"):
+            raise PullRequestError(
+                f"{updates} is already {state.lower()}, so there is nothing to update; "
+                "reject this instead"
+            )
+
     code, _, err = await _git(repo, "push", "--quiet", "origin", f"{head}:refs/heads/{branch}")
     if code != 0:
         raise PullRequestError(f"git push failed: {err[-400:]}")
 
-    gh = settings.driver_gh_bin
     code, url, _ = await _run([gh, "pr", "view", branch, "--json", "url", "-q", ".url"], cwd=repo)
     if code == 0 and url:
         return {"pr_url": url, "existing": True}

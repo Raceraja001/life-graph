@@ -40,7 +40,7 @@ from sqlalchemy import select
 from life_graph.config import settings
 from life_graph.core.events import Event, EventBus, EventType, event_bus
 from life_graph.models.db import AgentTask, Approval
-from life_graph.services.dev import flaky_ci, outcome_log, review_panel
+from life_graph.services.dev import conflict_fix, conflict_rows, flaky_ci, outcome_log, review_panel
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,11 +50,31 @@ logger = logging.getLogger(__name__)
 ACTION_TYPE = "dev_task"
 REVIEW_SURFACE = "github_pr_review"
 FINAL = ("merged", "pr_rejected", "closed")
+_OUTCOME_KEYS = ("outcome", "outcome_at", "outcome_source")
 _PR_URL_RE = re.compile(r"^https://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)$")
 
 
 def _project_label(payload: dict[str, Any]) -> str:
     return os.path.basename(str(payload.get("repo_path") or "").rstrip("/")) or "unknown"
+
+
+async def _other_rounds(session: AsyncSession, pr_approval: Approval) -> list[Approval]:
+    """The other approvals that pushed to the same PR ("Update PR #n"), oldest first."""
+    url = (pr_approval.payload or {}).get("pr_url")
+    if not url or not pr_approval.source_ref:
+        return []
+    rows = await session.scalars(
+        select(Approval)
+        .where(
+            Approval.tenant_id == pr_approval.tenant_id,
+            Approval.kind == "driver_pr",
+            Approval.source_ref == pr_approval.source_ref,
+            Approval.payload["pr_url"].astext == url,
+            Approval.id != pr_approval.id,
+        )
+        .order_by(Approval.created_at)
+    )
+    return list(rows.all())
 
 
 async def record_outcome(
@@ -79,6 +99,12 @@ async def record_outcome(
         raise ValueError(f"not a final outcome: {outcome}")
     payload = dict(pr_approval.payload or {})
     if payload.get("outcome") in FINAL:
+        return False
+    # An updated PR has an approval per round: the PR still counts once.
+    rounds = await _other_rounds(session, pr_approval)
+    settled = next((r.payload for r in rounds if r.payload.get("outcome") in FINAL), None)
+    if settled is not None:
+        pr_approval.payload = {**payload, **{k: settled.get(k) for k in _OUTCOME_KEYS}}
         return False
 
     from life_graph.services.dev.change_policy import trust_key
@@ -120,12 +146,13 @@ async def record_outcome(
         )
 
     now = datetime.now(UTC).isoformat()
-    pr_approval.payload = {
-        **payload,
-        "outcome": outcome,
-        "outcome_at": now,
-        "outcome_source": source,
-    }
+    for row in (pr_approval, *rounds):
+        row.payload = {
+            **(row.payload or {}),
+            "outcome": outcome,
+            "outcome_at": now,
+            "outcome_source": source,
+        }
 
     task_id = payload.get("task_id")
     try:
@@ -170,13 +197,20 @@ async def _pr_approval_for(
 ) -> Approval | None:
     if not task_ref:
         return None
+    # The one that opened the PR; the newest of them when it was updated since.
     return (
         await session.execute(
-            select(Approval).where(
+            select(Approval)
+            .where(
                 Approval.tenant_id == tenant_id,
                 Approval.kind == "driver_pr",
                 Approval.source_ref == task_ref,
             )
+            .order_by(
+                Approval.payload["pr_url"].astext.is_(None),
+                Approval.created_at.desc(),
+            )
+            .limit(1)
         )
     ).scalar_one_or_none()
 
@@ -222,6 +256,14 @@ class DevOutcomeRecorder:
             return None
         decided_by = approval_decided_by(appr)
         task_id = (appr.payload or {}).get("task_id")
+        updates = ((appr.payload or {}).get("continuation") or {}).get("pr_url")
+        if appr.kind == "driver_pr" and appr.status == "rejected" and updates:
+            # An update was declined, not the change: its PR is still open.
+            await conflict_fix.declined(session, appr)
+            await outcome_log.record_decision(
+                session, appr.tenant_id, task_id, "update_declined", decided_by=decided_by
+            )
+            return "update_declined"
         if appr.kind == "driver_pr" and appr.status == "rejected":
             await record_outcome(
                 session, appr, "pr_rejected", source="approval",
@@ -390,6 +432,26 @@ def _user_comments(pr: dict, inline: list, viewer: str) -> list[dict]:
     ]
 
 
+async def _withdraw_update(
+    session: AsyncSession, pr_approval: Approval, url: str, state: str
+) -> None:
+    """An "Update PR" still waiting for a PR that was merged or closed on GitHub is moot."""
+    rows = await session.scalars(
+        select(Approval).where(
+            Approval.tenant_id == pr_approval.tenant_id,
+            Approval.kind == "driver_pr",
+            Approval.source_ref == pr_approval.source_ref,
+            Approval.status == "pending",
+            Approval.payload["continuation"]["pr_url"].astext == url,
+        )
+    )
+    for row in rows.all():
+        row.status = "rejected"
+        row.resolved_at = datetime.now(UTC)
+        row.resolved_by = "github"
+        row.resolution_note = f"The pull request was {state.lower()} on GitHub"
+
+
 async def sync_pr(session: AsyncSession, pr_approval: Approval, viewer: str) -> dict[str, Any]:
     """Reconcile one PR task with GitHub: final state + new review comments."""
     from life_graph.services.capture import CaptureService
@@ -401,7 +463,9 @@ async def sync_pr(session: AsyncSession, pr_approval: Approval, viewer: str) -> 
         return {"skipped": "no pr url"}
     owner, repo, number = m.groups()
 
-    code, out = await _gh("pr", "view", url, "--json", "state,mergeCommit,comments,reviews,title")
+    code, out = await _gh(
+        "pr", "view", url, "--json", "state,mergeable,mergeCommit,comments,reviews,title"
+    )
     if code != 0:
         return {"error": out[-300:]}
     pr = json.loads(out)
@@ -410,7 +474,10 @@ async def sync_pr(session: AsyncSession, pr_approval: Approval, viewer: str) -> 
 
     report: dict[str, Any] = {"pr": url, "state": pr.get("state")}
 
-    seen = set(payload.get("seen_review_ids") or [])
+    rounds = await _other_rounds(session, pr_approval)
+    if any(r.created_at > pr_approval.created_at for r in rounds):
+        return {"skipped": "updated since"}  # the newest approval follows the PR
+    seen = {i for a in (pr_approval, *rounds) for i in (a.payload.get("seen_review_ids") or [])}
     new = [c for c in _user_comments(pr, inline, viewer) if c["id"] not in seen]
     capture = CaptureService(session)
     for c in new:
@@ -432,6 +499,11 @@ async def sync_pr(session: AsyncSession, pr_approval: Approval, viewer: str) -> 
     report["new_comments"] = len(new)
 
     state = pr.get("state")
+    if state in ("MERGED", "CLOSED"):
+        await _withdraw_update(session, pr_approval, url, state)
+    elif pr.get("mergeable") == "MERGEABLE":
+        # The clash is gone, whoever solved it: the Merge button comes back.
+        await conflict_rows.clear_note(session, pr_approval.tenant_id, pr_approval.source_ref)
     if state in ("MERGED", "CLOSED") and payload.get("outcome") not in FINAL:
         outcome = "merged" if state == "MERGED" else "closed"
         await record_outcome(session, pr_approval, outcome, source="github")

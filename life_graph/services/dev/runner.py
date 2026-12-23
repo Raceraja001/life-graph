@@ -53,7 +53,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import text
 
 from life_graph.config import settings
-from life_graph.services.dev import model_health, outcome_log
+from life_graph.services.dev import conflict_rows, model_health, outcome_log
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -375,6 +375,10 @@ class DevTaskRunner:
                 # Events first, then the terminal status (see tasks._run).
                 task_events.emit(task.tenant_id, tid, "status", "cancelled")
                 await task_events.flush()
+                if conflict_rows.cancel(task):
+                    await conflict_rows.clear_note(session, task.tenant_id, task.id)
+                    await session.commit()
+                    return
                 task.status = "cancelled"
                 task.error = "Cancelled on request"
                 task.completed_at = datetime.now(UTC)

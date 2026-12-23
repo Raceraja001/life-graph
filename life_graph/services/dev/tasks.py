@@ -37,6 +37,7 @@ from life_graph.drivers.errors import ClaudePausedError
 from life_graph.drivers.execution_guard import recover_interrupted_dispatch
 from life_graph.models.db import AgentTask, Approval, VerificationRun
 from life_graph.services.dev import (
+    conflict_rows,
     kept_diff,
     model_health,
     outcome_log,
@@ -496,6 +497,9 @@ async def _run(
         # the task's own session in its kept worktree instead of dispatching.
         continue_request = props.pop("continue_request", None)
         continuation = dict(props.get("continuation") or {}) if continue_request else None
+        # A clash fix of this task's open PR (services/dev/conflict_fix.py). Not
+        # popped: a restart must find it, or it would run the task again.
+        conflict_request = conflict_rows.pending(task)
         # Phase 4b: a team task starts from earlier workers' hand-offs; a team
         # worker hands off on its branch; an arena racer is pinned.
         phase4b = await _phase4b_options(session, task)
@@ -537,6 +541,22 @@ async def _run(
                     saved=continuation or {},
                     feedback=str(continue_request.get("feedback") or ""),
                     reason=continue_request.get("reason"),
+                    acceptance_tests=acceptance_tests,
+                    timeout_seconds=timeout_seconds,
+                )
+                await session.commit()
+        elif conflict_request is not None:
+            async with session_factory() as session:
+                result = await dispatcher.conflict_dispatch(
+                    tenant_id=tenant_id,
+                    task_id=task_id,
+                    instruction=instruction,
+                    task_type=task_type,
+                    project_id=project_id,
+                    persona_name=persona_name,
+                    session=session,
+                    request=conflict_request,
+                    verify_chain=verify_chain,
                     acceptance_tests=acceptance_tests,
                     timeout_seconds=timeout_seconds,
                 )
@@ -602,6 +622,12 @@ async def _run(
     except Exception as exc:  # DispatchError (WIP, no driver) or a crash
         logger.warning("Dev task %s failed to dispatch: %s", task_id, exc, exc_info=True)
         error = str(exc)[:2000]
+
+    if conflict_request is not None:
+        await conflict_rows.finish(
+            session_factory, pk, error, result_data, models_exhausted=_models_exhausted(error)
+        )
+        return
 
     # Every event of the run is written BEFORE the row says it is over: a
     # viewer that sees a terminal status stops reading, so anything still
@@ -1052,16 +1078,39 @@ def _created_key(approval: Approval) -> datetime:
     return created if created.tzinfo else created.replace(tzinfo=UTC)
 
 
+def _pr_outcome(pr: Approval | None, approvals: list[Approval]) -> str | None:
+    """``merged`` | ``closed`` once the newest approval's pull request is settled.
+
+    An update that never went out has no outcome of its own; its PR has one.
+    """
+
+    def url(appr: Approval) -> str | None:
+        payload = appr.payload or {}
+        return payload.get("pr_url") or (payload.get("continuation") or {}).get("pr_url")
+
+    if pr is None:
+        return None
+    same = [pr, *(a for a in approvals if a.kind == "driver_pr" and url(pr) and url(a) == url(pr))]
+    found = ((a.payload or {}).get("outcome") for a in same)
+    return next((o for o in found if o in ("merged", "closed")), None)
+
+
 def _stage(task: AgentTask, approvals: list[Approval]) -> str:
     """One word for where the task is in the pipeline, for the UI."""
     # Newest last: a continued task can have more than one approval per kind.
     by_kind = {a.kind: a for a in sorted(approvals, key=_created_key)}
     merge, pr = by_kind.get("driver_merge"), by_kind.get("driver_pr")
-    outcome = (pr.payload or {}).get("outcome") if pr is not None else None
-    if outcome == "merged":
-        return "merged"
-    if outcome == "closed":
-        return "closed"
+    outcome = _pr_outcome(pr, approvals)
+    if outcome is not None:
+        return outcome
+    # An "Update PR" waiting for the owner replaces the merge decided before it.
+    if (
+        merge is not None
+        and pr is not None
+        and (merge.status, pr.status) == ("rejected", "pending")
+        and _created_key(pr) > _created_key(merge)
+    ):
+        return "awaiting_pr"
     if merge is not None:
         return {"approved": "merged", "rejected": "pr_open"}.get(merge.status, "awaiting_merge")
     if pr is not None:
@@ -1129,8 +1178,8 @@ def serialize(task: AgentTask, approvals: list[Approval]) -> dict[str, Any]:
     result = task.result or {}
     metadata = result.get("metadata") or {}
     props = task.properties or {}
-    pr = next((a for a in approvals if a.kind == "driver_pr"), None)
-    merge = next((a for a in approvals if a.kind == "driver_merge"), None)
+    newest = {a.kind: a for a in sorted(approvals, key=_created_key)}  # one per round
+    pr, merge = newest.get("driver_pr"), newest.get("driver_merge")
     return {
         "id": str(task.id),
         "title": task.title,
@@ -1400,6 +1449,11 @@ async def fail_interrupted(
                 and lease.get("runner")
                 and (lease["runner"] == runner_id or not lease_is_stale(lease, now))
             ):
+                continue
+            if conflict_rows.recover(task):
+                if conflict_rows.pending(task) is None:
+                    await conflict_rows.clear_note(session, task.tenant_id, task.id)
+                # A clash fix of a finished task: never re-run the task itself.
                 continue
             if props.get("cancel_requested_at"):
                 # Asked to stop before the restart: honour it, don't re-run.
@@ -2562,9 +2616,12 @@ async def _request_cancel(
             )
             if task.status == PARKED:
                 task.properties = {k: v for k, v in (task.properties or {}).items() if k != "park"}
-            task.status = "cancelled"
-            task.completed_at = datetime.now(UTC)
-            task.status_history = _history(task, "cancelled", note)
+            if conflict_rows.cancel(task):
+                await conflict_rows.clear_note(session, tenant_id, task_id)
+            else:
+                task.status = "cancelled"
+                task.completed_at = datetime.now(UTC)
+                task.status_history = _history(task, "cancelled", note)
             await session.commit()
             return {"id": task_id, "status": "cancelled", "cancel": "done"}
         now = datetime.now(UTC).isoformat()

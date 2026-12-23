@@ -643,7 +643,7 @@ class ApprovalService:
         after a partial success finishes the job.
         """
         if not approve:
-            return
+            return  # a declined clash fix is taken back by outcomes.DevOutcomeRecorder
         from life_graph.services.dev.github_pr import PullRequestError, open_pull_request
         from life_graph.services.dev.local_merge import merge_locally, pr_mode
 
@@ -780,7 +780,7 @@ class ApprovalService:
         Opening and merging are distinct approvals on purpose: the PR exists so
         the change can be read on GitHub before anything reaches the base.
         Keyed ``(source="driver_merge", source_ref=task_id)`` so it is filed
-        once per task.
+        once per task, and once more for each later update of its PR.
         """
         from life_graph.services.dev.github_pr import merge_approval_fields
 
@@ -794,7 +794,8 @@ class ApprovalService:
             tenant_id=pr_approval.tenant_id,
             kind="driver_merge",
             status="pending",
-            source="driver_merge",
+            # "driver:2" (an updated PR, dispatch_approvals._round_source) -> "driver_merge:2".
+            source=(pr_approval.source or "driver").replace("driver", "driver_merge", 1),
             source_ref=pr_approval.source_ref,
             **fields,
         )

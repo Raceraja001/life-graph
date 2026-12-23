@@ -39,6 +39,7 @@ from life_graph.core.budget import BudgetCategory
 from life_graph.core.events import EventBus, EventType
 from life_graph.drivers import escalation
 from life_graph.drivers.base import READ_ONLY_TASK_TYPES, ContextPacket, DriverResult
+from life_graph.drivers.conflict_run import ConflictRunMixin
 from life_graph.drivers.context import ContextPacketBuilder
 from life_graph.drivers.continue_run import ContinueRunMixin
 from life_graph.drivers.dispatch_approvals import (  # noqa: F401  (re-exported)
@@ -122,6 +123,8 @@ from life_graph.services.governor import governor
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
+
+    from life_graph.drivers.branch_merge import MergePrep
 
 logger = logging.getLogger(__name__)
 
@@ -540,6 +543,11 @@ class _DispatchRun:
     local_scope: dict[str, Any] | None = None
     swap_waits: list[dict[str, Any]] = field(default_factory=list)
     swap_token: Any = None
+    # The clash fix (drivers/conflict_run.py): the merge this run resolves.
+    conflict: MergePrep | None = None
+    branch_tip: str = ""  # where the task's branch stood when the clash fix began
+    # What the task's agent said about its change then: the checks read it again.
+    earlier_account: str = ""
 
 
 class TaskDispatcher(
@@ -548,6 +556,7 @@ class TaskDispatcher(
     AutonomyRoundsMixin,
     RunHealthMixin,
     ContinueRunMixin,
+    ConflictRunMixin,
     LadderMixin,
     SteeringMixin,
     TriageMixin,
@@ -1228,15 +1237,20 @@ class TaskDispatcher(
         )
 
     async def _run_driver(
-        self, run: _DispatchRun, resume: tuple[str, str, Any] | None = None
+        self,
+        run: _DispatchRun,
+        resume: tuple[str, str, Any] | None = None,
+        *,
+        prepared: bool = False,
     ) -> None:
         """Step 4: resolve the workdir, run the driver, book what it spent.
 
         *resume* (session, prompt, account) continues a kept session in the
-        already-resolved ``run.workdir`` instead (continue_task).
+        already-resolved ``run.workdir`` instead (continue_task). *prepared*:
+        a fresh session in the worktree the caller made (the clash fix).
         """
         packet, driver, task_id = run.packet, run.driver, run.task_id
-        if resume is None:
+        if resume is None and not prepared:
             await self._resolve_run_workdir(run)
             if run.seed_error:
                 # A dependency's change could not be applied: nothing is run.
@@ -1520,6 +1534,7 @@ class TaskDispatcher(
             "scope_instruction": run.instruction,
             **{k: run.packet.project_context.get(k) for k in SANDBOX_SETTINGS},
             "acceptance_tests": run.acceptance_tests or [],
+            "autofix_only": run.packet.project_context.get("autofix_only"),
             # Where ui_geometry files the task's screenshots (services/dev/ui_artifacts.py).
             "tenant_id": run.tenant_id,
             "task_id": run.task_id,
@@ -1703,6 +1718,15 @@ class TaskDispatcher(
                 "failures": [asdict(r) for r in v_results if not r.passed],
             },
         )
+
+        if run.conflict is not None and run.conflict.clean:
+            # No agent made this merge, so there is none to send it back to (AC-2.2).
+            run.result = DriverResult(
+                success=False,
+                error="The checks failed on the newest code",
+                metadata={"verification_failures": [asdict(r) for r in v_results if not r.passed]},
+            )
+            return
 
         extra = run.policy.verify_fix_rounds
         rounds_run = 0
@@ -2020,7 +2044,6 @@ class TaskDispatcher(
         if run.tracker:
             run.tracker.record_stage("landed", metadata={"branch": landed_branch})
             await self._persist_checkpoint(run)
-        ctx = run.packet.project_context
         run.landed_branch = landed_branch
         run.result.metadata = {**(run.result.metadata or {}), "landed_branch": landed_branch}
         if run.handoff == "branch":
@@ -2028,6 +2051,19 @@ class TaskDispatcher(
             # task files the one approval (Phase 4b).
             await self._record_handoff(run, landed_branch)
             return
+        await self._file_landed_approval(
+            run,
+            landed_branch,
+            {"round": run.continuation_round, "base_commit": run.base_commit}
+            if run.continuation_round
+            else None,
+        )
+
+    async def _file_landed_approval(
+        self, run: _DispatchRun, landed_branch: str, continuation: dict | None
+    ) -> None:
+        """File the ``driver_pr`` approval for a branch this run landed."""
+        ctx = run.packet.project_context
         await self._create_pr_approval(
             tenant_id=run.tenant_id,
             task_id=run.task_id,
@@ -2048,11 +2084,7 @@ class TaskDispatcher(
             base_branch=ctx.get("base_branch") or None,
             change_policy=policy_from_project(ctx),
             autonomy=self._autonomy_payload(run),
-            continuation=(
-                {"round": run.continuation_round, "base_commit": run.base_commit}
-                if run.continuation_round
-                else None
-            ),
+            continuation=continuation,
         )
 
     # ── Phase 4b: seeds, hand-off, pinned driver ─────────────────
@@ -2164,7 +2196,7 @@ class TaskDispatcher(
         result = run.result
         if run.spec_text:
             result.metadata = {**(result.metadata or {}), "spec": run.spec_text}
-        if not is_no_changes(result):
+        if not is_no_changes(result) and not (run.conflict is not None and run.conflict.clean):
             # driver_stats counts landed vs failed; "nothing needed changing"
             # is neither, so it must not lower the driver's trust score.
             await self._record_stats(
@@ -2416,6 +2448,8 @@ class TaskDispatcher(
 
         if not bounce_result.success:
             return None
+        if run is not None:
+            self._carry_account(run, bounce_result)
 
         if run is not None:
             # The second attempt gets the first one's tamper check (Step 4b)
@@ -2439,6 +2473,7 @@ class TaskDispatcher(
             "scope_instruction": packet.instruction,
             **{k: packet.project_context.get(k) for k in SANDBOX_SETTINGS},
             "acceptance_tests": acceptance_tests or [],
+            "autofix_only": packet.project_context.get("autofix_only"),
             "tenant_id": tenant_id,
             "task_id": task_id,
         }
