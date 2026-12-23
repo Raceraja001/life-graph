@@ -1,7 +1,7 @@
 # Fixing a clash between two pull requests: Feature Spec
 
-> **Status: Draft, waiting for the owner.** Nothing here is built. Written 2026-12-23 after a
-> live test on `sdlc-check`.
+> **Status: built, switched off.** The owner said yes to both questions on 2026-12-23. It is
+> switched on for `sdlc-check` after the six-clash test below passes.
 
 ## In short
 
@@ -87,14 +87,26 @@ the fallback today, but it throws away reviewed work and somebody has to notice.
 | Part | Change |
 |---|---|
 | `services/dev/pr_watch.py` | Discovery no longer needs a kept worktree. A clash goes to the new fix; failing checks and review comments still go to `continue_task`. Every stop tells the owner. |
-| `services/dev/conflict_fix.py` (new) | Worktree at the branch head, merge, sort the clashing files, brief, marker check, tries. |
-| `drivers/dispatcher.py` | A run that starts from a prepared worktree and uses the merged base commit for the checks. The steering code already runs an agent without a session in a prepared worktree; reuse that. |
-| `services/dev/github_pr.py` | Push a merge commit onto the existing branch, pinned to the verified commit, as today. |
-| `services/approvals.py` | "Update PR", and closing the approval it replaces. |
+| `drivers/branch_merge.py` (new) | Git only. The worktree is cut at the **newest base** and the task's branch is merged into it without a commit, so every existing check judges the task's change on today's code. Sorts the clashing files, judges what the agent left, and makes the merge commit. |
+| `drivers/conflict_run.py` (new) | The run: brief, agent, checks, second opinion, landing, "Update PR #n". |
+| `services/dev/conflict_fix.py`, `conflict_rows.py` (new) | Queue the fix; put the finished task back as it was if the fix fails, is cancelled or is interrupted. |
+| `drivers/dispatch_approvals.py` | "Update PR #n" with only what the fix changed, and closing the approval it replaces. |
+| `services/dev/github_pr.py` | No change: it already pushes the verified commit to the existing branch and finds the open pull request. |
 | Life Graph UI | The two texts in US-5. |
 
 No new table: `pr_watches` already holds the state, the rounds and the reason.
-New setting: `driver_conflict_fix_enabled`, off until the test below passes.
+New settings: `driver_conflict_fix_enabled` (off until the test below passes),
+`driver_conflict_fix_projects` (`sdlc-check`; empty = every project) and
+`driver_conflict_fix_max_tries` (2).
+
+Details settled while building:
+
+- A file one side removed and the other changed has no clash markers. The agent makes the file
+  empty to remove it (it has no delete tool), and "Update PR" tells the owner to look at it.
+- No free model, or a budget refusal, is not counted as a try.
+- If the owner rejects "Update PR #n", the fix is not tried again.
+- A check that could not run refuses the fix; it is never offered as "unverified".
+- The only stop without a message is the owner's own "stop watching".
 
 ## Test before it is switched on
 
@@ -116,9 +128,7 @@ New setting: `driver_conflict_fix_enabled`, off until the test below passes.
 - Avoiding clashes by not starting two tasks on the same files. A good next step, and cheaper than
   fixing them.
 
-## Decisions for the owner
+## Decisions of the owner (2026-12-23)
 
-1. **Should the fix start by itself?** Suggested: **yes**. It costs nothing on free models and
-   qwen4, and nothing is pushed without your approval. The other choice is a "Fix the clash" button.
-2. **Which projects?** Suggested: `sdlc-check` first, then every project where agents may open
-   pull requests.
+1. **The fix starts by itself.** Nothing is pushed without the owner's approval.
+2. **`sdlc-check` first**, then every project where agents may open pull requests.

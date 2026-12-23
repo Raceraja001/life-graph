@@ -122,6 +122,9 @@ async def _with_mockup_line(
 class ApprovalFilingMixin:
     """The approvals a dispatch files; the host class provides ``_emit``."""
 
+    # Tasks whose failures file no review notice (the clash fix: its watch tells the owner).
+    _quiet_tasks: frozenset[str] = frozenset()
+
     async def _create_dissent_approval_entry(
         self,
         tenant_id: str,
@@ -131,6 +134,8 @@ class ApprovalFilingMixin:
         session: AsyncSession,
     ) -> None:
         """Create an approval entry when the second-opinion reviewer dissents."""
+        if task_id in self._quiet_tasks:
+            return
         try:
             from life_graph.autonomy.models import ApprovalQueueEntry
 
@@ -450,7 +455,7 @@ class ApprovalFilingMixin:
         never merge anyway: the PR head moved).
         """
         try:
-            from life_graph.services.dev.github_pr import describe_landing
+            from life_graph.services.dev.github_pr import describe_landing, landed_diff
 
             # Drafting the description and the second opinion call a model;
             # the resume path arrives here mid-transaction (audit H7).
@@ -472,8 +477,6 @@ class ApprovalFilingMixin:
                 and not change["review_reasons"]
             ):
                 # Only for code that could otherwise land without a person.
-                from life_graph.services.dev.github_pr import landed_diff
-
                 diff = await landed_diff(
                     repo_path, landing.get("base_commit", ""), landing.get("head_commit", "")
                 )
@@ -639,9 +642,16 @@ class ApprovalFilingMixin:
 
         Sets ``payload.continuation`` (round, the previous approval, its PR).
         """
-        pending, previous = await self._supersede_for_continuation(session, tenant_id, task_id)
+        pending, previous = await self._supersede_for_continuation(
+            session, tenant_id, task_id,
+            note="Replaced by the clash fix: merge it after the pull request is updated."
+            if continuation.get("kind") == "conflict_fix"
+            else None,
+        )  # fmt: skip
         prior = previous if previous is not None and previous is not pending else None
         pr_url = (previous.payload or {}).get("pr_url") if previous is not None else None
+        if continuation.get("kind") == "conflict_fix":
+            return pending, *self._conflict_fields(continuation, payload)
         payload["continuation"] = {
             "round": continuation.get("round"),
             **({"previous_approval": str(prior.id)} if prior is not None else {}),
@@ -655,8 +665,33 @@ class ApprovalFilingMixin:
             )
         return pending, title_prefix, detail
 
+    @staticmethod
+    def _conflict_fields(fix: dict, payload: dict) -> tuple[str, str]:
+        """Title prefix and detail of a clash fix's "Update PR #n" (AC-5.2).
+
+        ``payload.continuation.diff`` is only what the fix changed.
+        """
+        number = fix.get("pr_number") or "?"
+        payload["continuation"] = {k: v for k, v in fix.items() if k != "base_commit"}
+        files = ", ".join(fix.get("files") or [])
+        detail = (
+            f"PR #{number} clashed with newer code"
+            + (f" in {files}. Life Graph combined both changes." if files else
+               ", and git could combine them after all.")
+            + f" All checks passed again on the newest code: {', '.join(payload['checks'])}."
+        )  # fmt: skip
+        if fix.get("deleted"):
+            detail += (
+                f" One side had removed {', '.join(fix['deleted'])}: look at whether it "
+                "should be there."
+            )
+        detail += f" Approve to push the update to {fix.get('pr_url')}. You merge it afterwards."
+        if fix.get("diff"):
+            detail += f"\n\nWhat the fix changed:\n\n```diff\n{fix['diff'][:4000]}\n```"
+        return f"Update PR #{number}", detail
+
     async def _supersede_for_continuation(
-        self, session: AsyncSession, tenant_id: str, task_id: str
+        self, session: AsyncSession, tenant_id: str, task_id: str, *, note: str | None = None
     ) -> tuple[Any, Any]:
         """``(pending driver_pr to update, newest earlier driver_pr)`` for a continuation.
 
@@ -686,7 +721,7 @@ class ApprovalFilingMixin:
                 row.status = "rejected"
                 row.resolved_at = now
                 row.resolved_by = "system: continued"
-                row.resolution_note = (
+                row.resolution_note = note or (
                     "Superseded: the task was continued, so the PR head will move; "
                     "a new merge approval follows the updated PR."
                 )
@@ -781,6 +816,8 @@ class ApprovalFilingMixin:
         *attempts* is how many re-dispatches the task had (1 = the bounce;
         more when the owner enabled verify-fix rounds).
         """
+        if task_id in self._quiet_tasks:
+            return
         try:
             from life_graph.autonomy.models import ApprovalQueueEntry
 
