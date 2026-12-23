@@ -16,8 +16,11 @@ from __future__ import annotations
 import logging
 import shutil
 import tempfile
+import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import select
 
 from life_graph.core.events import EventType
 from life_graph.drivers import branch_merge
@@ -25,7 +28,10 @@ from life_graph.drivers.base import DriverResult
 from life_graph.drivers.branch_merge import MergeError, MergePrep
 from life_graph.drivers.dispatch_stats import _coerce_project_uuid
 from life_graph.drivers.workdir import remove_worktree, resolve_workdir, worktree_intact
+from life_graph.models.db import AgentTask, Approval, PrWatch
 from life_graph.services.dev import hands_free, task_events
+from life_graph.services.dev.autonomy_policy import with_policy_note
+from life_graph.services.dev.change_policy import review_if_unreviewed
 from life_graph.services.dev.github_pr import _git as github_git
 from life_graph.services.dev.quality import standards as quality_standards
 
@@ -182,8 +188,9 @@ class ConflictRunMixin:
             spec_first=False,
             acceptance_tests=acceptance_tests,
             timeout_seconds=timeout_seconds,
-            # AC-3.4: nothing is pushed without the owner, except where they said so.
-            hold_auto=not hands_free.on(project_id),
+            # AC-3.4: nothing is pushed here. In a hands-free project land_alone does
+            # it, once the task's row says what this run made.
+            hold_auto=True,
         )
         # Its own kind of continuation: same branch, same PR, one approval path.
         run.continuation_round = int(request.get("round") or 1)
@@ -374,8 +381,64 @@ class ConflictRunMixin:
                 "deleted": [c.path for c in prep.clashes if c.kind == "deleted"],
                 "diff": diff[:MAX_DIFF_CHARS],
                 "truncated": len(diff) > MAX_DIFF_CHARS,
+                # The pull request was already one that may merge by itself.
+                "alone": bool(request.get("auto_merge")) and hands_free.on(run.project_uuid),
             },
         )
+
+    async def land_alone(self, session: Any, tenant_id: str, task_id: str) -> bool:
+        """Push and merge a clash fix without the owner (docs/specs/hands-free-projects.md).
+
+        Runs after conflict_rows.finish, so a crash here leaves a finished task with an
+        "Update PR" approval that can still be tapped, never a second fix on top of a
+        pushed one. True when the update was pushed.
+        """
+        task = await session.get(AgentTask, uuid.UUID(task_id))
+        if task is None or task.tenant_id != tenant_id or not hands_free.on(task.project_id):
+            return False
+        if ((task.properties or {}).get("conflict_fix") or {}).get("outcome") != "fixed":
+            return False
+        appr = (
+            await session.execute(
+                select(Approval)
+                .where(
+                    Approval.tenant_id == tenant_id,
+                    Approval.source_ref == task_id,
+                    Approval.kind == "driver_pr",
+                    Approval.status == "pending",
+                )
+                .order_by(Approval.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        payload = dict((appr.payload if appr is not None else None) or {})
+        fix = payload.get("continuation") or {}
+        if fix.get("kind") != "conflict_fix" or not fix.get("alone"):
+            return False
+        watch = await session.scalar(
+            select(PrWatch.state).where(PrWatch.tenant_id == tenant_id, PrWatch.task_id == task.id)
+        )
+        if watch != "stopped":  # the owner stopped it meanwhile: it waits for them
+            await self._end_transaction(session)
+            appr.payload = await review_if_unreviewed(payload, again=True) or payload
+            if "second_opinion" in (appr.payload.get("change") or {}):
+                appr.payload = {**appr.payload, "auto_merge": True}
+                await self._auto_open_pr(
+                    appr, str(payload.get("driver") or ""), task.project_id, session
+                )
+            else:
+                appr.payload = with_policy_note(
+                    appr.payload, "needs review: the second reviewer could not run"
+                )
+        opened = appr.status != "pending"
+        await session.commit()
+        if not opened:
+            await self._emit(
+                EventType.APPROVAL_FILED,
+                {"tenant_id": tenant_id, "kind": "driver_pr", "approval_id": str(appr.id),
+                 "title": appr.title, "detail": appr.detail},
+            )  # fmt: skip
+        return opened
 
 
 class _GitMerge:

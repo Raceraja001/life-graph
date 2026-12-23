@@ -262,6 +262,10 @@ async def auto_gate(
             reasons.append("not every check could run")
         if not reviewer_looked({**payload, "change": change}):
             reasons.append("no reviewer looked at this change without objecting")
+        if payload.get("pr_url") and await github_pr.base_moved(payload):
+            # GitHub would merge a combination nobody tested (these projects may
+            # have no CI): the watch brings the newest code in and checks again.
+            reasons.append(hands_free.STALE)
     if reasons:
         return False, "needs review: " + "; ".join(reasons), {}
     driver = payload.get("driver") or "unknown"
@@ -287,7 +291,9 @@ async def auto_gate(
 _NOT_RUN_PREFIXES = ("second-opinion review unavailable", "second-opinion review gave no")
 
 
-async def review_if_unreviewed(payload: dict[str, Any]) -> dict[str, Any] | None:
+async def review_if_unreviewed(
+    payload: dict[str, Any], *, again: bool = False
+) -> dict[str, Any] | None:
     """The payload with a second opinion added, when no reviewer looked yet.
 
     A verified change waiting to land unattended whose payload records no
@@ -297,14 +303,15 @@ async def review_if_unreviewed(payload: dict[str, Any]) -> dict[str, Any] | None
     reviewer looked at this change"). Runs the same :func:`second_opinion` on
     the landed diff, once: the note is stored, an objection is a review reason
     (a person decides). A review that could not run is not stored, so the next
-    pass tries again. None when nothing was added.
+    pass tries again. None when nothing was added. *again*: also when a reviewer
+    looked already (a clash fix gets the same second pair of eyes as a new change).
     """
     change = dict(payload.get("change") or {})
     if (
         payload.get("verified") is not True
         or not change
         or "second_opinion" in change
-        or reviewer_looked(payload)
+        or (reviewer_looked(payload) and not again)
     ):
         return None
     diff = await github_pr.landed_diff(

@@ -24,6 +24,15 @@ one alone, and a clash fix always waited. For a project the owner names, that wa
 - AC-7: Every landing is recorded as `auto: trusted driver` with "hands-free project" in its note, so
   the daily cap and the night report count it.
 
+- AC-8: A clash fix is written down first and pushed after that, so a restart in between leaves an
+  "Update PR" to tap. It lands alone only if its pull request was one that could merge by itself: work a
+  person was to decide on (an arena racer, an overruled objection, a review stage, anything filed
+  before the switch) keeps waiting. So does work landed after a restart, and a watch the owner stopped.
+- AC-9: Nothing merges on code it was not checked with. When newer code landed after the checks, the
+  watch brings it in and runs every check again (services/dev/pr_watch.py).
+- AC-10: In such a project the base branch, test command and sandbox settings are the owner's to
+  change, as with `auto_merge` on (kernel/project_registry.py).
+
 AC-5 looks at words in the diff, so it is a second net and not a proof. That is why this is for
 projects where a wrong merge is cheap and can be reverted.
 

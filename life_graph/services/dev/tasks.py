@@ -518,8 +518,8 @@ async def _run(
         await session.commit()
 
     status, error, result_data = "failed", None, {}
+    dispatcher = TaskDispatcher(session_factory=session_factory, event_bus=event_bus)
     try:
-        dispatcher = TaskDispatcher(session_factory=session_factory, event_bus=event_bus)
         result = None
         if props.get("site"):
             # A website's step (services/dev/site): its own folder, checks and next step.
@@ -628,6 +628,11 @@ async def _run(
         await conflict_rows.finish(
             session_factory, pk, error, result_data, models_exhausted=_models_exhausted(error)
         )
+        try:
+            async with session_factory() as session:
+                await dispatcher.land_alone(session, tenant_id, task_id)
+        except Exception:  # its "Update PR" approval is still there for the owner
+            logger.warning("Task %s: clash fix not landed alone", task_id, exc_info=True)
         return
 
     # Every event of the run is written BEFORE the row says it is over: a

@@ -67,6 +67,7 @@ def _request(task: AgentTask, payload: dict[str, Any], attempt: int) -> dict[str
         "try": attempt,
         "round": int((props.get("conflict_fix") or {}).get("rounds") or 0) + 1,
         "kept_worktree": kept.get("worktree"),
+        "auto_merge": bool(payload.get("auto_merge")),  # False: a person was to decide
         "requested_at": datetime.now(UTC).isoformat(),
         # What finish() puts back.
         "prior": {

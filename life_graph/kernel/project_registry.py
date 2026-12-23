@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select, update
 
+from life_graph.config import settings
 from life_graph.models.db import Project
 
 if TYPE_CHECKING:
@@ -403,12 +404,15 @@ def settings_after(meta: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]
     return after
 
 
-def loosened_settings(meta: dict[str, Any] | None, data: dict[str, Any]) -> list[str]:
+def loosened_settings(
+    meta: dict[str, Any] | None, data: dict[str, Any], project_id: Any = None
+) -> list[str]:
     """What applying *data* to *meta* would loosen, one phrase each (empty = nothing).
 
     Pure: compares the effective value of every group-(a) setting before and
     after. Re-sending a value unchanged loosens nothing, so a form that PATCHes
-    every field still works with any key.
+    every field still works with any key. A hands-free project (*project_id*,
+    ``driver_hands_free_projects``) merges unattended whatever its auto_merge says.
     """
     before = dict(meta or {})
     after = settings_after(before, data)
@@ -453,7 +457,7 @@ def loosened_settings(meta: dict[str, Any] | None, data: dict[str, Any]) -> list
         out.append("quality_gates (changing the quality gates)")
     if after.get("health_url") and after.get("health_url") != before.get("health_url"):
         out.append("health_url (setting it)")
-    if after.get("auto_merge"):
+    if after.get("auto_merge") or settings.is_hands_free(project_id):
         for key in UNATTENDED_SCOPED_KEYS:
             if after.get(key) != before.get(key):
                 out.append(f"{key} (changing it while auto_merge is on)")
@@ -463,7 +467,10 @@ def loosened_settings(meta: dict[str, Any] | None, data: dict[str, Any]) -> list
 
 
 def check_setting_changes(
-    meta: dict[str, Any] | None, data: dict[str, Any], approved_by: str | None
+    meta: dict[str, Any] | None,
+    data: dict[str, Any],
+    approved_by: str | None,
+    project_id: Any = None,
 ) -> None:
     """Refuse a non-owner (*approved_by* None) change that loosens any safety setting.
 
@@ -473,7 +480,7 @@ def check_setting_changes(
     """
     if approved_by:
         return
-    loosened = loosened_settings(meta, data)
+    loosened = loosened_settings(meta, data, project_id)
     if loosened:
         raise SettingApprovalError(OWNER_ONLY_SETTING_DETAIL.format(changes="; ".join(loosened)))
 
@@ -1093,7 +1100,7 @@ class ProjectRegistry:
             meta = dict(project.scan_metadata or {})
             # Before anything is set: a refused command or setting leaves the
             # project as it was.
-            check_setting_changes(meta, data, approved_by)
+            check_setting_changes(meta, data, approved_by, project.id)
             apply_command_settings(meta, data, approved_by)
             for field in ("description", "git_url"):
                 if field in data:

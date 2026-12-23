@@ -50,7 +50,13 @@ from life_graph.core.events import EventType, event_bus
 from life_graph.drivers.branch_merge import MergeError
 from life_graph.drivers.registry import driver_registry
 from life_graph.models.db import AgentTask, Approval, PrWatch
-from life_graph.services.dev import conflict_fix, conflict_rows, flaky_ci, task_events
+from life_graph.services.dev import (
+    conflict_fix,
+    conflict_rows,
+    flaky_ci,
+    hands_free,
+    task_events,
+)
 from life_graph.services.dev import pr_feedback_signals as sig
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.automation_gate import blockers
@@ -574,6 +580,20 @@ async def _fix_clash(
     return "fixing"
 
 
+def _untested_with_base(task: AgentTask, approvals: list[Approval]) -> bool:
+    """A hands-free merge that waits only because newer code landed after its checks.
+
+    The clash fix then merges that code in and runs the checks again, with no agent
+    when nothing clashes.
+    """
+    return hands_free.on(task.project_id) and any(
+        a.kind == "driver_merge" and a.status == "pending" and (a.payload or {}).get("auto_merge")
+        and ((a.payload or {}).get("autonomy") or {}).get("policy_note")
+        == f"needs review: {hands_free.STALE}"
+        for a in approvals
+    )  # fmt: skip
+
+
 async def _rerun_flaky(
     rnd: _Round,
     session: AsyncSession,
@@ -661,7 +681,7 @@ async def _check(rnd: _Round, session: AsyncSession, row: PrWatch, force: bool) 
     if ended is not None or snapshot is None or ref is None:
         return ended or "stopped"
     if fixes:
-        if snapshot.mergeable == "CONFLICTING":
+        if snapshot.mergeable == "CONFLICTING" or _untested_with_base(task, approvals):
             return await _fix_clash(rnd, session, row, task, approvals, snapshot)
         if snapshot.mergeable == "MERGEABLE":
             conflict_fix.show_on_merge(approvals, None)

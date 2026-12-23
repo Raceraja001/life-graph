@@ -930,8 +930,8 @@ class TaskDispatcher(
                     session=session,
                     verified=True,
                     unverifiable_checks=[],
-                    auto_open_pr=bool(ctx.get("auto_open_pr")) or hands_free.on(run.project_uuid),
-                    auto_merge=(bool(ctx.get("auto_merge")) or hands_free.on(run.project_uuid))
+                    auto_open_pr=bool(ctx.get("auto_open_pr")),
+                    auto_merge=bool(ctx.get("auto_merge"))
                     and not ui_needs_person(run.verify_chain),
                     base_branch=ctx.get("base_branch") or None,
                     change_policy=policy_from_project(ctx),
@@ -2065,7 +2065,10 @@ class TaskDispatcher(
     ) -> None:
         """File the ``driver_pr`` approval for a branch this run landed."""
         ctx = run.packet.project_context
-        free = hands_free.on(run.project_uuid)
+        # Not after a restart: whether this one was to be held (an arena racer, a
+        # team worker, a review stage) is not in what was saved.
+        resumed = (run.result.metadata or {}).get("resumed")
+        free = hands_free.on(run.project_uuid) and not resumed
         await self._create_pr_approval(
             tenant_id=run.tenant_id,
             task_id=run.task_id,

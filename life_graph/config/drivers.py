@@ -209,6 +209,12 @@ class DriverSettings(BaseModel):
     # separated. Pull requests and clash fixes there open and merge without the
     # owner once every check and the reviewer passed; no earned trust needed.
     driver_hands_free_projects: str = ""
+
+    def is_hands_free(self, project_id: object) -> bool:
+        """Whether the owner made the project with this id hands-free."""
+        ids = {p.strip().lower() for p in self.driver_hands_free_projects.split(",")} - {""}
+        return bool(project_id) and str(project_id).lower() in ids
+
     # Arena (Phase 4b): the owner races one instruction on several drivers or
     # accounts and picks the winner. Off: POST /kernel/drivers/arena is 409.
     driver_arena_enabled: bool = False
