@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import datetime
 import json
+import math
 import re
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "life_graph"
 OUT = ROOT / "docs" / "world" / "v1" / "data.js"
+PLOTS_SEED = ROOT / "docs" / "world" / "plots.seed.json"
 SKIP_PARTS = {"__pycache__", "tests", "test", "static", "templates"}
 MAX_BUILDINGS = 64  # per district; the rest are folded into one "others" block
 
@@ -223,6 +225,63 @@ def district_of(p: Path) -> str:
     return rel[0] if len(rel) > 1 else "(root)"
 
 
+def load_plots() -> dict[str, dict]:
+    """Where every house stands: ``{district: {"cols", "rows", "slots": {module: slot}}}``.
+
+    The committed file is the town as first built; the copy next to data.js (not committed) adds what later
+    nights brought. Losing that copy moves only the houses it added.
+    """
+    for f in (OUT.with_name("plots.json"), PLOTS_SEED):
+        try:
+            plots = json.loads(f.read_text())
+            if isinstance(plots, dict) and all(
+                isinstance(p["slots"], dict) for p in plots.values()
+            ):
+                return plots
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return {}
+
+
+def settle(plots: dict[str, dict], d: str, ms: list[str]) -> tuple[list[str], list[str]]:
+    """Split a district's files (largest first) into houses and the shared barn, and give each a plot for good.
+
+    A file keeps its house and its plot for as long as it exists, whatever its size becomes. New files take
+    free plots after the last one used, then plots of deleted files.
+    """
+    known = plots.get(d, {}).get("slots", {})
+    keep = [m for m in ms if m in known][:MAX_BUILDINGS]
+    keep += [m for m in ms if m not in known][: MAX_BUILDINGS - len(keep)]
+    rest = [m for m in ms if m not in set(keep)]
+    names = [m for m in ms if m in set(keep)] + ([f"{d}.*"] if rest else [])
+    if d not in plots:
+        n = len(names)
+        cols = max(2, math.ceil(math.sqrt(n * 1.9)))
+        # room to grow, so that a new file does not push the neighbouring districts away
+        room = n if n >= MAX_BUILDINGS else min(MAX_BUILDINGS + 1, n + max(2, n // 5))
+        plots[d] = dict(cols=cols, rows=math.ceil(room / cols), slots={})
+    p = plots[d]
+    # Drop deleted files; remember how far the district was built, so their plots are reused last.
+    used = max([p.get("used", 0), *(s + 1 for s in p["slots"].values())], default=0)
+    p["slots"] = {m: s for m, s in p["slots"].items() if m in set(names)}
+    taken = set(p["slots"].values())
+    vacant = [s for s in range(used) if s not in taken]
+    for m in names:
+        if m in p["slots"]:
+            continue
+        if used < p["cols"] * p["rows"] or not vacant:
+            p["slots"][m], used = used, used + 1
+        else:
+            p["slots"][m] = vacant.pop(0)
+    p["used"] = used
+    if used > p["cols"] * p["rows"]:
+        p["rows"] = math.ceil(used / p["cols"])
+        print(
+            f"note: district {d} is full and grew a row; districts behind it move", file=sys.stderr
+        )
+    return keep, rest
+
+
 def main() -> int:
     files = py_files()
     activity = git_activity()
@@ -308,11 +367,20 @@ def main() -> int:
         dist[i["district"]].append(m)
 
     districts, buildings, mod_ids, blocks = [], [], {}, []
+    plots = load_plots()
     list_cap = 40
     for d, ms in sorted(dist.items()):
         ms.sort(key=lambda m: -info[m]["loc"])
-        keep, rest = ms[:MAX_BUILDINGS], ms[MAX_BUILDINGS:]
-        districts.append(dict(id=d, loc=sum(info[m]["loc"] for m in ms), files=len(ms)))
+        keep, rest = settle(plots, d, ms)
+        districts.append(
+            dict(
+                id=d,
+                loc=sum(info[m]["loc"] for m in ms),
+                files=len(ms),
+                cols=plots[d]["cols"],
+                rows=plots[d]["rows"],
+            )
+        )
         for m in keep:
             mod_ids[m] = len(buildings)
             buildings.append(None)
@@ -398,6 +466,10 @@ def main() -> int:
                 **act_of(ms),
             )
 
+    for b in buildings:
+        slots = plots[b["d"]]["slots"]
+        b["slot"] = slots[b["mod"]] if b["mod"] in slots else slots[f"{b['d']}.*"]
+
     # district roads: both directions merged (an import count, not traffic)
     e_d = defaultdict(int)
     for a, bs in imports.items():
@@ -463,6 +535,10 @@ def main() -> int:
     tmp = OUT.with_name(OUT.name + ".tmp")  # atomic: a reader never sees a half-written file
     tmp.write_text("window.WORLD = " + json.dumps(data, separators=(",", ":")) + ";\n")
     tmp.replace(OUT)
+    mine = OUT.with_name("plots.json")
+    tmp = mine.with_name("plots.json.tmp")
+    tmp.write_text(json.dumps(plots, indent=1, sort_keys=True) + "\n")
+    tmp.replace(mine)
     print(
         f"wrote {OUT}: {len(districts)} districts, {len(buildings)} buildings, "
         f"{n_links} links, {len(agents)} agents, {len(all_tables)} tables, {data['totals']['loc']} LOC"

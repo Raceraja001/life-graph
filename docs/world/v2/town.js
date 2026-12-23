@@ -21,7 +21,7 @@ export function planTown(W) {
   const byD = {}; W.buildings.forEach((b) => (byD[b.d] ||= []).push(b));
   Object.values(byD).forEach((a) => a.sort((x, y) => (!!x.folded - !!y.folded) || y.loc - x.loc));
   const known = new Set(ROWS.flat()), rest = W.districts.map((d) => d.id).filter((d) => !known.has(d) && byD[d]);
-  const rows = [...(rest.length ? [rest] : []), ...ROWS].map((r) => r.filter((d) => byD[d]).map((id) => { const n = byD[id].length, cols = Math.max(2, Math.ceil(Math.sqrt(n * 1.9))), rs = Math.ceil(n / cols); return { id, cols, rows: rs, w: cols * LOTW, d: rs * LOTD }; }));
+  const rows = [...(rest.length ? [rest] : []), ...ROWS].map((r) => r.filter((d) => byD[d]).map((id) => { const n = byD[id].length, D = W.districts.find((d) => d.id === id), cols = D.cols || Math.max(2, Math.ceil(Math.sqrt(n * 1.9))), rs = D.rows || Math.ceil(n / cols); /* fixed by the generator, so houses never move */ return { id, cols, rows: rs, w: cols * LOTW, d: rs * LOTD }; }));
   const widths = rows.map((r) => r.reduce((s, p) => s + p.w + GAPX, -GAPX)), depths = rows.map((r) => Math.max(...r.map((p) => p.d)));
   const totalD = depths.reduce((a, b) => a + b, 0) + GAPZ * (rows.length - 1), hx = Math.max(...widths) / 2 + 14, hz = totalD / 2 + 14;
   const plots = {}, avenues = []; let z = -totalD / 2;
@@ -88,7 +88,7 @@ export function buildTown(scene, W, plan, env) {
     B.sill.add(x + dx * 0.08, y - 0.12, z + dz * 0.08, w + 0.4, 0.1, 0.3, a);
   };
   W.buildings.forEach((b) => {
-    const p = plots[b.d], i = byD[b.d].indexOf(b), col = i % p.cols, row = Math.floor(i / p.cols), rh = rng(hash(b.mod));
+    const p = plots[b.d], i = b.slot ?? byD[b.d].indexOf(b), col = i % p.cols, row = Math.floor(i / p.cols), rh = rng(hash(b.mod));
     const roofC = new THREE.Color(ROOFS[hash(b.d) % ROOFS.length]).offsetHSL((rh() - 0.5) * 0.025, 0, (rh() - 0.5) * 0.07), wallC = new THREE.Color(WALLS[(rh() * WALLS.length) | 0]);
     const fold = !!b.folded, fl = fold ? 1 : floorsOf(b.loc), FH = 2.75, w = fold ? 8.2 : 5.4 + Math.min(fl, 5) * 0.32 + rh() * 0.5, d = fold ? 7 : 5.3 + fl * 0.2;
     const x = p.x0 + LOTW * (col + 0.5) + (rh() - 0.5) * 0.9, front = p.z0 + LOTD * row + LOTD - 6.2, z = front - d / 2; if (fold) { roofC.set('#7c776c'); wallC.set('#b9ae9a'); }

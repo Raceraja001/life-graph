@@ -2,8 +2,11 @@
 """Relay life-graph's real event stream to the 3D world, stripped of all content.
 
 Connects to life-graph's /ws (read side) with a dedicated key read from a root-only file, and re-serves
-each event as Server-Sent Events at http://<host>:<port>/events carrying ONLY {type, ts, src}.
-The payload (memory text, names, ...) is dropped here and never reaches the browser.
+each event as Server-Sent Events at http://<host>:<port>/events carrying ONLY {type, ts, src}, plus
+"bad": true when a run reported success=false. The payload (memory text, names, ...) is dropped here.
+
+With --history FILE the same few fields are kept for 14 days, so /history?since=<ms> can say what happened
+while nobody was looking, and also when the relay itself was not listening.
 
     python3 -I scripts/world_relay.py --host 100.104.207.76 --port 8498 \
         --key-file ~/.config/life-graph-world/relay.key --origin http://100.104.207.76:8497
@@ -19,16 +22,23 @@ import json
 import os
 import queue
 import random
+import re
 import socket
+import sqlite3
 import struct
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_CLIENTS = 20
 MAX_TYPES = 200
+KEEP_DAYS = 14
+# the same rule as the page: a human "rejected" or a dissent is a normal outcome, not an error
+BAD = re.compile(r"(fail|timeout|error)")
+GAP_SECONDS = 120  # not listening for longer than this is reported as a gap
 
 
 class Client:
@@ -52,6 +62,90 @@ def broadcast(ev: dict) -> None:
             except queue.Full:
                 c.dead = True  # slow client: its handler sees the flag and closes, so the browser reconnects
                 clients.discard(c)
+
+
+class History:
+    """Type, source and time of past events. No payload is ever given to it."""
+
+    def __init__(self, path: Path) -> None:
+        self.lock = threading.Lock()
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.executescript(
+            "PRAGMA journal_mode=WAL;"
+            "CREATE TABLE IF NOT EXISTS ev(at REAL, type TEXT, src TEXT, bad INTEGER);"
+            "CREATE INDEX IF NOT EXISTS ev_at ON ev(at);"
+            "CREATE TABLE IF NOT EXISTS gap(a REAL, b REAL);"
+            "CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v REAL);"
+        )
+        self.pruned = 0.0
+
+    def _get(self, k: str) -> float | None:
+        row = self.db.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
+        return row[0] if row else None
+
+    def alive(self, now: float | None = None) -> None:
+        """Called whenever the connection to life-graph is known to work."""
+        now = time.time() if now is None else now
+        with self.lock, self.db:
+            last = self._get("alive")
+            if last is None:
+                self.db.execute("INSERT INTO meta VALUES('start', ?)", (now,))
+            elif now - last > GAP_SECONDS:
+                self.db.execute("INSERT INTO gap VALUES(?, ?)", (last, now))
+            elif now - last < 5:
+                return
+            self.db.execute("INSERT OR REPLACE INTO meta VALUES('alive', ?)", (now,))
+            if now - self.pruned > 3600:
+                self.pruned, old = now, now - KEEP_DAYS * 86400
+                self.db.execute("DELETE FROM ev WHERE at < ?", (old,))
+                self.db.execute("DELETE FROM gap WHERE b < ?", (old,))
+
+    def add(self, type_: str, src: str, bad: bool, now: float | None = None) -> None:
+        with self.lock, self.db:
+            at = time.time() if now is None else now
+            self.db.execute("INSERT INTO ev VALUES(?, ?, ?, ?)", (at, type_, src, int(bad)))
+
+    def since(self, a: float, now: float | None = None) -> dict:
+        """What was heard after *a*, grouped; times in milliseconds for the page."""
+        now = time.time() if now is None else now
+        a = max(a, now - KEEP_DAYS * 86400)
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT type, src, bad, COUNT(*), MIN(at), MAX(at) FROM ev WHERE at > ? "
+                "GROUP BY type, src, bad ORDER BY MAX(at) DESC LIMIT 300",
+                (a,),
+            ).fetchall()
+            gaps = self.db.execute("SELECT a, b FROM gap WHERE b > ? ORDER BY a", (a,)).fetchall()
+            start, last = self._get("start"), self._get("alive")
+        if last is not None and now - last > GAP_SECONDS:
+            gaps.append((last, now))  # still not listening
+        ms = lambda t: int(t * 1000)  # noqa: E731
+        return {
+            "from": ms(a),
+            "now": ms(now),
+            "recording_since": ms(start) if start else None,
+            "gaps": [[ms(max(x, a)), ms(y)] for x, y in gaps if y > a],
+            "groups": [
+                dict(type=t, src=s, bad=bool(b), n=n, first=ms(f), last=ms(z))
+                for t, s, b, n, f, z in rows
+            ],
+        }
+
+
+history: History | None = None
+
+
+def remember(type_: str, src: str, bad: bool) -> None:
+    """Keep one event; a full or broken disk must not stop the live feed."""
+    if history is not None:
+        with contextlib.suppress(sqlite3.Error):
+            history.add(type_, src, bad)
+
+
+def heard() -> None:
+    if history is not None:
+        with contextlib.suppress(sqlite3.Error):
+            history.alive()
 
 
 class IdleError(Exception):
@@ -121,6 +215,7 @@ def ws_loop(host: str, port: int, path: str, key: str) -> None:
             ):
                 raise ConnectionError(f"handshake refused: {lines[0][:40]}")
             state.update(connected=True, since=time.time(), last_error="")
+            heard()
             backoff = 2
             s.settimeout(25)
             rd, frag, last_rx = Reader(s), b"", time.time()
@@ -135,6 +230,7 @@ def ws_loop(host: str, port: int, path: str, key: str) -> None:
                     _send_frame(s, 1, b"ping")  # life-graph answers "pong"
                     continue
                 last_rx = time.time()
+                heard()
                 op, n = b0 & 0x0F, b1 & 0x7F
                 if n == 126:
                     n = struct.unpack(">H", rd.read(2))[0]
@@ -166,14 +262,16 @@ def ws_loop(host: str, port: int, path: str, key: str) -> None:
                     with counts_lock:
                         if t in state["counts"] or len(state["counts"]) < MAX_TYPES:
                             state["counts"][t] = state["counts"].get(t, 0) + 1
-                    # CONTENT STRIPPED HERE: only type, time and the emitting component's name.
-                    broadcast(
-                        {
-                            "type": t,
-                            "ts": str(ev.get("timestamp", ""))[:32],
-                            "src": str(ev.get("source", ""))[:40],
-                        }
-                    )
+                    # CONTENT STRIPPED HERE: only type, time, the emitting component's name, and whether
+                    # a finished run said it did not succeed (its event type alone does not tell).
+                    src = str(ev.get("source", ""))[:40]
+                    payload = ev.get("payload")
+                    failed = isinstance(payload, dict) and payload.get("success") is False
+                    out = {"type": t, "ts": str(ev.get("timestamp", ""))[:32], "src": src}
+                    if failed:
+                        out["bad"] = True
+                    remember(t, src, failed or bool(BAD.search(t)))
+                    broadcast(out)
         except Exception as e:  # noqa: BLE001
             state.update(connected=False, last_error=type(e).__name__ + ": " + str(e)[:60])
         finally:
@@ -199,6 +297,16 @@ def make_handler(origin: str, host_header: str):
             self.send_header("Content-Length", "0")
             self.end_headers()
 
+        def _json(self, obj: dict) -> None:
+            raw = json.dumps(obj).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self._cors()
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
         def do_GET(self):  # noqa: N802
             # DNS-rebinding guard: only our own host name, and only the one page origin
             if self.headers.get("Host", "") != host_header:
@@ -209,21 +317,25 @@ def make_handler(origin: str, host_header: str):
             if self.path == "/status":
                 with counts_lock:
                     counts = dict(state["counts"])
-                raw = json.dumps(
+                return self._json(
                     {
                         "connected": state["connected"],
                         "since": state["since"],
                         "last_error": state["last_error"],
                         "counts": counts,
                     }
-                ).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self._cors()
-                self.send_header("Content-Length", str(len(raw)))
-                self.end_headers()
-                self.wfile.write(raw)
-                return
+                )
+            url = urlsplit(self.path)
+            if url.path == "/history":
+                if history is None:
+                    return self._refuse(404)
+                try:
+                    since = int(parse_qs(url.query)["since"][0][:16]) / 1000
+                    return self._json(history.since(since))
+                except (KeyError, ValueError):
+                    return self._refuse(400)
+                except sqlite3.Error:
+                    return self._refuse(503)
             if self.path != "/events":
                 return self._refuse(404)
             c = Client()
@@ -267,6 +379,7 @@ def main() -> None:
     ap.add_argument(
         "--origin", required=True, help="the one page origin allowed to read the stream"
     )
+    ap.add_argument("--history", help="keep type, source and time of events in this file")
     ap.add_argument("--ws-host", default="127.0.0.1")
     ap.add_argument("--ws-port", type=int, default=8080)
     ap.add_argument("--tenant", default="raja")
@@ -284,6 +397,9 @@ def main() -> None:
     if kf.stat().st_mode & 0o077:
         raise SystemExit("key file must be private (chmod 600)")
     key = kf.read_text().strip()
+    if a.history:
+        global history
+        history = History(Path(a.history).expanduser())
     threading.Thread(
         target=ws_loop, args=(a.ws_host, a.ws_port, f"/ws?tenant_id={a.tenant}", key), daemon=True
     ).start()

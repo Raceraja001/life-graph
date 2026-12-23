@@ -45,6 +45,24 @@ ARQ worker and the dev-task runner through Redis, with the same tenant rules. It
   (always, including a timeout). They carry a job name and a duration, no tenant's data, and are the only types sent to every tenant.
 - A job that catches its own errors and returns normally still counts as finished.
 
+## While you were away
+
+Opens by itself after 30 minutes away (or from the welcome panel): failures first, then what happened, then code changes, with a walk
+to each house. A house with a missed failure smokes until the owner presses **Got it**.
+
+- The relay keeps **type, source, time and failed yes/no** of each event for 14 days in `~/.local/state/life-graph-world/events.db`
+  (`/history?since=<ms>`). Never any content. A run that ends with `success: false` is marked failed; its event type does not say so.
+- **It says what it does not know**: when recording began, and how long life-graph or the relay could not be heard.
+- Limits: only the owner's tenant and the shared worker jobs. Agent tasks of the `default` tenant (the daily scout and admin runs) are
+  not visible. Code changes are per day, and a house shows only its latest one.
+
+## Permanent plots
+
+Houses were placed by size, so a growing file moved its neighbours. Now each file gets a plot once and keeps it until it is deleted.
+`docs/world/plots.seed.json` (committed) is the town as first built; the nightly run adds new files in `docs/world/v1/plots.json`
+(not committed). Districts have spare plots; one that fills up gets a new row, which moves the districts behind it. A renamed file
+is a new house. v1 keeps its old layout.
+
 ## Not in v2 yet
 
-1. "While you were away" on opening, a daily lesson, and recording the owner's decisions on houses.
+1. A daily lesson, and recording the owner's decisions on houses.

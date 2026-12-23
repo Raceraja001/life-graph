@@ -196,3 +196,116 @@ def test_world_v2_is_offline_and_every_import_exists():
             assert not re.search(
                 r"""(?:src|href)=["']https?:|(?:from|import)\s*\(?['"]https?:""", text
             ), f.name
+
+
+def _names(n: int, start: int = 0) -> list[str]:
+    return [f"m{i}" for i in range(start, start + n)]
+
+
+def test_a_house_keeps_its_plot_when_files_grow_come_and_go():
+    gen = _load("gen_world_data")
+    plots: dict = {}
+    gen.settle(plots, "d", _names(10))
+    before, size = dict(plots["d"]["slots"]), (plots["d"]["cols"], plots["d"]["rows"])
+
+    # sizes changed (other order), one file deleted, two added
+    keep, rest = gen.settle(plots, "d", ["new1", *reversed(_names(9)), "new2"])
+    after = plots["d"]["slots"]
+    assert rest == [] and len(keep) == 11
+    assert {m: after[m] for m in _names(9)} == {m: before[m] for m in _names(9)}
+    assert "m9" not in after
+    assert len(set(after.values())) == len(after)
+    assert (plots["d"]["cols"], plots["d"]["rows"]) == size  # no neighbour is pushed away
+
+
+def test_a_full_district_keeps_its_houses_and_never_shares_a_plot():
+    gen = _load("gen_world_data")
+    plots: dict = {}
+    keep, rest = gen.settle(plots, "d", _names(80))
+    assert len(keep) == gen.MAX_BUILDINGS and len(rest) == 16
+    before = dict(plots["d"]["slots"])
+    # a small file from the barn becomes the largest of all: it does not evict a house
+    keep2, _ = gen.settle(plots, "d", ["m79", *_names(79)])
+    assert set(keep2) == set(keep)
+    assert plots["d"]["slots"] == before
+    # a small district that outgrows its room gets a row, and still nobody moves
+    small: dict = {}
+    gen.settle(small, "s", _names(4))
+    first = dict(small["s"]["slots"])
+    gen.settle(small, "s", _names(30))
+    slots = small["s"]["slots"]
+    assert {m: slots[m] for m in first} == first
+    assert len(set(slots.values())) == 30
+    assert max(slots.values()) < small["s"]["cols"] * small["s"]["rows"]
+
+
+def test_every_house_has_its_own_plot_and_the_seed_is_respected(world_data):
+    gen = _load("gen_world_data")
+    seed = json.loads(gen.PLOTS_SEED.read_text())
+    seen = set()
+    size = {d["id"]: d["cols"] * d["rows"] for d in world_data["districts"]}
+    for b in world_data["buildings"]:
+        assert (b["d"], b["slot"]) not in seen
+        assert b["slot"] < size[b["d"]]
+        seen.add((b["d"], b["slot"]))
+        want = seed.get(b["d"], {}).get("slots", {}).get(b["mod"])
+        assert want is None or want == b["slot"], b["mod"]
+
+
+def test_history_reports_what_was_heard_and_when_nobody_listened(tmp_path):
+    relay = _load("world_relay")
+    h = relay.History(tmp_path / "h.db")
+    t = 1_800_000_000.0
+    h.alive(t)
+    h.add("worker:job:completed", "worker.a", False, t + 10)
+    h.add("worker:job:failed", "worker.b", True, t + 20)
+    h.add("worker:job:failed", "worker.b", True, t + 30)
+    h.alive(t + 60)
+    h.alive(t + 1000)  # silent for 940 s: relay or life-graph was down
+
+    got = relay.History(tmp_path / "h.db").since(t + 5, now=t + 1010)  # survives a restart
+    assert got["recording_since"] == t * 1000
+    assert got["gaps"] == [[(t + 60) * 1000, (t + 1000) * 1000]]
+    assert [(g["src"], g["n"], g["bad"]) for g in got["groups"]] == [
+        ("worker.b", 2, True),
+        ("worker.a", 1, False),
+    ]
+    assert h.since(t + 25, now=t + 1010)["groups"][0]["n"] == 1
+    # still down now: the open gap counts too
+    assert h.since(t, now=t + 5000)["gaps"][-1] == [(t + 1000) * 1000, (t + 5000) * 1000]
+
+
+def test_history_forgets_after_its_keep_time(tmp_path):
+    relay = _load("world_relay")
+    h = relay.History(tmp_path / "h.db")
+    h.alive(1000.0)
+    h.add("x", "y", False, 1000.0)
+    h.pruned = 0.0
+    h.alive(1000.0 + relay.KEEP_DAYS * 86400 + 10)
+    assert h.db.execute("SELECT COUNT(*) FROM ev").fetchone() == (0,)
+
+
+def test_a_failed_run_is_marked_and_no_content_reaches_the_disk(tmp_path):
+    relay = _load("world_relay")
+    relay.history = relay.History(tmp_path / "h.db")
+    event = {
+        "type": "driver:result",
+        "timestamp": "2026-12-23T01:00:00+00:00",
+        "source": "dispatcher",
+        "payload": {"success": False, "landed_branch": "SECRET-BRANCH", "pad": "x" * 300},
+    }
+    ready = threading.Event()
+    threading.Thread(target=_fake_life_graph, args=(18992, event, ready), daemon=True).start()
+    assert ready.wait(3)
+    client = relay.Client()
+    with relay.clients_lock:
+        relay.clients.add(client)
+    threading.Thread(
+        target=relay.ws_loop, args=("127.0.0.1", 18992, "/ws?tenant_id=t", "k"), daemon=True
+    ).start()
+    got = json.loads(client.q.get(timeout=5).decode().removeprefix("data: ").strip())
+    assert got["bad"] is True and set(got) == {"type", "ts", "src", "bad"}
+    [group] = relay.history.since(0)["groups"]
+    assert (group["type"], group["bad"]) == ("driver:result", True)
+    for f in tmp_path.iterdir():
+        assert b"SECRET" not in f.read_bytes()

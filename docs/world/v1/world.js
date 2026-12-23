@@ -427,7 +427,7 @@ const events = {}; // agent name -> last events
 function feed(ev) {
   const owner = SRC_OWNER[ev.src] || (EVENT_OWNER.find(([re]) => re.test(ev.type)) || [])[1]; if (!owner) return;
   const i = agentIdx(owner); const p = people[i]; if (!p) return;
-  const bad = BAD.test(ev.type), now = Date.now();
+  const bad = BAD.test(ev.type) || ev.bad === true, now = Date.now();
   (events[p.a.name] ||= []).unshift({ type: ev.type, ts: ev.ts || now, bad, src: ev.src || '' });
   p.lastEvent = now;
   events[p.a.name].length = Math.min(events[p.a.name].length, 10);
