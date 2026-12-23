@@ -412,13 +412,13 @@ const SRC_OWNER = {
   dispatcher: 'Dev runner', driver: 'Dev runner', runner: 'Dev runner', dev_tasks: 'Dev runner', product_deploy: 'Dev runner',
   approvals: 'Approver', delegation: 'Approver', autonomy_pipeline: 'Approver', shadow: 'Approver',
   watcher_framework: 'Watcher', pr_watch: 'Watcher', research_engine: 'Watcher',
-  process_manager: 'Scheduler', scheduler: 'Scheduler',
+  process_manager: 'Scheduler', scheduler: 'Scheduler', 'worker.tick_dev_automation': 'Dev automation',
   workflow_engine: 'Orchestrator', agent: 'Orchestrator', messaging: 'Orchestrator',
   api: 'MCP desk', preference_store: 'MCP desk',
 };
 const EVENT_OWNER = [
   [/^(approval:|driver:approval|autonomy:action)/, 'Approver'], [/^(driver:|dev:)/, 'Dev runner'], [/^watcher:/, 'Watcher'],
-  [/^kernel:(task|schedule)/, 'Scheduler'], [/^agent:/, 'Orchestrator'],
+  [/^(kernel:(task|schedule)|worker:job)/, 'Scheduler'], [/^agent:/, 'Orchestrator'],
   [/^(memory|session|intention|contradiction|preference|evidence|capture|transcript):/, 'MCP desk'],
 ];
 const BAD = /(failed|fail|timeout|error)/; // a human 'rejected' or a dissent is a normal outcome, not an error

@@ -16,6 +16,7 @@ from arq.connections import RedisSettings
 
 from life_graph.config import settings
 from life_graph.workers import job_codec
+from life_graph.workers.live_events import subscribe_live_events, with_heartbeat
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +135,10 @@ class WorkerSettings:
             await init_redis()
         except Exception:
             logger.warning("Redis not available in worker", exc_info=True)
+
+        # Jobs, watchers and briefs run HERE: send their events to the API's
+        # sockets, or every connected client sees an idle worker.
+        subscribe_live_events()
 
         # The poller lives here rather than in the API process on purpose: the
         # API may run several workers behind a reloader, and each one would open
@@ -649,6 +654,8 @@ class WorkerSettings:
     if not settings.worker_cron_enabled:
         # A development copy beside the owner's daily one (config.worker_cron_enabled).
         cron_jobs = []
+    # Each job says when it finished or failed (workers/live_events.py).
+    cron_jobs = list(map(with_heartbeat, cron_jobs))
 
     # Worker config
     max_jobs = 5

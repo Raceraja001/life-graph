@@ -10,7 +10,7 @@ What it sets up is what a dispatch needs in-process, and nothing else:
 - the agent tools and drivers (LocalDriver runs the tool registry in-process);
 - the event handlers whose events a dispatch emits HERE: the approval-filed
   notifications (push/Telegram) and the trajectory recorder (driver:steps);
-- Redis, best-effort.
+- Redis, best-effort, and through it the live feed (workers/live_events.py).
 
 Then: take the runner lock (wait for it while another process has it — a
 second worker is a hot standby, never a second runner), recover what the last
@@ -27,6 +27,7 @@ import signal
 
 from life_graph.config import settings
 from life_graph.services.dev.deploy.watch import DeployLoop
+from life_graph.workers.live_events import subscribe_live_events
 
 logger = logging.getLogger("life_graph.workers.dev_runner")
 
@@ -66,6 +67,8 @@ async def _prepare_process() -> None:
         trajectory_recorder.subscribe()
     except Exception:
         logger.warning("Trajectory recorder not available in the worker", exc_info=True)
+    # The coding agents run HERE: send what they do to the API's live feed.
+    subscribe_live_events()
 
 
 async def _acquire_lock(stop: asyncio.Event):

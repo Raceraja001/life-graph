@@ -95,8 +95,8 @@ async def test_only_allowlisted_types_go_to_everyone(sockets, monkeypatch):
     assert len(globex.sent) == 1
 
 
-def test_no_event_type_is_global_today():
-    assert frozenset() == ws.GLOBAL_EVENT_TYPES
+def test_only_the_worker_heartbeat_is_global():
+    assert frozenset({"worker:job:completed", "worker:job:failed"}) == ws.GLOBAL_EVENT_TYPES
 
 
 @pytest.mark.asyncio
