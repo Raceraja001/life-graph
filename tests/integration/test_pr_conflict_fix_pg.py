@@ -1,0 +1,248 @@
+"""The clash fix against a real database (docs/specs/pr-conflict-fix.md): a finished
+task without a kept worktree is found, queued, claimed as unattended work, and put
+back when its fix fails. Git and GitHub are stand-ins; the rows are real."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import select
+
+import life_graph.drivers.dispatcher as disp
+from life_graph.config import settings
+from life_graph.drivers.dispatcher import TaskDispatcher
+from life_graph.models.db import AgentTask, Approval, Project, PrWatch
+from life_graph.services.approvals import ApprovalService
+from life_graph.services.dev import conflict_fix, conflict_rows, pr_watch
+from life_graph.services.dev import tasks as dev_tasks
+from life_graph.services.dev.pr_agent_review import PRAgentReviewer
+from life_graph.services.dev.second_opinion import ReviewVerdict
+from life_graph.services.dev.verifiers import VerifierResult
+from life_graph.storage.database import async_session
+from tests.integration.conftest import skip_on_db_error
+from tests.unit.test_pr_conflict_fix import Agent, both_add_tests, git, keep_both
+
+HEAD, BASE = "a" * 40, "b" * 40
+
+
+def _finished(tenant: str, project: str, minutes: int = 0) -> tuple[AgentTask, list[Approval]]:
+    task_id = uuid.uuid4()
+    url = f"https://github.com/raja/app/pull/{3 + minutes}"
+    payload = {"pr_url": url, "branch": f"lg/task-{str(task_id)[:8]}", "head_commit": HEAD,
+               "base_branch": "main", "repo_path": "/x", "task_id": str(task_id)}  # fmt: skip
+    task = AgentTask(
+        id=task_id, tenant_id=tenant, agent_name="dev", task_name="t", title="t", status="completed",
+        instructions="Add renewals", assigned_agent="nobody-local", task_type="code_change",
+        properties={"kind": "dev_task", "project_name": project, "run_mode": "queue",
+                    "start_now": True, "interactive": True},
+        result={"success": True, "output": "did it"}, completed_at=datetime.now(UTC),
+        status_history=[],
+    )  # fmt: skip
+    old = datetime.now(UTC) - timedelta(hours=1)
+    return task, [
+        Approval(tenant_id=tenant, kind="driver_pr", title="Open PR", status="approved",
+                 source="driver", source_ref=str(task_id), payload=payload, created_at=old),
+        Approval(tenant_id=tenant, kind="driver_merge", title="Merge PR #3", status="pending",
+                 source="driver_merge", source_ref=str(task_id), payload=dict(payload),
+                 created_at=old + timedelta(minutes=1)),
+    ]  # fmt: skip
+
+
+class _Gh:
+    async def pr_view(self, *_a):
+        return {"state": "OPEN", "mergeable": "CONFLICTING", "headRefOid": HEAD}
+
+    async def inline_comments(self, *_a):
+        return []
+
+
+@pytest.mark.asyncio
+@skip_on_db_error
+async def test_found_queued_and_put_back(monkeypatch):
+    tenant = f"clash_{uuid.uuid4().hex[:8]}"
+    monkeypatch.setattr(settings, "driver_conflict_fix_enabled", True)
+    monkeypatch.setattr(settings, "driver_pr_feedback_enabled", False)
+    told: list[str] = []
+
+    async def base(_payload):
+        return BASE
+
+    async def notify(_row, reason):
+        told.append(reason)
+
+    async def quiet(*_a, **_k):
+        return None
+
+    async def open_gate(*_a, **_k):
+        return []
+
+    monkeypatch.setattr(conflict_fix, "newest_base", base)
+    monkeypatch.setattr(conflict_fix, "notify_runner", quiet)
+    monkeypatch.setattr(pr_watch, "_notify_needs_you", notify)
+
+    mine, approvals = _finished(tenant, "sdlc-check")
+    other, other_approvals = _finished(tenant, "life-graph", minutes=5)
+    async with async_session() as s:
+        s.add_all([mine, other])
+        await s.flush()
+        s.add_all([*approvals, *other_approvals])
+        await s.commit()
+    task_id = mine.id
+
+    async def poll():
+        return await pr_watch.poll(
+            async_session, force=True, tenant_id=tenant, gh=_Gh(), gate=open_gate
+        )
+
+    out = await poll()
+    assert out["discovered"] == 1 and out["outcomes"] == {"fixing": 1}  # only sdlc-check
+
+    async with async_session() as s:
+        task = await s.get(AgentTask, task_id)
+        assert task.status == "queued" and task.properties["conflict_request"]["head"] == HEAD
+        assert task.properties["interactive"] is False and "start_now" not in task.properties
+        merge = (await s.execute(select(Approval).where(
+            Approval.source_ref == str(task_id), Approval.kind == "driver_merge",
+        ))).scalar_one()  # fmt: skip
+        assert merge.payload["clash"]["state"] == "fixing" and merge.status == "pending"
+        listed = await dev_tasks.get_dev_task(s, tenant, str(task_id))
+        assert listed["stage"] == "awaiting_merge"
+    assert (await poll())["outcomes"] == {"in_flight": 1}
+
+    failed = {"metadata": {"conflict": {"outcome": "failed", "reason": "a test was lost"}}}
+    await conflict_rows.finish(async_session, task_id, "x", failed)
+    assert (await poll())["outcomes"] == {"fixing": 1}
+    # A restart in the middle: the fix again, never the task from the start.
+    async with async_session() as s:
+        task = await s.get(AgentTask, task_id)
+        assert conflict_rows.recover(task)
+        await s.commit()
+    await conflict_rows.finish(async_session, task_id, "x", failed)
+    assert (await poll())["outcomes"] == {"needs_you": 1}
+    assert len(told) == 1 and "a test was lost" in told[0]
+
+    async with async_session() as s:
+        task = await s.get(AgentTask, task_id)
+        assert task.status == "completed" and task.result["output"] == "did it"
+        assert task.properties["interactive"] is True and task.properties["start_now"] is True
+        assert "conflict_request" not in task.properties
+        watch = (await s.execute(select(PrWatch).where(PrWatch.task_id == task_id))).scalar_one()
+        assert watch.state == "needs_you" and watch.notified_at is not None
+
+
+@pytest.mark.asyncio
+@skip_on_db_error
+async def test_the_whole_run_from_the_runner_to_the_update_approval(monkeypatch, tmp_path):
+    """Only the agent, the checks and the reviewer are stand-ins; git and rows are real."""
+    tenant = f"clash_{uuid.uuid4().hex[:8]}"
+    repo = both_add_tests(tmp_path)
+    task, approvals = _finished(tenant, "sdlc-check")
+    repo_id = uuid.uuid4()
+    branch = f"lg/task-{str(task.id)[:8]}"
+    git(repo.work, "branch", branch, repo.head)
+    task.project_id = repo_id
+    for a in approvals:
+        a.payload = {**a.payload, "branch": branch, "head_commit": repo.head,
+                     "repo_path": str(repo.work), "project_id": str(repo_id)}  # fmt: skip
+    agent = Agent(lambda w: keep_both(w / "tests/test_desk.py"))
+
+    async def pick(*_a, **_k):
+        return agent
+
+    async def chain(names, *_a):
+        return [VerifierResult(n, True, {}) for n in names]
+
+    async def quiet(*_a, **_k):
+        return None
+
+    async def reviewed(*_a, **_k):
+        return ReviewVerdict.approve()
+
+    monkeypatch.setattr(TaskDispatcher, "_select_driver", pick)
+    monkeypatch.setattr(TaskDispatcher, "_draft_pr_description", quiet)
+    monkeypatch.setattr(disp.verifier_chain, "run_chain", chain)
+    monkeypatch.setattr(PRAgentReviewer, "review", reviewed)
+    monkeypatch.setattr(conflict_fix, "notify_runner", quiet)
+
+    async with async_session() as s:
+        s.add(Project(id=repo_id, tenant_id=tenant, name="sdlc-check", path=str(repo.work),
+                      scan_metadata={"base_branch": "main", "pr_mode": "github"}))  # fmt: skip
+        await s.flush()
+        s.add(task)
+        await s.flush()
+        s.add_all(approvals)
+        await s.commit()
+        assert await conflict_fix.request_fix(s, task, approvals[0].payload, 1) is None
+        task.status = "running"
+        await s.commit()
+    await dev_tasks.run_claimed(async_session, task)
+
+    async with async_session() as s:
+        row = await s.get(AgentTask, task.id)
+        assert row.properties["conflict_fix"]["outcome"] == "fixed", row.properties["conflict_fix"]
+        assert row.status == "completed" and "conflict_request" not in row.properties
+        assert row.result["metadata"]["landed_branch"] == branch
+        found = {(a.kind, a.status): a for a in (await s.execute(
+            select(Approval).where(Approval.source_ref == str(task.id)))).scalars()}  # fmt: skip
+        assert set(found) == {("driver_pr", "approved"), ("driver_merge", "rejected"),
+                              ("driver_pr", "pending")}  # fmt: skip
+        update = found["driver_pr", "pending"]
+        assert update.title.startswith("Update PR #3: Add renewals")
+        assert update.payload["head_commit"] == git(repo.work, "rev-parse", branch)
+        assert update.payload["base_commit"] == repo.base
+        assert update.payload["change"]["files"] == ["renew.py", "tests/test_desk.py"]
+        assert update.payload["continuation"]["kind"] == "conflict_fix"
+        stage = (await dev_tasks.get_dev_task(s, tenant, str(task.id)))["stage"]
+        assert stage == "awaiting_pr"
+    assert git(repo.origin, "branch", "--list", branch) == ""  # nothing pushed
+
+    # The owner approves: the same PR is updated, and a second merge approval follows.
+    async def opened(payload):
+        assert payload["head_commit"] == git(repo.work, "rev-parse", branch)
+        return {"pr_url": approvals[0].payload["pr_url"], "existing": True}
+
+    monkeypatch.setattr("life_graph.services.dev.github_pr.open_pull_request", opened)
+    async with async_session() as s:
+        update = await s.get(Approval, update.id)
+        await ApprovalService(s)._apply_driver_pr(update, True)
+        update.status = "approved"
+        await s.commit()
+        merge = (await s.execute(select(Approval).where(
+            Approval.source_ref == str(task.id), Approval.kind == "driver_merge",
+            Approval.status == "pending"))).scalar_one()  # fmt: skip
+        assert merge.payload["head_commit"] == update.payload["head_commit"]
+        assert "clash" not in merge.payload
+        stage = (await dev_tasks.get_dev_task(s, tenant, str(task.id)))["stage"]
+        assert stage == "awaiting_merge"
+
+    async def gh(*_args):
+        return 0, '{"state": "OPEN"}'
+
+    monkeypatch.setattr("life_graph.services.dev.outcomes._gh", gh)
+
+    # Merged: the PR counts once, though two approvals pushed to it.
+    from sqlalchemy import func
+
+    from life_graph.autonomy.models import TrustScore
+    from life_graph.services.dev import outcomes
+
+    async with async_session() as s:
+        merge = await s.get(Approval, merge.id)
+        merge.status = "approved"
+        assert await outcomes.DevOutcomeRecorder.handle(s, str(merge.id)) == "merged"
+        rows = (await s.scalars(select(Approval).where(
+            Approval.source_ref == str(task.id), Approval.kind == "driver_pr")
+            .order_by(Approval.created_at))).all()  # fmt: skip
+        assert [r.payload["outcome"] for r in rows] == ["merged", "merged"]
+        for r in rows:
+            assert not await outcomes.record_outcome(s, r, "merged", source="github")
+        old = await outcomes.sync_pr(s, rows[0], "owner")
+        assert old == {"skipped": "updated since"}  # so its comments are read once too
+        score = await s.scalar(select(func.sum(TrustScore.total_successes)).where(
+            TrustScore.tenant_id == tenant, TrustScore.agent_id == rows[1].payload["driver"],
+            TrustScore.action_type == outcomes.ACTION_TYPE))  # fmt: skip
+        assert score == 1
+        await s.commit()
+        assert (await dev_tasks.get_dev_task(s, tenant, str(task.id)))["stage"] == "merged"

@@ -603,7 +603,7 @@ class ApprovalFilingMixin:
         """Add the ``driver_pr`` approval, or update a continuation's pending one."""
 
         title_prefix, title_line = title
-        pending = None
+        pending, source = None, "driver"
         if continuation:
             pending, title_prefix, detail = await self._continuation_fields(
                 session, tenant_id, task_id, continuation, payload, verified, detail,
@@ -614,18 +614,39 @@ class ApprovalFilingMixin:
             pending.detail = detail
             pending.payload = payload
             return pending
+        if continuation:
+            source = await self._round_source(session, tenant_id, task_id)
         appr = Approval(
             tenant_id=tenant_id,
             kind="driver_pr",
             title=f"{title_prefix}: {title_line[:100]}",
             detail=detail,
-            source="driver",
+            source=source,
             source_ref=str(task_id),
             payload=payload,
         )
         async with session.begin_nested():
             session.add(appr)
         return appr
+
+    @staticmethod
+    async def _round_source(session: AsyncSession, tenant_id: str, task_id: str) -> str:
+        """The ``source`` of a task's next ``driver_pr``: ``driver``, then ``driver:2``...
+
+        ``uq_approvals_source_ref`` allows one row per source and task, so a
+        second approval of the same task needs its own source name. Its merge
+        approval follows it (``driver_merge:2``, services/approvals.py).
+        """
+        from sqlalchemy import func, select
+
+        filed = await session.scalar(
+            select(func.count()).where(
+                Approval.tenant_id == tenant_id,
+                Approval.source_ref == str(task_id),
+                Approval.kind == "driver_pr",
+            )
+        )
+        return f"driver:{filed + 1}" if filed else "driver"
 
     async def _continuation_fields(
         self,

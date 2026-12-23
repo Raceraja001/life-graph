@@ -1163,8 +1163,8 @@ def serialize(task: AgentTask, approvals: list[Approval]) -> dict[str, Any]:
     result = task.result or {}
     metadata = result.get("metadata") or {}
     props = task.properties or {}
-    pr = next((a for a in approvals if a.kind == "driver_pr"), None)
-    merge = next((a for a in approvals if a.kind == "driver_merge"), None)
+    newest = {a.kind: a for a in sorted(approvals, key=_created_key)}  # one per round
+    pr, merge = newest.get("driver_pr"), newest.get("driver_merge")
     return {
         "id": str(task.id),
         "title": task.title,

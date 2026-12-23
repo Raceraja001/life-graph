@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import shutil
 import subprocess
 import sys
@@ -352,6 +353,8 @@ async def run_one(engine: str, name: str, project: Path) -> dict:
         return {"engine": engine, "case": name, "wanted": case["want"], "outcome": got["outcome"],
                 "reason": got.get("reason"), "approval": bool(filed), "right": right,
                 "seconds": seconds, "review": (result.metadata or {}).get("second_opinion_status"),
+                "said": (result.output or "")[-1500:],
+                "failures": (result.metadata or {}).get("verification_failures"),
                 "diff": (filed[0]["continuation"]["diff"] if filed else None),
                 "model": (result.metadata or {}).get("model") or model}  # fmt: skip
     except Exception as exc:  # noqa: BLE001 — one crash is one failed run
@@ -398,13 +401,22 @@ async def main() -> int:
     p.add_argument("--jobs", type=int, default=1, help="runs at once (1 for a local model)")
     p.add_argument("--check-cases", action="store_true")
     p.add_argument("--out", type=Path)
+    p.add_argument("-v", "--verbose", action="store_true")
     a = p.parse_args()
+    if a.verbose:
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     if a.check_cases:
         await check_cases(a.project)
         return 0
     from life_graph.config import settings
 
     settings.driver_second_opinion_enabled = True
+    # Its own runtime label, so a live worker's sweep leaves these containers alone.
+    settings.edition = (settings.edition or "") + "-script"
+    import life_graph.tools.code  # noqa: F401  registers the code_* tools
+    from life_graph.services.dev import task_events
+
+    task_events.emit = lambda *_a, **_k: None  # no database here
     gate = asyncio.Semaphore(a.jobs)
 
     async def bounded(engine: str, name: str) -> dict:

@@ -63,7 +63,8 @@ def brief(worktree: Path, prep: MergePrep, instruction: str) -> str:
     lines = [
         "Two changes were made at the same time and touch the same lines. One is already in the "
         "project. The other is the task quoted at the end; it is finished and is in this working "
-        "tree too. Git could not combine them in the files below. Combine them.",
+        "tree too. Git could not combine them in the files below. Combine them: edit these files "
+        "now, with your editing tools. An answer that only describes the change does nothing.",
         "",
         "Files to fix (edit ONLY these files):",
     ]
@@ -97,6 +98,8 @@ def brief(worktree: Path, prep: MergePrep, instruction: str) -> str:
         "- Where one side renamed something, use the new name everywhere in these files.",
         "- Keep every test of both sides.",
         "- Remove every line starting with <<<<<<<, |||||||, ======= or >>>>>>>.",
+        "- Read the file first, then replace each block from its <<<<<<< line up to and including "
+        "its >>>>>>> line.",
         "- Change nothing else. Do not run git. Do not redo the task. When it is done, stop.",
     ]
     excerpt = _excerpts(worktree, prep)
