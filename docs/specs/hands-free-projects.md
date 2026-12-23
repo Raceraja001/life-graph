@@ -33,6 +33,10 @@ one alone, and a clash fix always waited. For a project the owner names, that wa
 - AC-10: In such a project the base branch, test command and sandbox settings are the owner's to
   change, as with `auto_merge` on (kernel/project_registry.py).
 
+- AC-11: `tests_pass`, `diff_coverage` and `change_explained` always run there, whatever the project's
+  settings say (drivers/verify_chain.py). In a Bun project `diff_coverage` measures TypeScript with
+  the whole suite (services/dev/bun_coverage.py).
+
 AC-5 looks at words in the diff, so it is a second net and not a proof. That is why this is for
 projects where a wrong merge is cheap and can be reverted.
 

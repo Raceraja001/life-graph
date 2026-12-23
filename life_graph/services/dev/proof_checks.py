@@ -6,7 +6,8 @@ mechanical:
 
 * ``diff_coverage`` — every changed line of production code must be run by
   a test (coverage.py in the sandbox, over the tests that import the changed
-  modules). Untested lines are unproven lines.
+  modules; in a Bun project also ``bun test --coverage`` over the whole suite,
+  services/dev/bun_coverage.py). Untested lines are unproven lines.
 * ``tests_catch_mutants`` — the functions a changed test file targets are
   mutated (``==`` to ``!=``, ``and`` to ``or``, returns to ``None``, ...)
   and the tests must fail for most mutants. A test that still passes when
@@ -33,7 +34,7 @@ import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from life_graph.services.dev import sandbox, test_target
+from life_graph.services.dev import bun_coverage, sandbox, test_target
 from life_graph.services.dev.code_graph import mentioned_symbols
 from life_graph.services.dev.verifiers import (
     _HARDENED_GIT,
@@ -287,8 +288,19 @@ async def diff_coverage(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
     if not prod:
         return True, {"note": "no production code changed"}
     py = [f for f in prod if f.endswith(".py")]
+    js = [f for f in prod if bun_coverage.is_code(f)] if sandbox.bun_toolchain(ctx) else []
+    if js:
+        floor = float(ctx.get("diff_coverage_min") or DIFF_COVERAGE_MIN)
+        lines = {rel: changed_lines(workdir, rel) for rel in js}
+        ok, evidence = await bun_coverage.measure(workdir, ctx, lines, floor)
+        if not ok or not py:
+            return ok, evidence
     if not py:
-        return None, {"note": f"coverage is measured for Python only: {', '.join(prod[:5])}"}
+        return None, {"note": f"coverage is not measured for: {', '.join(prod[:5])}"}
+    return await _python_coverage(workdir, ctx, py)
+
+
+async def _python_coverage(workdir: Path, ctx: dict, py: list[str]) -> tuple[bool | None, dict]:
     tests = related_tests(workdir, py, ctx)
     hint = (
         "Add or extend unit tests that run the lines you changed, so the change is "

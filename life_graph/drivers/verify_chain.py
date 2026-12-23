@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from life_graph.config import settings
 from life_graph.drivers.endpoints import is_local_endpoint, qwen_code_api_base
-from life_graph.services.dev import ui_recipe
-from life_graph.services.dev.change_policy import classify
+from life_graph.services.dev import hands_free, ui_recipe
+from life_graph.services.dev.change_policy import CODE_PROOF_CHECKS, classify
 from life_graph.services.dev.quality.config import GATES, from_registry
 from life_graph.services.dev.verifiers import DiffUnavailableError, _changed_files
 
@@ -114,7 +114,9 @@ def runs_on_local_model(driver_name: str, persona_model: str | None) -> bool:
     return all(_is_local_model(m) for m in models if m)
 
 
-def _with_required_checks(chain: list[str], project_context: dict) -> list[str]:
+def _with_required_checks(
+    chain: list[str], project_context: dict, project_id: object = None
+) -> list[str]:
     """Append the project's required checks (e.g. tests_pass), plus the
     always-on checks, that *chain* lacks.
 
@@ -124,6 +126,9 @@ def _with_required_checks(chain: list[str], project_context: dict) -> list[str]:
     """
     required = [
         *(project_context.get("required_checks") or []),
+        # What change_policy.auto_gate asks of code that lands without a person: there
+        # it would otherwise never land, for want of a setting.
+        *(("tests_pass", *CODE_PROOF_CHECKS) if hands_free.on(project_id) else ()),
         *_ALWAYS_ON_CHECKS,
         *quality_checks(project_context),
     ]
