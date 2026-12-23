@@ -224,25 +224,7 @@ class BriefComposer:
                 memory_lines.append(map_week)
         approvals_line = await self._approvals_line(tenant_id, now)
 
-        if not (
-            held
-            or question_data
-            or capture_summary["total"]
-            or watcher_summary
-            or big_decisions
-            or decision_revisits
-            or connector_sections
-            or assistant_lines
-            or night_shift
-            or tech_watch
-            or money_week
-            or memory_lines
-            or approvals_line
-        ):
-            logger.info("No brief content for tenant %s — staying silent", tenant_id)
-            return None
-
-        body = self._format_body(
+        core = self._format_body(
             held,
             question_data,
             capture_summary,
@@ -250,38 +232,20 @@ class BriefComposer:
             big_decisions,
             decision_revisits=decision_revisits,
         )
-        if money_week:
-            # Categories and percentages only: this body leaves the machine.
-            body = "\n".join(
-                ["## Money this week", *[f"- {x}" for x in money_week], "", body]
-            ).strip()
-        if tech_watch:
-            # Public pages about public releases: fine to leave the machine.
-            body = "\n".join(["## Tech watch", *tech_watch, "", body]).strip()
-        if night_shift:
-            # Code work, not personal data: fine to leave the machine.
-            shift = [
-                "## Night shift",
-                f"- {night_shift[0]}",
-                *[f"  - {x}" for x in night_shift[1:]],
-            ]
-            body = "\n".join([*shift, "", body]).strip()
-        if memory_lines:
-            # Counts only (yield per surface, review queue): this body leaves
-            # the machine.
-            body = "\n".join(["## Memory", *[f"- {x}" for x in memory_lines], "", body]).strip()
-        if assistant_lines:
-            # Kinds, dates and percentages only: this body leaves the machine.
-            coming = ["## Coming up", *[f"- {line}" for line in assistant_lines], ""]
-            body = "\n".join([*coming, body]).strip()
-        if approvals_line:
-            # Kinds, counts and an age only: this body leaves the machine.
-            body = "\n".join(["## Waiting for you", f"- {approvals_line}", "", body]).strip()
-        if connector_sections and connector_sections["external"]["text"]:
-            # The stored body is what Telegram and Web Push send off the
-            # machine, so it carries the cloud rendering; the dashboard reads
-            # the full local rendering from the metadata below.
-            body = f"{connector_sections['external']['text']}\n\n{body}".strip()
+        sections = self._extra_sections(
+            connector_sections,
+            money_week,
+            tech_watch,
+            night_shift,
+            memory_lines,
+            assistant_lines,
+            approvals_line,
+        )
+        if not sections and not core:
+            logger.info("No brief content for tenant %s — staying silent", tenant_id)
+            return None
+
+        body = self._render_body(sections, core)
         title = f"Daily Brief — {now.date().isoformat()}"
         evidence = build_brief_evidence(
             held=held,
@@ -295,6 +259,38 @@ class BriefComposer:
             decision_revisits=decision_revisits,
         )
 
+        logger.info(
+            "Composed brief for %s: %d questions, %d held notifications",
+            tenant_id,
+            len(question_data),
+            len(held),
+        )
+        return await self._store_brief(
+            tenant_id,
+            title,
+            body,
+            {
+                "kind": BRIEF_KIND,
+                "questions": question_data,
+                "held_notification_ids": [h["id"] for h in held],
+                "capture_summary": capture_summary,
+                "watcher_summary": watcher_summary,
+                "big_decisions": big_decisions,
+                "decision_revisits": decision_revisits,
+                "connectors": connector_sections["local"] if connector_sections else None,
+                "evidence": evidence,
+            },
+        )
+
+    async def _store_brief(
+        self,
+        tenant_id: str,
+        title: str,
+        body: str,
+        metadata: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Persist the brief as a Notification, announce it, and return the
+        result payload."""
         async with self._session_factory() as session:
             notif = Notification(
                 id=uuid.uuid4(),
@@ -303,17 +299,7 @@ class BriefComposer:
                 channel="terminal",
                 title=title,
                 body=body,
-                extra_metadata={
-                    "kind": BRIEF_KIND,
-                    "questions": question_data,
-                    "held_notification_ids": [h["id"] for h in held],
-                    "capture_summary": capture_summary,
-                    "watcher_summary": watcher_summary,
-                    "big_decisions": big_decisions,
-                    "decision_revisits": decision_revisits,
-                    "connectors": connector_sections["local"] if connector_sections else None,
-                    "evidence": evidence,
-                },
+                extra_metadata=metadata,
                 source_type="brief",
             )
             session.add(notif)
@@ -327,26 +313,74 @@ class BriefComposer:
                     "notification_id": notif_id,
                     "tenant_id": tenant_id,
                     "title": title,
-                    "questions": len(question_data),
-                    "held": len(held),
                 },
             )
 
-        logger.info(
-            "Composed brief for %s: %d questions, %d held notifications",
-            tenant_id,
-            len(question_data),
-            len(held),
-        )
         return {
             "id": notif_id,
             "title": title,
             "body": body,
-            "questions": question_data,
-            "evidence": evidence,
+            "questions": metadata.get("questions"),
+            "evidence": metadata.get("evidence"),
         }
 
     # ── Read ──────────────────────────────────────────────────
+
+    @staticmethod
+    def _extra_sections(
+        connector_sections: dict[str, dict[str, Any]] | None,
+        money_week: list[str],
+        tech_watch: list[str],
+        night_shift: list[str] | None,
+        memory_lines: list[str],
+        assistant_lines: list[str],
+        approvals_line: str | None,
+    ) -> list[tuple[str, list[str]]]:
+        """The optional sections around the core body, in delivery order.
+
+        Each new section is added here alone; the emptiness check and the
+        rendered body derive from the returned list.
+        """
+        sections: list[tuple[str, list[str]]] = []
+        if money_week:
+            # Categories and percentages only: this body leaves the machine.
+            sections.append(("Money this week", [f"- {x}" for x in money_week]))
+        if tech_watch:
+            # Public pages about public releases: fine to leave the machine.
+            sections.append(("Tech watch", list(tech_watch)))
+        if night_shift:
+            # Code work, not personal data: fine to leave the machine.
+            lines = [f"- {night_shift[0]}", *[f"  - {x}" for x in night_shift[1:]]]
+            sections.append(("Night shift", lines))
+        if memory_lines:
+            # Counts only (yield per surface, review queue): this body leaves
+            # the machine.
+            sections.append(("Memory", [f"- {x}" for x in memory_lines]))
+        if assistant_lines:
+            # Kinds, dates and percentages only: this body leaves the machine.
+            sections.append(("Coming up", [f"- {line}" for line in assistant_lines]))
+        if approvals_line:
+            # Kinds, counts and an age only: this body leaves the machine.
+            sections.append(("Waiting for you", [f"- {approvals_line}"]))
+        if connector_sections and connector_sections["external"]["text"]:
+            # The stored body is what Telegram and Web Push send off the
+            # machine, so it carries the cloud rendering; the dashboard reads
+            # the full local rendering from the metadata below.
+            sections.append(("", [connector_sections["external"]["text"]]))
+        return sections
+
+    @staticmethod
+    def _render_body(sections: list[tuple[str, list[str]]], core: str) -> str:
+        """Join the sections over the core body: each header gets a ``##``
+        heading, and a headerless section is raw text on top."""
+        out = core
+        for header, lines in sections:
+            block = "\n".join(lines)
+            if header:
+                out = f"## {header}\n{block}\n\n{out}".strip()
+            else:
+                out = f"{block}\n\n{out}".strip()
+        return out
 
     async def get_today(self, tenant_id: str) -> dict[str, Any] | None:
         """Latest composed brief from the last 48h (dashboard/CLI rendering)."""

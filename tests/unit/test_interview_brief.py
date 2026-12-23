@@ -79,3 +79,31 @@ class TestBriefFormatting:
         ]
         held.sort(key=lambda h: 0 if h["priority"] == "critical" else 1)
         assert held[0]["title"] == "Fire"
+
+    def test_extra_sections_render_around_the_core_body(self) -> None:
+        core = "## Questions for you\n- Is X still a goal?"
+        sections = BriefComposer._extra_sections(
+            connector_sections={"external": {"text": "Cloud rendering"}},
+            money_week=["Rent: 40% of income"],
+            tech_watch=["- FastAPI 2.0 released"],
+            night_shift=["3 commits shipped", "  - fix: retry logic"],
+            memory_lines=["Memory yield: 12 facts"],
+            assistant_lines=["Invoice due 2026-08-01"],
+            approvals_line="2 approvals pending (oldest 3d)",
+        )
+
+        body = BriefComposer._render_body(sections, core)
+
+        # Section order is preserved and each sits above the core body.
+        positions = [body.index(header) for header, _ in sections if header]
+        # Sections stack top-down: the last collected section sits on top.
+        assert positions == sorted(positions, reverse=True)
+        assert body.index("Cloud rendering") < body.index("## Money this week")
+        assert body.index("## Waiting for you") < body.index("## Questions for you")
+        # The exact line shapes the old inline blocks produced.
+        assert "- Rent: 40% of income" in body
+        assert "-   - fix: retry logic" in body
+        assert "- 2 approvals pending (oldest 3d)" in body
+
+    def test_no_content_sections_produce_no_sections(self) -> None:
+        assert BriefComposer._extra_sections(None, [], [], None, [], [], None) == []
