@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-23 16:45 UTC` from `master` @ `40ac27c`
+Generated `2026-12-23 18:29 UTC` from `master` @ `3df171b`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-23 16:45 UTC` from `master` @ `40ac27c`
 | Built-in personas | **16** |
 | Agent tools | **15** |
 | Scheduled jobs | **49** |
-| Config settings | **502** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8514** in 842 files |
+| Config settings | **505** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8552** in 844 files |
 | Dashboard pages | **23** |
-| Python | 741 files, 217,701 lines |
+| Python | 745 files, 219,240 lines |
 
 ---
 
@@ -1211,6 +1211,7 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 | `personal-context-intelligence` | Unclassified | — |
 | `personal-model-tuning` | Spec'd, not built | — |
 | `personal-roles` | Built | `life_graph/kernel/ambient.py` |
+| `pr-conflict-fix` | Unclassified | — |
 | `prompt-registry` | Built | `life_graph/self_improving/prompt_version_service.py` |
 | `pwa-mobile` | Built | `dashboard/app/(mobile)/m/page.tsx` |
 | `razorpay-upi` | Not this product | — |
@@ -1238,16 +1239,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 665 | 7385 |
-| `tests/integration/` | 176 | 1117 |
+| `tests/unit/` | 666 | 7420 |
+| `tests/integration/` | 177 | 1120 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **842** | **8514** |
+| **total** | **844** | **8552** |
 
 ---
 
 ## Configuration
 
-502 settings, all overridable by environment variable.
+505 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1522,6 +1523,9 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_PR_FEEDBACK_ON_FAILING_CHECKS` | `True` |
 | `LIFE_GRAPH_DRIVER_PR_FEEDBACK_ON_REVIEW_COMMENTS` | `True` |
 | `LIFE_GRAPH_DRIVER_PR_FEEDBACK_ON_CONFLICTS` | `True` |
+| `LIFE_GRAPH_DRIVER_CONFLICT_FIX_ENABLED` | `False` |
+| `LIFE_GRAPH_DRIVER_CONFLICT_FIX_PROJECTS` | `'sdlc-check'` |
+| `LIFE_GRAPH_DRIVER_CONFLICT_FIX_MAX_TRIES` | `2` |
 | `LIFE_GRAPH_DRIVER_ARENA_ENABLED` | `False` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_LADDER` | `''` |
