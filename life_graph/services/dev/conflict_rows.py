@@ -100,7 +100,7 @@ def close(task: AgentTask, outcome: dict[str, Any], result: dict[str, Any] | Non
     task.result = result if result is not None else (prior.get("result") or {})
     before = prior.get("completed_at")
     task.completed_at = now if fixed or not before else datetime.fromisoformat(before)
-    note = "clash fixed; waiting for your approval" if fixed else (
+    note = "clash fixed; see its approval" if fixed else (
         f"clash not fixed: {outcome.get('reason')}"
     )  # fmt: skip
     task.status_history = history(task, "completed", note[:300])

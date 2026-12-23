@@ -16,8 +16,12 @@ from __future__ import annotations
 import logging
 import shutil
 import tempfile
+import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import select
 
 from life_graph.core.events import EventType
 from life_graph.drivers import branch_merge
@@ -25,7 +29,10 @@ from life_graph.drivers.base import DriverResult
 from life_graph.drivers.branch_merge import MergeError, MergePrep
 from life_graph.drivers.dispatch_stats import _coerce_project_uuid
 from life_graph.drivers.workdir import remove_worktree, resolve_workdir, worktree_intact
-from life_graph.services.dev import task_events
+from life_graph.models.db import AgentTask, Approval, PrWatch
+from life_graph.services.dev import hands_free, task_events
+from life_graph.services.dev.autonomy_policy import with_policy_note
+from life_graph.services.dev.change_policy import review_if_unreviewed
 from life_graph.services.dev.github_pr import _git as github_git
 from life_graph.services.dev.quality import standards as quality_standards
 
@@ -139,6 +146,15 @@ def _why(run: _DispatchRun) -> str:
     return str((run.result.error if run.result else None) or "the run failed")[:250]
 
 
+# Goes at pushing one fix without the owner; after that its approval just waits.
+ALONE_TRIES = 2
+
+
+def _being_applied(appr: Approval) -> bool:
+    """Somebody's approve of this is running (services/approvals.py marks a dead one)."""
+    return ((appr.payload or {}).get("execution") or {}).get("state") == "started"
+
+
 class ConflictRunMixin:
     """:meth:`conflict_dispatch` -- the dispatcher half of the clash fix."""
 
@@ -182,7 +198,10 @@ class ConflictRunMixin:
             spec_first=False,
             acceptance_tests=acceptance_tests,
             timeout_seconds=timeout_seconds,
-            hold_auto=True,  # AC-3.4: nothing is pushed without the owner
+            # AC-3.4: nothing is pushed here. In a hands-free project land_alone does
+            # it, once the task's row says what this run made.
+            # _land_clash_fix holds every fix; until then this says if a check asked to.
+            hold_auto=not hands_free.on(project_id),
         )
         # Its own kind of continuation: same branch, same PR, one approval path.
         run.continuation_round = int(request.get("round") or 1)
@@ -336,9 +355,19 @@ class ConflictRunMixin:
             _failed(run, str(exc), _outcome(exc))
 
     async def _land_clash_fix(self, run: _DispatchRun, request: dict[str, Any]) -> None:
+        from life_graph.drivers.dispatcher import ui_needs_person
+
         prep, branch = run.conflict, str(request["branch"])
         diff = await branch_merge.fix_diff(run.worktree, prep)
         await self._record_risk_report(run)
+        # The pull request was one that may merge by itself, and no review step of
+        # this run asked for a person.
+        alone = (
+            bool(request.get("auto_merge"))
+            and not run.hold_auto
+            and not ui_needs_person(run.verify_chain, run.verifier_results)
+        )
+        run.hold_auto = True
         base_branch = str(request.get("base_branch") or "the base branch")
         commit = await branch_merge.land(
             run.worktree, prep, branch, f"Merge {base_branch} into {branch}", run.branch_tip
@@ -373,8 +402,119 @@ class ConflictRunMixin:
                 "deleted": [c.path for c in prep.clashes if c.kind == "deleted"],
                 "diff": diff[:MAX_DIFF_CHARS],
                 "truncated": len(diff) > MAX_DIFF_CHARS,
+                "alone": alone,
             },
         )
+
+    async def land_alone(self, session: Any, tenant_id: str, task_id: str) -> bool:
+        """Push and merge a clash fix without the owner (docs/specs/hands-free-projects.md).
+
+        Runs after conflict_rows.finish, so a crash here leaves a finished task with an
+        "Update PR" approval that can still be tapped, never a second fix on top of a
+        pushed one. True when the update was pushed.
+        """
+        task = await session.get(AgentTask, uuid.UUID(task_id))
+        if task is None or task.tenant_id != tenant_id or not hands_free.on(task.project_id):
+            return False
+        if ((task.properties or {}).get("conflict_fix") or {}).get("outcome") != "fixed":
+            return False
+        appr = (
+            await session.execute(
+                select(Approval)
+                .where(
+                    Approval.tenant_id == tenant_id,
+                    Approval.source_ref == task_id,
+                    Approval.kind == "driver_pr",
+                    Approval.status == "pending",
+                )
+                .order_by(Approval.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        payload = dict((appr.payload if appr is not None else None) or {})
+        fix = payload.get("continuation") or {}
+        if fix.get("kind") != "conflict_fix" or not fix.get("alone"):
+            return False
+        # Counted first: retry_alone tries again after a crash, but not for ever.
+        tries = int(fix.get("alone_tries") or 0) + 1
+        payload["continuation"] = {**fix, "alone_tries": tries}
+        appr.payload = payload
+        await session.commit()
+        reviewed = await review_if_unreviewed(payload, again=True)
+        # That took a while: the owner may have decided, or stopped the watch.
+        await session.refresh(appr, with_for_update=True)
+        if appr.status != "pending" or _being_applied(appr):
+            await session.rollback()
+            return False
+        watch = await session.scalar(
+            select(PrWatch.state).where(PrWatch.tenant_id == tenant_id, PrWatch.task_id == task.id)
+        )
+        if watch == "stopped":
+            why = "needs review: you stopped watching this pull request"
+            appr.payload = with_policy_note(payload, why)
+        elif reviewed is None and "second_opinion" not in (payload.get("change") or {}):
+            appr.payload = with_policy_note(
+                payload, "needs review: the second reviewer could not run"
+            )
+        else:
+            # The claim a person's approve takes (services/approvals.py): from its commit
+            # on, a tap is told "being applied" instead of being overwritten here.
+            now = datetime.now(UTC).isoformat()
+            claim = {"state": "started", "attempt_id": uuid.uuid4().hex, "attempt": tries,
+                     "started_at": now, "by": "auto: land_alone"}  # fmt: skip
+            appr.payload = {**(reviewed or payload), "auto_merge": True, "execution": claim}
+            await session.commit()
+            await self._auto_open_pr(
+                appr, str(payload.get("driver") or ""), task.project_id, session
+            )
+            done = {k: v for k, v in appr.payload.items() if k != "execution"}
+            if appr.status != "pending":
+                done["execution"] = {
+                    **claim, "state": "done", "finished_at": datetime.now(UTC).isoformat(),
+                }  # fmt: skip
+            appr.payload = done
+        opened = appr.status != "pending"
+        await session.commit()
+        if not opened:
+            await self._tell_waiting(appr)
+        return opened
+
+    async def _tell_waiting(self, appr: Approval) -> None:
+        await self._emit(
+            EventType.APPROVAL_FILED,
+            {"tenant_id": appr.tenant_id, "kind": "driver_pr", "approval_id": str(appr.id),
+             "title": appr.title, "detail": appr.detail},
+        )  # fmt: skip
+
+    async def retry_alone(self, session_factory: Any) -> int:
+        """Finish what an interrupted :meth:`land_alone` left undecided; how many it tried."""
+        before = datetime.now(UTC) - timedelta(minutes=30)
+        async with session_factory() as session:
+            rows = (
+                await session.execute(
+                    select(Approval).where(
+                        Approval.kind == "driver_pr",
+                        Approval.status == "pending",
+                        Approval.updated_at < before,
+                        Approval.payload["continuation"]["alone"].astext == "true",
+                    )
+                )
+            ).scalars()
+            found = rows.all()
+            tried = 0
+            for appr in found:
+                if (appr.payload.get("autonomy") or {}).get("policy_note") or _being_applied(appr):
+                    continue
+                if int(appr.payload["continuation"].get("alone_tries") or 0) >= ALONE_TRIES:
+                    why = f"it could not be pushed in {ALONE_TRIES} tries"
+                    appr.payload = with_policy_note(appr.payload, why)
+                    await session.commit()
+                    await self._tell_waiting(appr)
+                    continue
+                tried += 1
+                async with session_factory() as own:
+                    await self.land_alone(own, appr.tenant_id, appr.source_ref)
+        return tried
 
 
 class _GitMerge:

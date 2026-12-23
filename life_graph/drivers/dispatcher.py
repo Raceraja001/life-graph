@@ -98,8 +98,10 @@ from life_graph.drivers.workdir import (
     resolve_workdir,
     worktree_intact,
 )
+from life_graph.models.db import AgentTask, Approval, VerificationRun
 from life_graph.services.design import house_rules
 from life_graph.services.dev import (
+    hands_free,
     kept_diff,
     task_events,
     team_rungs,
@@ -1032,8 +1034,6 @@ class TaskDispatcher(
             return
         try:
             from sqlalchemy import select
-
-            from life_graph.models.db import AgentTask
 
             pk = uuid.UUID(str(run.task_id))
             async with self._session_factory() as session:
@@ -2059,11 +2059,39 @@ class TaskDispatcher(
             else None,
         )
 
+    @staticmethod
+    async def _was_held(run: _DispatchRun) -> bool:
+        """Whether a continued task is one a person was to decide about."""
+        from sqlalchemy import select
+
+        task = await run.session.get(AgentTask, uuid.UUID(run.task_id))
+        if task is None or task.tenant_id != run.tenant_id:
+            return True
+        if (task.properties or {}).get("arena_id"):
+            return True
+        payload = await run.session.scalar(
+            select(Approval.payload)
+            .where(
+                Approval.tenant_id == run.tenant_id,
+                Approval.source_ref == run.task_id,
+                Approval.kind == "driver_pr",
+            )
+            .order_by(Approval.created_at.desc())
+            .limit(1)
+        )
+        return payload is not None and not (payload or {}).get("auto_merge")
+
     async def _file_landed_approval(
         self, run: _DispatchRun, landed_branch: str, continuation: dict | None
     ) -> None:
         """File the ``driver_pr`` approval for a branch this run landed."""
         ctx = run.packet.project_context
+        # Not after a restart: whether this one was to be held (an arena racer, a
+        # team worker, a review stage) is not in what was saved.
+        resumed = (run.result.metadata or {}).get("resumed")
+        free = hands_free.on(run.project_uuid) and not resumed
+        if free and run.continuation_round and run.conflict is None:
+            free = not await self._was_held(run)
         await self._create_pr_approval(
             tenant_id=run.tenant_id,
             task_id=run.task_id,
@@ -2077,8 +2105,8 @@ class TaskDispatcher(
             session=run.session,
             verified=not run.unverifiable,
             unverifiable_checks=[r.verifier for r in run.unverifiable],
-            auto_open_pr=bool(ctx.get("auto_open_pr")) and not run.hold_auto,
-            auto_merge=bool(ctx.get("auto_merge"))
+            auto_open_pr=(bool(ctx.get("auto_open_pr")) or free) and not run.hold_auto,
+            auto_merge=(bool(ctx.get("auto_merge")) or free)
             and not run.hold_auto
             and not ui_needs_person(run.verify_chain, run.verifier_results),
             base_branch=ctx.get("base_branch") or None,
@@ -2530,8 +2558,6 @@ class TaskDispatcher(
                 source="verifier",
             )  # fmt: skip
         try:
-            from life_graph.models.db import AgentTask, VerificationRun
-
             pk = uuid.UUID(str(task_id))
             task_row = await session.get(AgentTask, pk)
             if task_row is None:

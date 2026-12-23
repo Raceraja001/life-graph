@@ -162,6 +162,22 @@ async def landed_diff(repo_path: str | Path, base_commit: str, head_commit: str)
     return out if code == 0 else ""
 
 
+async def base_moved(payload: dict[str, Any]) -> bool:
+    """Whether the PR's base branch has commits the change was not checked with.
+
+    True too when that cannot be found out.
+    """
+    repo, base = payload.get("repo_path") or "", payload.get("base_branch") or ""
+    if not repo or not base:
+        return True
+    ref = f"refs/remotes/origin/{base}"
+    code, _, _ = await _git(repo, "fetch", "--quiet", "origin", f"+refs/heads/{base}:{ref}")
+    if code != 0:
+        return True
+    code, newest, _ = await _git(repo, "rev-parse", f"{ref}^{{commit}}")
+    return code != 0 or newest.strip() != payload.get("base_commit")
+
+
 def _verification_line(payload: dict[str, Any]) -> str:
     checks = payload.get("checks") or []
     if payload.get("verified") is False:

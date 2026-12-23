@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 import life_graph.drivers.dispatcher as disp
 from life_graph.config import settings
@@ -272,6 +272,155 @@ async def test_the_whole_run_from_the_runner_to_the_update_approval(monkeypatch,
         assert score == 1
         await s.commit()
         assert (await dev_tasks.get_dev_task(s, tenant, str(task.id)))["stage"] == "merged"
+
+
+@pytest.mark.asyncio
+@skip_on_db_error
+@pytest.mark.parametrize("case", ["lands", "reviewer objects", "was held", "watch stopped",
+                                  "reviewer away", "newer code", "objected before",
+                                  "panel objects", "cut short", "owner rejects", "owner taps"])  # fmt: skip
+async def test_a_hands_free_project_updates_and_merges_by_itself(monkeypatch, tmp_path, case):
+    """docs/specs/hands-free-projects.md: no approval by a person, no earned trust."""
+    tenant = f"clash_{uuid.uuid4().hex[:8]}"
+    repo = both_add_tests(tmp_path)
+    task, approvals = _finished(tenant, "sdlc-check")
+    repo_id = uuid.uuid4()
+    branch = f"lg/task-{str(task.id)[:8]}"
+    git(repo.work, "branch", branch, repo.head)
+    task.project_id = repo_id
+    for a in approvals:
+        a.payload = {**a.payload, "branch": branch, "head_commit": repo.head,
+                     "repo_path": str(repo.work), "project_id": str(repo_id),
+                     "auto_merge": case != "was held"}  # fmt: skip
+        if case == "objected before":
+            a.payload = {**a.payload, "change": {"second_opinion": "second opinion: too risky"}}
+    agent = Agent(lambda w: keep_both(w / "tests/test_desk.py"))
+    calls: list[str] = []
+
+    async def pick(*_a, **_k):
+        return agent
+
+    async def chain(names, *_a):
+        return [VerifierResult(n, True, {}) for n in names]
+
+    async def quiet(*_a, **_k):
+        return None
+
+    async def reviewed(*_a, **_k):
+        return ReviewVerdict.approve()
+
+    async def second(*_a):
+        if case in ("owner rejects", "owner taps"):  # while the reviewer reads
+            async with async_session() as s:
+                mine = (await s.execute(select(Approval).where(
+                    Approval.source_ref == str(task.id), Approval.kind == "driver_pr",
+                    Approval.status == "pending"))).scalar_one()  # fmt: skip
+                if case == "owner rejects":
+                    mine.status = "rejected"
+                else:
+                    mine.payload = {**mine.payload, "execution": {"state": "started", "by": "me"}}
+                await s.commit()
+        return {
+            "reviewer objects": (False, "second opinion: wrong"),
+            "reviewer away": (False, "second-opinion review unavailable (Timeout)"),
+        }.get(case, (True, "second opinion: ok"))
+
+    async def moved(_payload):
+        return case == "newer code"
+
+    async def opened(payload):
+        assert payload["head_commit"] == git(repo.work, "rev-parse", branch)
+        calls.append("push")
+        return {"pr_url": approvals[0].payload["pr_url"], "existing": True}
+
+    async def merged(payload):
+        assert payload["head_commit"] == git(repo.work, "rev-parse", branch)
+        calls.append("merge")
+        return {"merged": True, "merge_commit": "c" * 40, "checks": 0}
+
+    monkeypatch.setattr(TaskDispatcher, "_select_driver", pick)
+    monkeypatch.setattr(TaskDispatcher, "_draft_pr_description", quiet)
+    monkeypatch.setattr(disp.verifier_chain, "run_chain", chain)
+    monkeypatch.setattr(PRAgentReviewer, "review", reviewed)
+    monkeypatch.setattr(conflict_fix, "notify_runner", quiet)
+    monkeypatch.setattr("life_graph.services.dev.change_policy.second_opinion", second)
+    monkeypatch.setattr("life_graph.services.dev.github_pr.open_pull_request", opened)
+    monkeypatch.setattr("life_graph.services.dev.github_pr.merge_pull_request", merged)
+    monkeypatch.setattr("life_graph.services.dev.github_pr.base_moved", moved)
+
+    async def panel(_self, run):
+        run.hold_auto = run.hold_auto or case == "panel objects"
+
+    monkeypatch.setattr(TaskDispatcher, "_record_risk_report", panel)
+    land_alone = TaskDispatcher.land_alone
+
+    async def crash(*_a):
+        raise RuntimeError("restarted")
+
+    if case == "cut short":
+        monkeypatch.setattr(TaskDispatcher, "land_alone", crash)
+    monkeypatch.setattr(settings, "driver_hands_free_projects", str(repo_id))
+
+    async with async_session() as s:
+        s.add(Project(id=repo_id, tenant_id=tenant, name="sdlc-check", path=str(repo.work),
+                      scan_metadata={"base_branch": "main", "pr_mode": "github", "required_checks":
+                                     ["tests_pass", "diff_coverage", "change_explained"]}))  # fmt: skip
+        await s.flush()
+        s.add(task)
+        await s.flush()
+        s.add_all(approvals)
+        await s.commit()
+        if case == "watch stopped":
+            s.add(PrWatch(id=uuid.uuid4(), tenant_id=tenant, task_id=task.id, state="stopped",
+                          pr_url=approvals[0].payload["pr_url"], rounds=0, seen=[], properties={},
+                          since=datetime.now(UTC)))  # fmt: skip
+        assert await conflict_fix.request_fix(s, task, approvals[0].payload, 1) is None
+        task.status = "running"
+        await s.commit()
+    await dev_tasks.run_claimed(async_session, task)
+
+    if case == "cut short":  # the 15-minute job finishes it, once it is not a run in progress
+        assert calls == []
+        monkeypatch.setattr(TaskDispatcher, "land_alone", land_alone)
+        dispatcher = TaskDispatcher(session_factory=async_session, event_bus=None)
+        await dispatcher.retry_alone(async_session)
+        assert calls == []
+        async with async_session() as s:
+            await s.execute(
+                update(Approval)
+                .where(Approval.source_ref == str(task.id), Approval.status == "pending")
+                .values(updated_at=datetime.now(UTC) - timedelta(hours=1))
+            )
+            await s.commit()
+        await dispatcher.retry_alone(async_session)
+
+    async with async_session() as s:
+        row = await s.get(AgentTask, task.id)
+        assert row.status == "completed" and row.properties["conflict_fix"]["outcome"] == "fixed"
+        rows = (await s.scalars(select(Approval).where(Approval.source_ref == str(task.id))
+                                .order_by(Approval.created_at))).all()  # fmt: skip
+        newest = {a.source: a for a in rows}
+        note = (newest["driver:2"].payload.get("autonomy") or {}).get("policy_note") or ""
+        if case == "newer code":  # updated, but not merged on code it was not checked with
+            assert calls == ["push"] and newest["driver_merge:2"].status == "pending"
+            assert "newer code" in newest["driver_merge:2"].payload["autonomy"]["policy_note"]
+            return
+        if case not in ("lands", "cut short"):
+            stays = "rejected" if case == "owner rejects" else "pending"
+            assert calls == [] and newest["driver:2"].status == stays
+            if case == "owner taps":
+                assert newest["driver:2"].payload["execution"]["by"] == "me"
+            why = {"reviewer objects": "wrong", "reviewer away": "could not run"}.get(case, "")
+            assert why in note
+            return
+        assert newest["driver:2"].payload["execution"]["state"] == "done"
+        assert "execution" not in newest["driver_merge:2"].payload
+        assert calls == ["push", "merge"], newest["driver:2"].payload.get("autonomy")
+        assert not [a for a in rows if a.status == "pending"]
+        for source in ("driver:2", "driver_merge:2"):
+            assert newest[source].status == "approved"
+            assert newest[source].resolved_by == "auto: trusted driver"
+            assert "hands-free project" in newest[source].resolution_note
 
 
 @pytest.mark.asyncio

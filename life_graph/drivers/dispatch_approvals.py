@@ -17,7 +17,7 @@ from life_graph.config import settings
 from life_graph.core.events import EventType
 from life_graph.drivers.plan_spec import _PLAN_SPEC_MAX_CHARS, _parse_tasks
 from life_graph.models.db import AgentTask, Approval
-from life_graph.services.dev import objection_override
+from life_graph.services.dev import hands_free, objection_override
 from life_graph.services.dev.autonomy_policy import with_policy_note
 from life_graph.services.dev.change_policy import describe_change, second_opinion
 from life_graph.services.dev.github_pr import _git
@@ -576,7 +576,8 @@ class ApprovalFilingMixin:
         # Only notify if it's actually still waiting on someone -- a driver
         # proven enough to earn auto_open_pr just resolved this above, and
         # "approval needed" for something already approved is a false alarm.
-        if appr.status == "pending":
+        # Nor while land_alone still has to decide about it (drivers/conflict_run.py).
+        if appr.status == "pending" and not (continuation or {}).get("alone"):
             await self._emit(
                 EventType.APPROVAL_FILED,
                 {
@@ -771,7 +772,7 @@ class ApprovalFilingMixin:
         approval pending, exactly as if auto-open were off.
         """
         from life_graph.services.approvals import ApprovalService
-        from life_graph.services.dev.change_policy import auto_gate
+        from life_graph.services.dev.change_policy import auto_gate, review_if_unreviewed
         from life_graph.services.dev.github_pr import PullRequestError, open_pull_request
         from life_graph.services.dev.local_merge import pr_mode
 
@@ -781,6 +782,10 @@ class ApprovalFilingMixin:
                 "Auto-open PR skipped for %s: local mode merges only on approval", driver_name
             )
             return
+        if hands_free.on(project_id):
+            # Tests and docs get no reviewer at landing; there one is a must.
+            await end_transaction(session)
+            appr.payload = await review_if_unreviewed(appr.payload or {}) or appr.payload
         allowed, why, _record = await auto_gate(session, appr.tenant_id, appr.payload or {})
         # The refusal is kept where the owner sees it (payload.autonomy.policy_note).
         appr.payload = with_policy_note(appr.payload, None if allowed else why)

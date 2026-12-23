@@ -38,6 +38,7 @@ from life_graph.drivers.execution_guard import recover_interrupted_dispatch
 from life_graph.models.db import AgentTask, Approval, VerificationRun
 from life_graph.services.dev import (
     conflict_rows,
+    hands_free,
     kept_diff,
     model_health,
     outcome_log,
@@ -517,8 +518,8 @@ async def _run(
         await session.commit()
 
     status, error, result_data = "failed", None, {}
+    dispatcher = TaskDispatcher(session_factory=session_factory, event_bus=event_bus)
     try:
-        dispatcher = TaskDispatcher(session_factory=session_factory, event_bus=event_bus)
         result = None
         if props.get("site"):
             # A website's step (services/dev/site): its own folder, checks and next step.
@@ -627,6 +628,11 @@ async def _run(
         await conflict_rows.finish(
             session_factory, pk, error, result_data, models_exhausted=_models_exhausted(error)
         )
+        try:
+            async with session_factory() as session:
+                await dispatcher.land_alone(session, tenant_id, task_id)
+        except Exception:  # its "Update PR" approval is still there for the owner
+            logger.warning("Task %s: clash fix not landed alone", task_id, exc_info=True)
         return
 
     # Every event of the run is written BEFORE the row says it is over: a
@@ -926,6 +932,7 @@ async def auto_merge_status(session: AsyncSession, tenant_id: str) -> list[dict[
                 "threshold": AUTO_PR_MERGE_RATE,
                 "auto_open_pr": bool(meta.get("auto_open_pr")),
                 "auto_merge": bool(meta.get("auto_merge")),
+                "hands_free": hands_free.on(project_id),
                 "earning_auto_merge": bool(
                     record["established"] and (record["merge_rate"] or 0) >= AUTO_PR_MERGE_RATE
                 ),

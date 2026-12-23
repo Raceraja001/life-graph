@@ -20,7 +20,7 @@ from sqlalchemy import select
 from life_graph.config import settings
 from life_graph.drivers.branch_merge import SHA_RE, MergeError, fetch_base, undo
 from life_graph.models.db import AgentTask, Approval
-from life_graph.services.dev import task_events
+from life_graph.services.dev import hands_free, task_events
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.github_pr import _BRANCH_RE, _PR_URL_RE
 from life_graph.services.dev.github_pr import _git as github_git
@@ -32,12 +32,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 FIXING = "Clashes with newer code. Life Graph is fixing it."
+RECHECKING = "Newer code landed. Life Graph checks this again together with it."
 
 
 def enabled_for(task: AgentTask) -> bool:
     """Whether a clash on this task's pull request is fixed by itself."""
     if not settings.driver_conflict_fix_enabled:
         return False
+    if hands_free.on(task.project_id):
+        return True  # nothing merges there on code it was not checked with
     names = {
         n.strip().lower() for n in settings.driver_conflict_fix_projects.split(",") if n.strip()
     }
@@ -51,6 +54,15 @@ async def newest_base(payload: dict[str, Any]) -> str:
     if not repo or not base:
         raise MergeError("the project's folder or base branch is not known")
     return await fetch_base(repo, base, github_git)
+
+
+def _was_free(payload: dict[str, Any]) -> bool:
+    """Whether this pull request could merge by itself; False: a person was to decide.
+
+    A reviewer who objected to it is not asked again until one says yes.
+    """
+    said = str((payload.get("change") or {}).get("second_opinion") or "second opinion: ok")
+    return bool(payload.get("auto_merge")) and said.startswith("second opinion: ok")
 
 
 def _request(task: AgentTask, payload: dict[str, Any], attempt: int) -> dict[str, Any]:
@@ -67,6 +79,7 @@ def _request(task: AgentTask, payload: dict[str, Any], attempt: int) -> dict[str
         "try": attempt,
         "round": int((props.get("conflict_fix") or {}).get("rounds") or 0) + 1,
         "kept_worktree": kept.get("worktree"),
+        "auto_merge": _was_free(payload),
         "requested_at": datetime.now(UTC).isoformat(),
         # What finish() puts back.
         "prior": {

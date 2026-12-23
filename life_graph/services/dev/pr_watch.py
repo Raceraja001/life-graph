@@ -50,7 +50,13 @@ from life_graph.core.events import EventType, event_bus
 from life_graph.drivers.branch_merge import MergeError
 from life_graph.drivers.registry import driver_registry
 from life_graph.models.db import AgentTask, Approval, PrWatch
-from life_graph.services.dev import conflict_fix, conflict_rows, flaky_ci, task_events
+from life_graph.services.dev import (
+    conflict_fix,
+    conflict_rows,
+    flaky_ci,
+    hands_free,
+    task_events,
+)
 from life_graph.services.dev import pr_feedback_signals as sig
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.automation_gate import blockers
@@ -513,11 +519,13 @@ async def _fix_clash(
     approvals: list[Approval],
     snapshot: sig.Snapshot,
 ) -> str:
-    """The PR clashes with newer code: start the fix, or say why not."""
+    """The PR clashes with newer code, or was not checked with it: fix it, or say why not."""
+    clash = snapshot.mergeable == "CONFLICTING"
+    what = "clashes with newer code" if clash else "has to be checked with newer code"
 
     async def give_up(reason: str) -> str:
         conflict_fix.show_on_merge(approvals, "needs_you", reason)
-        await _needs_you(row, f"it clashes with newer code. {reason}", rnd.now)
+        await _needs_you(row, f"it {what}. {reason}", rnd.now)
         return "needs_you"
 
     pr = _pr_approval(approvals)
@@ -549,7 +557,7 @@ async def _fix_clash(
             f"Life Graph waited {state['waits']} times and could not start: {last.get('reason')}."
         )
     if state.get("not_before") and rnd.now < datetime.fromisoformat(state["not_before"]):
-        why = f"Clashes with newer code. Life Graph tries again later: {last.get('reason')}"
+        why = f"{what.capitalize()}. Life Graph tries again later: {last.get('reason')}"
         conflict_fix.show_on_merge(approvals, "fixing", why)
         row.last_error = f"Waiting: {last.get('reason')}"[:300]
         return "blocked"
@@ -564,14 +572,30 @@ async def _fix_clash(
         row.last_error = f"Waiting: {why}"[:300]
         return "in_flight"
     row.state = "feeding_back"
-    row.last_feedback = "clashes with newer code"
+    row.last_feedback = what
     row.properties = {
         **(row.properties or {}), "conflict": {**state, "tries": tries, "running": True},
     }  # fmt: skip
-    conflict_fix.show_on_merge(approvals, "fixing")
-    _timeline(row, f"clash with newer code: fix {tries + 1} started", {"base": base})
+    conflict_fix.show_on_merge(
+        approvals, "fixing", conflict_fix.FIXING if clash else conflict_fix.RECHECKING
+    )
+    _timeline(row, f"{what}: try {tries + 1} started", {"base": base})
     rnd.queued = (row.tenant_id, str(task.id), tries + 1)
     return "fixing"
+
+
+def _untested_with_base(task: AgentTask, approvals: list[Approval]) -> bool:
+    """A hands-free merge that waits only because newer code landed after its checks.
+
+    The clash fix then merges that code in and runs the checks again, with no agent
+    when nothing clashes.
+    """
+    return hands_free.on(task.project_id) and any(
+        a.kind == "driver_merge" and a.status == "pending" and (a.payload or {}).get("auto_merge")
+        and ((a.payload or {}).get("autonomy") or {}).get("policy_note")
+        == f"needs review: {hands_free.STALE}"
+        for a in approvals
+    )  # fmt: skip
 
 
 async def _rerun_flaky(
@@ -661,7 +685,7 @@ async def _check(rnd: _Round, session: AsyncSession, row: PrWatch, force: bool) 
     if ended is not None or snapshot is None or ref is None:
         return ended or "stopped"
     if fixes:
-        if snapshot.mergeable == "CONFLICTING":
+        if snapshot.mergeable == "CONFLICTING" or _untested_with_base(task, approvals):
             return await _fix_clash(rnd, session, row, task, approvals, snapshot)
         if snapshot.mergeable == "MERGEABLE":
             conflict_fix.show_on_merge(approvals, None)

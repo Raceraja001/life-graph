@@ -55,7 +55,8 @@ BASELINE = {
     # lazily, like services/dev/task_events.py (no engine at import) (Phase 3b).
     # 57 -> 58: drivers/setup.py imports the qwen_code driver inside
     # register_default_drivers, like the six drivers before it (2026-12-21).
-    "drivers": 58,
+    # 58 -> 57: dispatcher.py imports its models at the top (hands-free projects).
+    "drivers": 57,
     "extraction": 10,
     "integrations": 25,
     "jobs": 5,
@@ -106,7 +107,9 @@ BASELINE = {
     # dev-automation notice handler inside its guarded try, like its siblings.
     # 105 -> 106 (Phase 4b): workers.tasks.poll_pr_feedback imports its service
     # inside the job, like every other job in that module.
-    "workers": 106,
+    # 106 -> 108: workers.tasks.sync_dev_task_prs builds a dispatcher for the hands-free
+    # retry inside the job, like the other jobs that dispatch.
+    "workers": 108,
 }
 
 
