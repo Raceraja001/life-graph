@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import datetime
 import json
+import math
 import re
 import subprocess
 import sys
@@ -20,7 +21,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PKG = ROOT / "life_graph"
 OUT = ROOT / "docs" / "world" / "v1" / "data.js"
+PLOTS_SEED = ROOT / "docs" / "world" / "plots.seed.json"
 SKIP_PARTS = {"__pycache__", "tests", "test", "static", "templates"}
+GONE_DAYS = 30  # how long a deleted file keeps its plot
 MAX_BUILDINGS = 64  # per district; the rest are folded into one "others" block
 
 # Real agents (people). Each is anchored to the file that implements it.
@@ -223,6 +226,81 @@ def district_of(p: Path) -> str:
     return rel[0] if len(rel) > 1 else "(root)"
 
 
+def load_plots() -> dict[str, dict]:
+    """Where every house stands: ``{district: {"cols", "rows", "added", "slots": {module: slot}, "gone"}}``.
+
+    The committed file is the town as first built; the copy next to data.js (not committed) adds what later
+    nights brought. Losing that copy moves only the houses it added.
+    """
+    for f in (OUT.with_name("plots.json"), PLOTS_SEED):
+        try:
+            plots = json.loads(f.read_text())
+            if isinstance(plots, dict) and all(
+                isinstance(p["slots"], dict)
+                and isinstance(p["gone"], dict)
+                and p["added"] >= 0
+                and p["cols"] * p["rows"] > 0
+                for p in plots.values()
+            ):
+                return plots
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return {}
+
+
+def settle(
+    plots: dict[str, dict], d: str, ms: list[str], today: str = "", new_town: bool = False
+) -> tuple[list[str], list[str]]:
+    """Split a district's files (largest first) into houses and the shared barn, and give each a plot for good.
+
+    A district never changes its size, so nothing in the town ever moves. When it is full, new files go to
+    the barn. A deleted file's plot stays reserved for GONE_DAYS (it may only be missing for a night).
+    """
+    today = today or datetime.date.today().isoformat()
+    barn = f"{d}.*"
+    if d not in plots:
+        n = min(len(ms), MAX_BUILDINGS + 1)
+        cols = max(2, math.ceil(math.sqrt(n * 1.9)))
+        room = n + 1 if n > MAX_BUILDINGS else n + max(2, n // 5)  # room to grow, and for a barn
+        # districts added later stand in their own rows behind the town, in the order they came
+        added = 0 if new_town else 1 + max((p["added"] for p in plots.values()), default=0)
+        plots[d] = dict(cols=cols, rows=math.ceil(room / cols), slots={}, gone={}, added=added)
+    p = plots[d]
+    slots, gone, size = p["slots"], p["gone"], p["cols"] * p["rows"]
+    here = set(ms)
+    for m in slots:
+        if m != barn and m not in here:
+            gone.setdefault(m, today)
+    for m in list(gone):
+        age = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(gone[m])).days
+        if m in here:
+            del gone[m]
+        elif age > GONE_DAYS:
+            del gone[m], slots[m]
+
+    def give(m: str) -> bool:
+        taken = set(slots.values())
+        after = max(taken, default=-1) + 1
+        free = [*range(after, size), *(s for s in range(after) if s not in taken)]
+        if not free:
+            return False
+        slots[m] = free[0]
+        return True
+
+    keep = {m for m in ms if m in slots}
+    for m in ms:
+        # one plot stays free for the barn until there is one
+        spare = size - len(slots) - (barn not in slots)
+        if m not in slots and len(keep) < MAX_BUILDINGS and spare > 0 and give(m):
+            keep.add(m)
+    rest = [m for m in ms if m not in keep]
+    if rest and barn not in slots:
+        give(barn)
+    if rest and len(ms) <= MAX_BUILDINGS:
+        print(f"note: district {d} is full; {len(rest)} file(s) stand in its barn", file=sys.stderr)
+    return [m for m in ms if m in keep], rest
+
+
 def main() -> int:
     files = py_files()
     activity = git_activity()
@@ -308,11 +386,19 @@ def main() -> int:
         dist[i["district"]].append(m)
 
     districts, buildings, mod_ids, blocks = [], [], {}, []
+    plots = load_plots()
+    new_town = not plots
     list_cap = 40
     for d, ms in sorted(dist.items()):
         ms.sort(key=lambda m: -info[m]["loc"])
-        keep, rest = ms[:MAX_BUILDINGS], ms[MAX_BUILDINGS:]
-        districts.append(dict(id=d, loc=sum(info[m]["loc"] for m in ms), files=len(ms)))
+        keep, rest = settle(plots, d, ms, new_town=new_town)
+        districts.append(
+            dict(
+                id=d,
+                loc=sum(info[m]["loc"] for m in ms),
+                files=len(ms),
+            )
+        )
         for m in keep:
             mod_ids[m] = len(buildings)
             buildings.append(None)
@@ -398,6 +484,10 @@ def main() -> int:
                 **act_of(ms),
             )
 
+    for b in buildings:
+        slots = plots[b["d"]]["slots"]
+        b["slot"] = slots[b["mod"]] if b["mod"] in slots else slots[f"{b['d']}.*"]
+
     # district roads: both directions merged (an import count, not traffic)
     e_d = defaultdict(int)
     for a, bs in imports.items():
@@ -447,6 +537,8 @@ def main() -> int:
 
     all_tables = sorted({t for ts in tables.values() for t in ts})
     data = dict(
+        # also districts that no longer exist: their ground stays, so the others do not move
+        plots={d: [p["cols"], p["rows"], p["added"]] for d, p in sorted(plots.items())},
         generated=__import__("datetime").date.today().isoformat(),
         totals=dict(
             loc=sum(i["loc"] for i in info.values()), files=len(info), tables=len(all_tables)
@@ -463,6 +555,10 @@ def main() -> int:
     tmp = OUT.with_name(OUT.name + ".tmp")  # atomic: a reader never sees a half-written file
     tmp.write_text("window.WORLD = " + json.dumps(data, separators=(",", ":")) + ";\n")
     tmp.replace(OUT)
+    mine = OUT.with_name("plots.json")
+    tmp = mine.with_name("plots.json.tmp")
+    tmp.write_text(json.dumps(plots, indent=1, sort_keys=True) + "\n")
+    tmp.replace(mine)
     print(
         f"wrote {OUT}: {len(districts)} districts, {len(buildings)} buildings, "
         f"{n_links} links, {len(agents)} agents, {len(all_tables)} tables, {data['totals']['loc']} LOC"
