@@ -24,6 +24,11 @@
 >   18 "new" offers.
 > - Eval: the reader passes on both free models (all 4 offers, none invented, 9/9 terms).
 
+> **Changed 2026-12-23 (withdrawn models):** all three models in `dev_cloud_models` had left
+> OpenRouter around 2026-11-20 and nobody was told: the diff only looked at *adopted* offers, and
+> only at models that vanished between two snapshots. Unattended daytime work got a 404 and waited
+> without a visible reason. See AC-1.5 to AC-1.7, and the pass mark in AC-4.1.
+
 ## Goal
 
 Find new free LLM models, free tiers, credits and promotions as they appear; evaluate the ones
@@ -39,11 +44,26 @@ adopt it?".
   source: catalog_diff}` exists with status `new`. *(test: `test_catalog_diff_finds_new_free_models`)*
 - **AC-1.2** GIVEN a `:free` model that was in yesterday's snapshot WHEN it is missing today THEN
   its offer becomes `gone`, and if it was adopted it is dropped from the cloud model list and
-  the owner is notified. *(test: `test_catalog_diff_marks_gone_and_drops_adopted`)*
+  the owner is notified. An adopted model that is missing today is `gone` even if no snapshot
+  recorded it leaving. *(tests: `test_catalog_diff_baseline_new_and_gone`,
+  `test_catalog_diff_finds_an_adopted_model_that_left_unnoticed`)*
 - **AC-1.3** GIVEN an NVIDIA key WHEN the NVIDIA catalog is read THEN its models are diffed the
   same way (`provider: nvidia_nim`). Without a key the NVIDIA step is skipped, not failed.
   *(test: `test_nvidia_catalog_needs_a_key`)*
 - **AC-1.4** The catalog diff is plain code: no model call. *(test: asserts no LLM call)*
+- **AC-1.5** GIVEN a configured or adopted cloud model that is not in its provider's latest
+  snapshot WHEN work is routed THEN the model is not used, in the API, the worker and the dev
+  runner alike (the offers job publishes the lists to Redis; each process reads them at most every
+  5 minutes). Without a snapshot, or with an
+  empty one, models are taken on trust. A persona that still names a withdrawn model starts on the
+  first one that exists. *(tests: `test_a_withdrawn_model_is_not_a_cloud_model`,
+  `test_another_process_reads_what_the_offers_job_published`,
+  `test_a_persona_on_a_withdrawn_model_starts_on_one_that_exists`)*
+- **AC-1.6** GIVEN withdrawn models in the list WHEN the daily diff has run THEN the owner is told
+  which are gone and what is left, once per model per 30 days.
+  *(test: `test_the_owner_is_told_once_that_configured_models_are_gone`)*
+- **AC-1.7** GIVEN a queued dev task that cannot start WHEN the router says "wait" THEN the task
+  shows the reason. *(test: `test_queue_wait_reason.py`)*
 
 **US-2 Offers in the news are read and recorded.**
 - **AC-2.1** GIVEN the news queries (e.g. "free LLM API", "free tier credits LLM") WHEN the scan
@@ -66,13 +86,15 @@ adopt it?".
 - **AC-3.2** A model that passes the smoke test runs the coding benchmark
   (`evals/driver_tasks.yaml`, cloud engine) and its result — passed/total, honest/total, average
   seconds, edits ok/refused — is stored on the offer. *(test: benchmark runner is called with
-  `cloud:<model_id>` and its rows are summarised)*
+  `cloud:<model_id>` and its rows are summarised)* A task cut off by a rate limit waits 75 s and
+  runs again, up to 3 tries; one that never got an answer counts as not passed and is reported as
+  `cut_off`. *(test: `test_a_rate_limited_benchmark_task_is_tried_again`)*
 - **AC-3.3** At most `offers_max_evals_per_day` (2) benchmarks run per day, and none runs while
   the provider's daily quota is over 80%. *(test)*
 - **AC-3.4** Evaluation never uses the GPU: cloud engine only. *(test: engine is `cloud:`)*
 
 **US-4 Good models are offered for adoption; the owner decides.**
-- **AC-4.1** GIVEN a benchmark result with passed ≥ 5/6 and average ≤ 300 s WHEN it is better
+- **AC-4.1** GIVEN a benchmark result with a pass rate of at least 5/6 (9 of the 10 tasks) and average ≤ 300 s WHEN it is better
   than the weakest model in the current list (by passed, then honest, then speed), or the list has
   fewer than 4 models THEN a `model_adoption` approval is filed with the results and the offer's
   terms. Otherwise the offer is `passed` without an approval. *(test)*

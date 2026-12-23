@@ -131,6 +131,40 @@ async def test_catalog_diff_baseline_new_and_gone(monkeypatch):
 
 @pytest.mark.asyncio
 @skip_on_db_error
+async def test_catalog_diff_finds_an_adopted_model_that_left_unnoticed(monkeypatch):
+    """It was in neither snapshot, so neither "new" nor "gone" named it."""
+    from life_graph.services.llm import offers as llm_offers
+    from life_graph.storage.database import async_session
+
+    provider = f"test{uuid.uuid4().hex[:6]}"
+    monkeypatch.setattr(llm_offers, "PROVIDERS", (provider,))
+
+    async def fetch(p, client=None):
+        return ["openrouter/a:free"]
+
+    notes = []
+
+    async def notify(tenant_id, title, body):
+        notes.append(title)
+
+    monkeypatch.setattr(llm_offers, "fetch_free_models", fetch)
+    monkeypatch.setattr(llm_offers, "_notify", notify)
+    await llm_offers.catalog_diff(async_session, [TENANT])
+    offer_id = await _add_offer("openrouter/left:free", "adopted")
+
+    from life_graph.models.assistant import LlmOffer
+
+    async with async_session() as s:
+        (await s.get(LlmOffer, offer_id)).provider = provider
+        await s.commit()
+    await llm_offers.catalog_diff(async_session, [TENANT])
+    async with async_session() as s:
+        assert (await s.get(LlmOffer, offer_id)).status == "gone"
+    assert notes == ["Adopted free model openrouter/left:free is gone"]
+
+
+@pytest.mark.asyncio
+@skip_on_db_error
 async def test_news_scan_records_validated_offers(monkeypatch):
     from life_graph.services import workers
     from life_graph.services.llm import offers as llm_offers

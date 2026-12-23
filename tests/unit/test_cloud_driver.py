@@ -64,6 +64,24 @@ async def test_strips_personal_context_and_limits_failover(keys, monkeypatch):
     assert resilient_llm._allowed_fallbacks.get() is None  # reset afterwards
 
 
+async def test_a_persona_on_a_withdrawn_model_starts_on_one_that_exists(keys, monkeypatch):
+    from life_graph.services.llm import compute_router
+
+    monkeypatch.setattr(compute_router, "_adopted", [])
+    monkeypatch.setattr(
+        compute_router, "_listed", {"openrouter": frozenset({"openrouter/other:free"})}
+    )
+    seen = {}
+
+    async def fake_dispatch(self, packet, workdir, timeout=300):
+        seen.update(model=packet.persona_model, allowed=resilient_llm._allowed_fallbacks.get())
+        return DriverResult(success=True, output="done")
+
+    monkeypatch.setattr(local.LocalDriver, "dispatch", fake_dispatch)
+    await CloudDriver().dispatch(_packet(FREE), Path("."), timeout=60)
+    assert seen == {"model": "openrouter/other:free", "allowed": ("openrouter/other:free",)}
+
+
 async def test_available_only_with_a_key(monkeypatch):
     monkeypatch.setattr(settings, "dev_cloud_models", FREE)
     monkeypatch.setattr(settings, "openrouter_api_key", "")

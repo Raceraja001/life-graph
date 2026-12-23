@@ -98,7 +98,7 @@ BASELINE = {
     # 634 -> 635: services/web_research.ask_reader imports runtime.get_lm_client
     # inside the call, as every service does (runtime is never imported at
     # module level from services/).
-    "services": 635,
+    "services": 629,
     "storage": 7,
     "tools": 101,
     "watchers": 28,

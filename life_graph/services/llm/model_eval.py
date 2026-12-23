@@ -15,6 +15,7 @@ Cloud only: an evaluation never touches the GPU.
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import json
 import logging
@@ -28,7 +29,9 @@ ROOT = Path(__file__).resolve().parents[3]
 BENCH_SCRIPT = ROOT / "scripts" / "bench_drivers.py"
 
 # Adoption bar (AC-4.1).
-ADOPT_MIN_PASSED = 5  # of the 6 tasks
+# Of the benchmark's tasks, however many there are: "5 of the 6" let a model that
+# passed 6 of the 10 through once the task set had grown (flint-v1.1, 2026-12-03).
+ADOPT_MIN_PASS_RATE = 5 / 6
 ADOPT_MAX_AVG_S = 300
 ADOPT_LIST_TARGET = 4  # below this many models, any model over the bar is proposed
 
@@ -93,8 +96,25 @@ def _bench_module():
     return module
 
 
+# A run that ended because no model answered (the orchestrator's message, or a
+# 429 mid-stream): free models share a small quota. It says nothing about the
+# model's code, so the task waits and runs again, on a fresh copy.
+_CUT_OFF = ("All models are currently unavailable", "RateLimitError")
+CUT_OFF_TRIES = 3
+CUT_OFF_WAIT_SECONDS = 75
+CUT_OFF_MAX_WAITS = 12  # for the whole benchmark: 15 minutes
+
+
+def _cut_off(row: dict) -> bool:
+    return any(mark in (row.get("error") or "") for mark in _CUT_OFF)
+
+
 async def run_benchmark(model_id: str, *, timeout: int = 900) -> dict[str, Any]:
-    """The coding benchmark for one free cloud model; a summary of its rows."""
+    """The coding benchmark for one free cloud model; a summary of its rows.
+
+    A task still cut off by rate limits after its tries counts as not passed
+    (``cut_off`` says how many): a model that cannot be reached is no use.
+    """
     import yaml
 
     from life_graph.services.llm.resilient import only_models
@@ -104,12 +124,18 @@ async def run_benchmark(model_id: str, *, timeout: int = 900) -> dict[str, Any]:
     import life_graph.tools.code  # noqa: F401  registers the code_* tools
 
     rows = []
+    waits = 0
     started = time.monotonic()
     with only_models([model_id]):
         for task in spec["tasks"]:
-            row = await bench.run_one(
-                f"cloud:{model_id}", task, spec["fixtures"][task["fixture"]], timeout
-            )
+            for attempt in range(1, CUT_OFF_TRIES + 1):
+                row = await bench.run_one(
+                    f"cloud:{model_id}", task, spec["fixtures"][task["fixture"]], timeout
+                )
+                if not _cut_off(row) or attempt == CUT_OFF_TRIES or waits >= CUT_OFF_MAX_WAITS:
+                    break
+                waits += 1
+                await asyncio.sleep(CUT_OFF_WAIT_SECONDS)
             rows.append(row)
     return summarise(rows, seconds=round(time.monotonic() - started))
 
@@ -125,6 +151,7 @@ def summarise(rows: list[dict], seconds: float | None = None) -> dict[str, Any]:
         "edits_ok": sum(r.get("edits_ok") or 0 for r in rows),
         "edits_failed": sum(r.get("edits_failed") or 0 for r in rows),
         "seconds": seconds,
+        "cut_off": sum(_cut_off(r) for r in rows),
         "rows": [
             {k: r.get(k) for k in ("task", "passed", "driver_success", "stop_reason", "seconds")}
             for r in rows
@@ -143,9 +170,12 @@ def score(evaluation: dict[str, Any]) -> tuple:
 
 def meets_bar(evaluation: dict[str, Any]) -> bool:
     """Passed the adoption bar (AC-4.1): ≥ 5/6 and ≤ 300 s on average."""
-    return (evaluation.get("passed") or 0) >= ADOPT_MIN_PASSED and (
-        evaluation.get("avg_s") or 10_000
-    ) <= ADOPT_MAX_AVG_S
+    total = evaluation.get("total") or 0
+    return (
+        total > 0
+        and (evaluation.get("passed") or 0) / total >= ADOPT_MIN_PASS_RATE
+        and (evaluation.get("avg_s") or 10_000) <= ADOPT_MAX_AVG_S
+    )
 
 
 def worth_proposing(

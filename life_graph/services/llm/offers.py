@@ -26,6 +26,14 @@ import httpx
 from sqlalchemy import func, select
 
 from life_graph.config import settings
+from life_graph.services import web_pages
+from life_graph.services.llm.compute_router import (
+    _has_key,
+    cloud_models,
+    is_free_cloud_model,
+    is_withdrawn,
+    publish_catalog,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -38,6 +46,7 @@ _PAGE_CHARS = 12_000
 _PAGES_PER_WORKER = 2
 _SEEN_KEY = "lg:offers:seen:{tenant_id}"
 _SEEN_TTL = 30 * 86_400
+_WITHDRAWN_KEY = "lg:offers:withdrawn:{tenant_id}"
 EVALUABLE = ("new", "queued")
 
 
@@ -150,19 +159,69 @@ async def catalog_diff(
                     )
                     for offer in rows:
                         if offer.status == "adopted":
-                            await _notify(
-                                tenant_id,
-                                f"Adopted free model {offer.model_id} is gone",
-                                f"{provider} no longer lists it as free; it was dropped "
-                                "from the cloud model list.",
-                            )
+                            await _notify_adopted_gone(tenant_id, offer.model_id, provider)
+                        offer.status = "gone"
+                # An adopted model that left while no snapshot was taken is in
+                # neither list above (minimax-m3.1-flash, adopted 2026-10-20).
+                for offer in await _adopted_offers(session, provider, tenant_id):
+                    if offer.model_id not in current:
+                        await _notify_adopted_gone(tenant_id, offer.model_id, provider)
                         offer.status = "gone"
             await _prune_snapshots(session, provider)
             await session.commit()
             report[provider] = {"new": new, "gone": gone}
     async with session_factory() as session:
         await refresh_adopted(session)
+    for tenant_id in tenants:
+        await _tell_withdrawn(tenant_id)
     return report
+
+
+async def _adopted_offers(session: AsyncSession, provider: str, tenant_id: str) -> list[Any]:
+    from life_graph.models.assistant import LlmOffer
+
+    return list(
+        (
+            await session.execute(
+                select(LlmOffer).where(
+                    LlmOffer.tenant_id == tenant_id,
+                    LlmOffer.provider == provider,
+                    LlmOffer.kind == "free_model",
+                    LlmOffer.status == "adopted",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def _notify_adopted_gone(tenant_id: str, model_id: str, provider: str) -> None:
+    await _notify(
+        tenant_id,
+        f"Adopted free model {model_id} is gone",
+        f"{provider} no longer lists it as free; it was dropped from the cloud model list.",
+    )
+
+
+async def _tell_withdrawn(tenant_id: str) -> None:
+    """Tell the owner, once a month at most, that configured models are gone."""
+    gone = [m for m in settings.dev_cloud_models_list if is_withdrawn(m)]
+    redis, told = await web_pages.seen(_WITHDRAWN_KEY.format(tenant_id=tenant_id))
+    if not set(gone) - told:
+        return
+    left = cloud_models()
+    await _notify(
+        tenant_id,
+        "Free cloud models are gone: " + ", ".join(m.split("/", 1)[-1] for m in gone),
+        "Life Graph stopped using them. "
+        + (
+            f"Still usable: {', '.join(m.split('/', 1)[-1] for m in left)}."
+            if left
+            else "None is left, so unattended coding waits until the local model may run."
+        ),
+    )
+    await web_pages.mark_seen(redis, _WITHDRAWN_KEY.format(tenant_id=tenant_id), gone, _SEEN_TTL)
 
 
 async def _prune_snapshots(session: AsyncSession, provider: str) -> None:
@@ -220,21 +279,15 @@ async def _upsert(session: AsyncSession, tenant_id: str, *, dedup_key: str, **fi
 
 
 async def _seen(tenant_id: str) -> tuple[Any, set[str]]:
-    from life_graph.services import web_pages
-
     return await web_pages.seen(_SEEN_KEY.format(tenant_id=tenant_id))
 
 
 async def _mark_seen(redis: Any, tenant_id: str, urls: list[str]) -> None:
-    from life_graph.services import web_pages
-
     await web_pages.mark_seen(redis, _SEEN_KEY.format(tenant_id=tenant_id), urls, _SEEN_TTL)
 
 
 async def candidate_pages(tenant_id: str) -> list[str]:
     """New result URLs for the news queries, capped at offers_max_pages."""
-    from life_graph.services import web_pages
-
     _, seen = await _seen(tenant_id)
     hits = await web_pages.candidates(
         settings.offers_news_queries_list, limit=settings.offers_max_pages, skip=seen
@@ -244,8 +297,6 @@ async def candidate_pages(tenant_id: str) -> list[str]:
 
 async def read_pages(urls: list[str]) -> dict[str, str]:
     """The readable text of each page that could be fetched (url -> text)."""
-    from life_graph.services import web_pages
-
     return await web_pages.read(urls, _PAGE_CHARS)
 
 
@@ -295,8 +346,6 @@ def _known_provider(provider: str) -> str | None:
 
 async def news_scan(session_factory: async_sessionmaker[AsyncSession], tenant_id: str) -> dict:
     """Search, read new pages with the offer_reader worker, record offers."""
-    from life_graph.services import web_pages
-    from life_graph.services.llm.compute_router import _has_key
     from life_graph.services.worker_templates import OFFER_READER, validate_offer
     from life_graph.services.workers import WorkerError, json_array, run_worker
 
@@ -362,8 +411,6 @@ async def news_scan(session_factory: async_sessionmaker[AsyncSession], tenant_id
 
 def reachable(model_id: str | None) -> bool:
     """A free cloud model we hold a key for."""
-    from life_graph.services.llm.compute_router import _has_key, is_free_cloud_model
-
     return bool(model_id) and is_free_cloud_model(model_id) and _has_key(model_id)
 
 
@@ -385,7 +432,6 @@ async def evaluate_next(session_factory: async_sessionmaker[AsyncSession], tenan
     """Evaluate the oldest waiting reachable offer, within the daily cap."""
     from life_graph.models.assistant import LlmOffer
     from life_graph.services.llm import model_eval
-    from life_graph.services.llm.compute_router import cloud_models
     from life_graph.services.llm.resilient import provider_of, provider_usage
 
     async with session_factory() as session:
@@ -514,10 +560,10 @@ async def apply_adoption(session: AsyncSession, approval: Any, approve: bool) ->
 
 
 async def refresh_adopted(session: AsyncSession) -> list[str]:
-    """Load the adopted models (best first) into the compute router."""
-    from life_graph.models.assistant import LlmOffer
+    """Load the adopted models (best first), and what each provider's latest
+    snapshot lists as free, into the compute router."""
+    from life_graph.models.assistant import LlmCatalogSnapshot, LlmOffer
     from life_graph.services.llm import model_eval
-    from life_graph.services.llm.compute_router import set_adopted
 
     rows = (
         (await session.execute(select(LlmOffer).where(LlmOffer.status == "adopted")))
@@ -526,7 +572,16 @@ async def refresh_adopted(session: AsyncSession) -> list[str]:
     )
     ranked = sorted(rows, key=lambda o: model_eval.score(o.evaluation or {}), reverse=True)
     models = [o.model_id for o in ranked if o.model_id]
-    set_adopted(models)
+    catalogs: dict[str, list[str]] = {}
+    for provider in PROVIDERS:
+        latest = await session.scalar(
+            select(LlmCatalogSnapshot.model_ids)
+            .where(LlmCatalogSnapshot.provider == provider)
+            .order_by(LlmCatalogSnapshot.taken_at.desc())
+            .limit(1)
+        )
+        catalogs[provider] = list(latest or [])
+    await publish_catalog(models, catalogs)
     return models
 
 
