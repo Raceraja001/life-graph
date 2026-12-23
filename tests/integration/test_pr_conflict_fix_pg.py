@@ -294,3 +294,28 @@ async def test_stopping_the_watch_stops_a_waiting_fix(monkeypatch):
         assert row.status == "completed" and "conflict_request" not in row.properties
         for a in approvals:
             assert "clash" not in (await s.get(Approval, a.id)).payload
+
+
+@pytest.mark.asyncio
+@skip_on_db_error
+@pytest.mark.parametrize("why, state", [
+    ("resume_unsupported: this agent cannot resume", "watching"), ("Stopped by the owner.", "stopped"),
+])  # fmt: skip
+async def test_a_watch_life_graph_gave_up_on_starts_again_once(monkeypatch, why, state):
+    monkeypatch.setattr(settings, "driver_conflict_fix_enabled", True)
+    tenant = f"clash_{uuid.uuid4().hex[:8]}"
+    task, approvals = _finished(tenant, "sdlc-check")
+    async with async_session() as s:
+        s.add(task)
+        await s.flush()
+        s.add_all(approvals)
+        row = PrWatch(tenant_id=tenant, task_id=task.id, pr_url=approvals[0].payload["pr_url"],
+                      state="stopped", last_error=why, since=datetime.now(UTC))  # fmt: skip
+        s.add(row)
+        await s.commit()
+        await pr_watch.discover(s, now=datetime.now(UTC), tenant_id=tenant)
+        assert row.state == state
+        row.state, row.last_error = "stopped", why
+        await pr_watch.discover(s, now=datetime.now(UTC), tenant_id=tenant)
+        assert row.state == "stopped"  # not a second time
+        await s.commit()

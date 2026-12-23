@@ -180,6 +180,24 @@ def view(row: PrWatch) -> dict[str, Any]:
     }
 
 
+_OWNER_STOPPED = "Stopped by the owner."
+
+
+def _revive(row: PrWatch, now: datetime) -> bool:
+    """Watch again a PR that Life Graph itself gave up on before it could fix clashes.
+
+    Once per PR, and never one the owner stopped.
+    """
+    props = row.properties or {}
+    if row.state != "stopped" or row.last_error == _OWNER_STOPPED or props.get("revived"):
+        return False
+    row.state = "watching"
+    row.last_error = None
+    row.notified_at = None
+    row.properties = {**props, "revived": now.isoformat()}
+    return True
+
+
 async def discover(
     session: AsyncSession, *, now: datetime, tenant_id: str | None = None
 ) -> list[str]:
@@ -218,26 +236,22 @@ async def discover(
     created: list[str] = []
     for tenant, rows in by_tenant.items():
         ids = [r.id for r in rows]
-        watched = set(
-            (
-                await session.execute(
-                    select(PrWatch.task_id).where(
-                        PrWatch.tenant_id == tenant, PrWatch.task_id.in_(ids)
-                    )
-                )
-            )
-            .scalars()
-            .all()
+        found = await session.scalars(
+            select(PrWatch).where(PrWatch.tenant_id == tenant, PrWatch.task_id.in_(ids))
         )
+        watched = {w.task_id: w for w in found.all()}
         approvals = await dev_tasks._approvals_by_task(session, tenant, [str(i) for i in ids])
         for task in rows:
-            if task.id in watched or (
-                not (feedback and _kept_worktree(task)) and not conflict_fix.enabled_for(task)
-            ):
+            fixes, known = conflict_fix.enabled_for(task), watched.get(task.id)
+            if not fixes and (known is not None or not (feedback and _kept_worktree(task))):
                 continue
             mine = approvals.get(str(task.id), [])
             pr = _pr_approval(mine)
             if pr is None or dev_tasks._stage(task, mine) not in _WATCH_STAGES:
+                continue
+            if known is not None:
+                if _revive(known, now):
+                    created.append(str(task.id))
                 continue
             since = _aware(pr.resolved_at) or _aware(task.completed_at) or now
             await session.execute(
@@ -811,7 +825,7 @@ async def stop_watch(
         if row is None:
             return None
         if row.state in ACTIVE_STATES or row.state == "needs_you":
-            await _stop(row, "stopped", "Stopped by the owner.")
+            await _stop(row, "stopped", _OWNER_STOPPED)
             task = await session.get(AgentTask, pk, with_for_update=True)
             if task is not None and task.status == "queued":
                 conflict_rows.cancel(task)  # one that runs ends by itself, with "Update PR"
