@@ -1,7 +1,8 @@
 # Fixing a clash between two pull requests: Feature Spec
 
 > **Status: built, switched off.** The owner said yes to both questions on 2026-12-23. It is
-> switched on for `sdlc-check` after the six-clash test below passes.
+> switched on for `sdlc-check` when they release it. The six-clash test passed: 15 of 16 fixed on
+> each model, no wrong result (`evals/conflict_fix/`).
 
 ## In short
 
@@ -106,6 +107,8 @@ Details settled while building:
 - No free model, or a budget refusal, is not counted as a try.
 - If the owner rejects "Update PR #n", the fix is not tried again.
 - A check that could not run refuses the fix; it is never offered as "unverified".
+- A pull request counts once in the agent's track record, however often it was updated. Declining
+  an update is not counted as rejecting the pull request.
 - The only stop without a message is the owner's own "stop watching".
 
 ## Test before it is switched on

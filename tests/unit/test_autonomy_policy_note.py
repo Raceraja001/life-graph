@@ -139,6 +139,7 @@ async def test_no_auto_merge_asked_means_no_gate_and_no_note(monkeypatch):
 def test_the_merge_approval_does_not_inherit_the_pr_approvals_note():
     pr = SimpleNamespace(
         tenant_id="t",
+        source="driver",
         source_ref="t1",
         payload={
             "task_id": "t1",

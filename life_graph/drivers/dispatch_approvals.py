@@ -637,16 +637,17 @@ class ApprovalFilingMixin:
         second approval of the same task needs its own source name. Its merge
         approval follows it (``driver_merge:2``, services/approvals.py).
         """
-        from sqlalchemy import func, select
+        from sqlalchemy import select
 
-        filed = await session.scalar(
-            select(func.count()).where(
+        filed = await session.scalars(
+            select(Approval.id).where(
                 Approval.tenant_id == tenant_id,
                 Approval.source_ref == str(task_id),
                 Approval.kind == "driver_pr",
             )
         )
-        return f"driver:{filed + 1}" if filed else "driver"
+        rounds = len(filed.all())
+        return f"driver:{rounds + 1}" if rounds else "driver"
 
     async def _continuation_fields(
         self,
