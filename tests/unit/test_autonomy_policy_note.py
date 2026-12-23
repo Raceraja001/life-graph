@@ -115,7 +115,7 @@ async def test_a_refused_auto_merge_keeps_the_reason_on_the_merge_approval(monke
 async def test_a_retry_that_passes_the_gate_clears_the_note(monkeypatch):
     _gate(monkeypatch, True, "trusted")
 
-    async def merge_fails(self, appr, approve):
+    async def merge_fails(self, appr, approve, **_k):
         raise approvals_mod.ApprovalActionError("CI still running")
 
     monkeypatch.setattr(ApprovalService, "_apply_driver_merge", merge_fails)

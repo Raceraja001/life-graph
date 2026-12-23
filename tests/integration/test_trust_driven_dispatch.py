@@ -183,7 +183,7 @@ async def landing(monkeypatch):
         opened.append(payload["branch"])
         return {"pr_url": "https://github.com/me/r/pull/77", "existing": False}
 
-    async def fake_merge(payload):
+    async def fake_merge(payload, **_k):
         merged.append(payload.get("pr_url"))
         return {"merge_commit": "c" * 40}
 
