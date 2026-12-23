@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-23 18:45 UTC` from `master` @ `1a29693`
+Generated `2026-12-23 21:06 UTC` from `master` @ `7c527fc`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-23 18:45 UTC` from `master` @ `1a29693`
 | Built-in personas | **16** |
 | Agent tools | **15** |
 | Scheduled jobs | **49** |
-| Config settings | **505** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8553** in 844 files |
+| Config settings | **506** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8565** in 845 files |
 | Dashboard pages | **23** |
-| Python | 745 files, 219,254 lines |
+| Python | 746 files, 219,620 lines |
 
 ---
 
@@ -1199,6 +1199,7 @@ Each spec in `docs/specs/` checked against the code that would implement it.
 | `era8-autonomy-reconciliation` | Built | `life_graph/autonomy/kill_switch.py` |
 | `eval-harness` | Built | `life_graph/self_improving/eval_service.py` |
 | `free-llm-offers` | Unclassified | — |
+| `hands-free-projects` | Unclassified | — |
 | `judgment-engine` | Built | `life_graph/services/judgment.py` |
 | `llm-trace-viewer` | Built | `life_graph/api/model_health.py` |
 | `mcp-tool-server` | Built | `life_graph/mcp_server.py` |
@@ -1239,16 +1240,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 666 | 7420 |
-| `tests/integration/` | 177 | 1121 |
+| `tests/unit/` | 667 | 7431 |
+| `tests/integration/` | 177 | 1122 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **844** | **8553** |
+| **total** | **845** | **8565** |
 
 ---
 
 ## Configuration
 
-505 settings, all overridable by environment variable.
+506 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1526,6 +1527,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_DRIVER_CONFLICT_FIX_ENABLED` | `False` |
 | `LIFE_GRAPH_DRIVER_CONFLICT_FIX_PROJECTS` | `'sdlc-check'` |
 | `LIFE_GRAPH_DRIVER_CONFLICT_FIX_MAX_TRIES` | `2` |
+| `LIFE_GRAPH_DRIVER_HANDS_FREE_PROJECTS` | `''` |
 | `LIFE_GRAPH_DRIVER_ARENA_ENABLED` | `False` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_ENABLED` | `True` |
 | `LIFE_GRAPH_DRIVER_ESCALATION_LADDER` | `''` |
