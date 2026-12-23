@@ -38,7 +38,9 @@ MAX_TYPES = 200
 KEEP_DAYS = 14
 # the same rule as the page: a human "rejected" or a dissent is a normal outcome, not an error
 BAD = re.compile(r"(fail|timeout|error)")
-GAP_SECONDS = 120  # not listening for longer than this is reported as a gap
+SILENT_SECONDS = 60  # we ping every 25 s, so a longer silence means we are not connected
+# the worker reports its every-minute jobs about every 4 minutes (life_graph/workers/live_events.py)
+WORKER_SILENT_SECONDS = 660
 
 
 class Client:
@@ -65,16 +67,21 @@ def broadcast(ev: dict) -> None:
 
 
 class History:
-    """Type, source and time of past events. No payload is ever given to it."""
+    """Type, source and time of past events. No payload is ever given to it.
+
+    Times when nothing could be heard are kept too ("gap"): the page must not say "no failures" about a
+    time nobody was listening. ``who`` is "feed" (no connection to life-graph) or "worker" (connected, but
+    the worker, which reports every few minutes, was silent: it or Redis was down).
+    """
 
     def __init__(self, path: Path) -> None:
         self.lock = threading.Lock()
-        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db = sqlite3.connect(path, check_same_thread=False, timeout=1)
         self.db.executescript(
             "PRAGMA journal_mode=WAL;"
             "CREATE TABLE IF NOT EXISTS ev(at REAL, type TEXT, src TEXT, bad INTEGER);"
             "CREATE INDEX IF NOT EXISTS ev_at ON ev(at);"
-            "CREATE TABLE IF NOT EXISTS gap(a REAL, b REAL);"
+            "CREATE TABLE IF NOT EXISTS gap(a REAL, b REAL, who TEXT);"
             "CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v REAL);"
         )
         self.pruned = 0.0
@@ -83,27 +90,42 @@ class History:
         row = self.db.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
         return row[0] if row else None
 
-    def alive(self, now: float | None = None) -> None:
-        """Called whenever the connection to life-graph is known to work."""
-        now = time.time() if now is None else now
+    def _set(self, k: str, v: float) -> None:
+        self.db.execute("INSERT OR REPLACE INTO meta VALUES(?, ?)", (k, v))
+
+    def ready(self) -> None:
+        """Nothing to write; queued first, so that the file is opened at once."""
+
+    def alive(self, now: float, new: bool = False) -> None:
+        """The connection to life-graph works; *new* when it was just made, so a gap has ended."""
         with self.lock, self.db:
             last = self._get("alive")
             if last is None:
-                self.db.execute("INSERT INTO meta VALUES('start', ?)", (now,))
-            elif now - last > GAP_SECONDS:
-                self.db.execute("INSERT INTO gap VALUES(?, ?)", (last, now))
-            elif now - last < 5:
-                return
-            self.db.execute("INSERT OR REPLACE INTO meta VALUES('alive', ?)", (now,))
+                self._set("start", now)
+            elif new or now - last > SILENT_SECONDS:
+                self.db.execute("INSERT INTO gap VALUES(?, ?, 'feed')", (last, now))
+                self._set("feed_back", now)
+            self._set("alive", now)
             if now - self.pruned > 3600:
                 self.pruned, old = now, now - KEEP_DAYS * 86400
                 self.db.execute("DELETE FROM ev WHERE at < ?", (old,))
                 self.db.execute("DELETE FROM gap WHERE b < ?", (old,))
 
-    def add(self, type_: str, src: str, bad: bool, now: float | None = None) -> None:
+    def _worker_silence(self, now: float) -> tuple[float, float] | None:
+        """How long the worker has been silent while we were connected, when that is too long."""
+        last = self._get("worker") or self._get("start")
+        if last is None:
+            return None
+        since = max(last, self._get("feed_back") or 0)
+        return (since, now) if now - since > WORKER_SILENT_SECONDS else None
+
+    def add(self, type_: str, src: str, bad: bool, now: float) -> None:
         with self.lock, self.db:
-            at = time.time() if now is None else now
-            self.db.execute("INSERT INTO ev VALUES(?, ?, ?, ?)", (at, type_, src, int(bad)))
+            self.db.execute("INSERT INTO ev VALUES(?, ?, ?, ?)", (now, type_, src, int(bad)))
+            if type_.startswith("worker:"):
+                if quiet := self._worker_silence(now):
+                    self.db.execute("INSERT INTO gap VALUES(?, ?, 'worker')", quiet)
+                self._set("worker", now)
 
     def since(self, a: float, now: float | None = None) -> dict:
         """What was heard after *a*, grouped; times in milliseconds for the page."""
@@ -112,40 +134,102 @@ class History:
         with self.lock:
             rows = self.db.execute(
                 "SELECT type, src, bad, COUNT(*), MIN(at), MAX(at) FROM ev WHERE at > ? "
-                "GROUP BY type, src, bad ORDER BY MAX(at) DESC LIMIT 300",
+                "GROUP BY type, src, bad ORDER BY bad DESC, MAX(at) DESC LIMIT 300",
                 (a,),
             ).fetchall()
-            gaps = self.db.execute("SELECT a, b FROM gap WHERE b > ? ORDER BY a", (a,)).fetchall()
+            gaps = self.db.execute(
+                "SELECT a, b, who FROM gap WHERE b > ? ORDER BY a", (a,)
+            ).fetchall()
             start, last = self._get("start"), self._get("alive")
-        if last is not None and now - last > GAP_SECONDS:
-            gaps.append((last, now))  # still not listening
-        ms = lambda t: int(t * 1000)  # noqa: E731
+            if last is not None and now - last > SILENT_SECONDS:
+                gaps.append((last, now, "feed"))  # still not listening
+            elif quiet := self._worker_silence(now):
+                gaps.append((*quiet, "worker"))
+
+        def ms(t: float) -> int:
+            return int(t * 1000)
+
         return {
             "from": ms(a),
             "now": ms(now),
-            "recording_since": ms(start) if start else None,
-            "gaps": [[ms(max(x, a)), ms(y)] for x, y in gaps if y > a],
+            "recording_since": ms(start) if start is not None else None,
+            "gaps": [[ms(max(x, a)), ms(y), w] for x, y, w in gaps],
             "groups": [
-                dict(type=t, src=s, bad=bool(b), n=n, first=ms(f), last=ms(z))
+                {"type": t, "src": s, "bad": bool(b), "n": n, "first": ms(f), "last": ms(z)}
                 for t, s, b, n, f, z in rows
             ],
         }
 
 
-history: History | None = None
+class Recorder:
+    """Writes the history on its own thread, so a slow, locked or broken file never touches the live feed.
+
+    What cannot be written yet waits in memory with its own time; until it is written, :meth:`since`
+    refuses to answer rather than leave something out.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path, self.history = path, None
+        self.q: queue.Queue = queue.Queue(maxsize=20_000)
+        self.lost = False  # the queue overflowed: the record has a hole we cannot describe
+        self.last_alive = 0.0
+        self._put("ready")
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _open(self) -> History:
+        try:
+            return History(self.path)
+        except sqlite3.OperationalError:
+            raise  # locked, or the folder is missing: try again later
+        except sqlite3.DatabaseError:  # not a database any more: set it aside and start a new one
+            for end in ("-wal", "-shm", ""):
+                old = self.path.with_name(self.path.name + end)
+                if old.exists():
+                    old.rename(old.with_name(f"{self.path.name}.corrupt-{int(time.time())}{end}"))
+            return History(self.path)
+
+    def _run(self) -> None:
+        while True:
+            name, args = self.q.get()
+            while True:
+                try:
+                    if self.history is None:
+                        self.history = self._open()
+                    getattr(self.history, name)(*args)
+                    break
+                except sqlite3.OperationalError:
+                    time.sleep(1)
+                except (sqlite3.Error, OSError):  # broken while open: reopen, which sets it aside
+                    self.history = None
+                    time.sleep(1)
+            self.q.task_done()
+
+    def _put(self, name: str, *args) -> None:
+        try:
+            self.q.put_nowait((name, args))
+        except queue.Full:
+            self.lost = True
+
+    def event(self, type_: str, src: str, bad: bool) -> None:
+        self._put("add", type_, src, bad, time.time())
+
+    def heard(self, new: bool = False) -> None:
+        now = time.time()
+        if new or now - self.last_alive >= 5:
+            self.last_alive = now
+            self._put("alive", now, new)
+
+    def since(self, a: float) -> dict | None:
+        """The answer, or None when it would be incomplete."""
+        until = time.time() + 2
+        while self.q.unfinished_tasks and time.time() < until:
+            time.sleep(0.02)
+        if self.q.unfinished_tasks or self.lost or self.history is None:
+            return None
+        return self.history.since(a)
 
 
-def remember(type_: str, src: str, bad: bool) -> None:
-    """Keep one event; a full or broken disk must not stop the live feed."""
-    if history is not None:
-        with contextlib.suppress(sqlite3.Error):
-            history.add(type_, src, bad)
-
-
-def heard() -> None:
-    if history is not None:
-        with contextlib.suppress(sqlite3.Error):
-            history.alive()
+recorder: Recorder | None = None
 
 
 class IdleError(Exception):
@@ -215,7 +299,8 @@ def ws_loop(host: str, port: int, path: str, key: str) -> None:
             ):
                 raise ConnectionError(f"handshake refused: {lines[0][:40]}")
             state.update(connected=True, since=time.time(), last_error="")
-            heard()
+            if recorder:
+                recorder.heard(new=True)
             backoff = 2
             s.settimeout(25)
             rd, frag, last_rx = Reader(s), b"", time.time()
@@ -230,7 +315,8 @@ def ws_loop(host: str, port: int, path: str, key: str) -> None:
                     _send_frame(s, 1, b"ping")  # life-graph answers "pong"
                     continue
                 last_rx = time.time()
-                heard()
+                if recorder:
+                    recorder.heard()
                 op, n = b0 & 0x0F, b1 & 0x7F
                 if n == 126:
                     n = struct.unpack(">H", rd.read(2))[0]
@@ -270,8 +356,9 @@ def ws_loop(host: str, port: int, path: str, key: str) -> None:
                     out = {"type": t, "ts": str(ev.get("timestamp", ""))[:32], "src": src}
                     if failed:
                         out["bad"] = True
-                    remember(t, src, failed or bool(BAD.search(t)))
                     broadcast(out)
+                    if recorder:
+                        recorder.event(t, src, failed or bool(BAD.search(t)))
         except Exception as e:  # noqa: BLE001
             state.update(connected=False, last_error=type(e).__name__ + ": " + str(e)[:60])
         finally:
@@ -327,15 +414,17 @@ def make_handler(origin: str, host_header: str):
                 )
             url = urlsplit(self.path)
             if url.path == "/history":
-                if history is None:
+                if recorder is None:
                     return self._refuse(404)
                 try:
                     since = int(parse_qs(url.query)["since"][0][:16]) / 1000
-                    return self._json(history.since(since))
                 except (KeyError, ValueError):
                     return self._refuse(400)
+                try:
+                    got = recorder.since(since)
                 except sqlite3.Error:
-                    return self._refuse(503)
+                    got = None
+                return self._refuse(503) if got is None else self._json(got)
             if self.path != "/events":
                 return self._refuse(404)
             c = Client()
@@ -398,8 +487,8 @@ def main() -> None:
         raise SystemExit("key file must be private (chmod 600)")
     key = kf.read_text().strip()
     if a.history:
-        global history
-        history = History(Path(a.history).expanduser())
+        global recorder
+        recorder = Recorder(Path(a.history).expanduser())
     threading.Thread(
         target=ws_loop, args=(a.ws_host, a.ws_port, f"/ws?tenant_id={a.tenant}", key), daemon=True
     ).start()

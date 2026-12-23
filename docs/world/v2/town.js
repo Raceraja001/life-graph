@@ -20,13 +20,23 @@ export const floorsOf = (loc) => Math.max(1, Math.min(6, Math.round(Math.log2(Ma
 export function planTown(W) {
   const byD = {}; W.buildings.forEach((b) => (byD[b.d] ||= []).push(b));
   Object.values(byD).forEach((a) => a.sort((x, y) => (!!x.folded - !!y.folded) || y.loc - x.loc));
-  const known = new Set(ROWS.flat()), rest = W.districts.map((d) => d.id).filter((d) => !known.has(d) && byD[d]);
-  const rows = [...(rest.length ? [rest] : []), ...ROWS].map((r) => r.filter((d) => byD[d]).map((id) => { const n = byD[id].length, D = W.districts.find((d) => d.id === id), cols = D.cols || Math.max(2, Math.ceil(Math.sqrt(n * 1.9))), rs = D.rows || Math.ceil(n / cols); /* fixed by the generator, so houses never move */ return { id, cols, rows: rs, w: cols * LOTW, d: rs * LOTD }; }));
-  const widths = rows.map((r) => r.reduce((s, p) => s + p.w + GAPX, -GAPX)), depths = rows.map((r) => Math.max(...r.map((p) => p.d)));
-  const totalD = depths.reduce((a, b) => a + b, 0) + GAPZ * (rows.length - 1), hx = Math.max(...widths) / 2 + 14, hz = totalD / 2 + 14;
-  const plots = {}, avenues = []; let z = -totalD / 2;
-  rows.forEach((r, i) => { let x = -widths[i] / 2; r.forEach((p) => { plots[p.id] = { ...p, cx: x + p.w / 2, cz: z + p.d / 2, x0: x, z0: z }; x += p.w + GAPX; }); z += depths[i] + GAPZ; if (i < rows.length - 1) avenues.push(z - GAPZ / 2); });
-  return { byD, plots, avenues: [...avenues, totalD / 2 + 7], hx, hz };
+  // Every district's size is fixed by the generator, so no house ever moves. Without that data: sized to fit.
+  const size = W.plots || Object.fromEntries(Object.entries(byD).map(([d, a]) => { const cols = Math.max(2, Math.ceil(Math.sqrt(a.length * 1.9))); return [d, [cols, Math.ceil(a.length / cols), 0]]; }));
+  const first = (d) => size[d] && !size[d][2], known = new Set(ROWS.flat().filter(first)), rest = Object.keys(size).filter((d) => !known.has(d)).sort((a, b) => size[a][2] - size[b][2] || (a < b ? -1 : 1));
+  const make = (r) => r.map((id) => ({ id, cols: size[id][0], rows: size[id][1], w: size[id][0] * LOTW, d: size[id][1] * LOTD }));
+  const rows = ROWS.map((r) => make(r.filter(first))).filter((r) => r.length), depth = (r) => Math.max(...r.map((p) => p.d)), width = (r) => r.reduce((s, p) => s + p.w + GAPX, -GAPX);
+  const totalD = rows.reduce((s, r) => s + depth(r) + GAPZ, -GAPZ), plots = {}, avenues = [], hx = Math.max(...rows.map(width)) / 2 + 14;
+  const put = (p, x, z) => { plots[p.id] = { ...p, cx: x + p.w / 2, cz: z + p.d / 2, x0: x, z0: z }; };
+  let z = -totalD / 2;
+  rows.forEach((r, i) => { let x = -width(r) / 2; r.forEach((p) => { put(p, x, z); x += p.w + GAPX; }); z += depth(r) + GAPZ; if (i < rows.length - 1) avenues.push(z - GAPZ / 2); });
+  // Folders added after the town was built stand in rows behind it, filled from the left and lined up on the
+  // avenue in front of them, so one more never shifts another.
+  let front = -totalD / 2 - GAPZ, back = -totalD / 2, x = null;
+  make(rest).forEach((p) => {
+    if (x == null || x + p.w > hx - 14) { if (x != null) front = back - GAPZ; avenues.unshift(front + GAPZ / 2); x = 14 - hx; }
+    put(p, x, front - p.d); back = Math.min(back, front - p.d); x += p.w + GAPX;
+  });
+  return { byD, plots, avenues: [...avenues, totalD / 2 + 7], hx, hz: Math.max(totalD / 2, -back) + 14 };
 }
 
 // ---------- textures drawn in code ----------

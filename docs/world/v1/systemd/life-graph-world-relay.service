@@ -8,8 +8,9 @@ Restart=on-failure
 RestartSec=5
 # sees only its own script and its key; nothing else under $HOME
 ProtectHome=tmpfs
-# and the event history it keeps (type, source, time; never content). Create the folder once: mkdir -p
-BindPaths=%h/.local/state/life-graph-world
+# and the event history it keeps (type, source, time; never content). Create the folder once (mkdir -p); without it the feed
+# still runs and the page says the history cannot be read
+BindPaths=-%h/.local/state/life-graph-world
 BindReadOnlyPaths=%h/life-graph/scripts/world_relay.py %h/.config/life-graph-world
 ProtectSystem=strict
 PrivateTmp=true

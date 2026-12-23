@@ -52,7 +52,11 @@ to each house. A house with a missed failure smokes until the owner presses **Go
 
 - The relay keeps **type, source, time and failed yes/no** of each event for 14 days in `~/.local/state/life-graph-world/events.db`
   (`/history?since=<ms>`). Never any content. A run that ends with `success: false` is marked failed; its event type does not say so.
-- **It says what it does not know**: when recording began, and how long life-graph or the relay could not be heard.
+- **It says what it does not know**: when recording began, every time life-graph could not be heard (also short ones), and when the
+  worker was silent for over 11 minutes (it reports every 4, so it or Redis was down). It says "None" only when it heard everything.
+- The live feed never waits for the file. If the file is locked, full or missing, `/history` answers "unavailable", not half a list.
+  A broken file is set aside as `events.db.corrupt-<time>` and a new one starts.
+- **Got it** covers only what was on screen. A tab left open counts as away while it is hidden or the computer sleeps.
 - Limits: only the owner's tenant and the shared worker jobs. Agent tasks of the `default` tenant (the daily scout and admin runs) are
   not visible. Code changes are per day, and a house shows only its latest one.
 
@@ -60,8 +64,9 @@ to each house. A house with a missed failure smokes until the owner presses **Go
 
 Houses were placed by size, so a growing file moved its neighbours. Now each file gets a plot once and keeps it until it is deleted.
 `docs/world/plots.seed.json` (committed) is the town as first built; the nightly run adds new files in `docs/world/v1/plots.json`
-(not committed). Districts have spare plots; one that fills up gets a new row, which moves the districts behind it. A renamed file
-is a new house. v1 keeps its old layout.
+(not committed). Districts have spare plots and never change size: when one is full, new files stand in its barn. New top-level
+folders are built behind the town. A deleted file's plot stays reserved for 30 days, so a file missing for one night comes back
+to the same place. A renamed file is a new house. v1 keeps its old layout.
 
 ## Not in v2 yet
 

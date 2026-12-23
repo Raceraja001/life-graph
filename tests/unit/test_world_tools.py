@@ -10,8 +10,12 @@ import base64
 import hashlib
 import importlib.util
 import json
+import re
+import shutil
 import socket
+import sqlite3
 import struct
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -205,20 +209,29 @@ def _names(n: int, start: int = 0) -> list[str]:
 def test_a_house_keeps_its_plot_when_files_grow_come_and_go():
     gen = _load("gen_world_data")
     plots: dict = {}
-    gen.settle(plots, "d", _names(10))
+    gen.settle(plots, "d", _names(10), "2026-01-01")
     before, size = dict(plots["d"]["slots"]), (plots["d"]["cols"], plots["d"]["rows"])
 
-    # sizes changed (other order), one file deleted, two added
-    keep, rest = gen.settle(plots, "d", ["new1", *reversed(_names(9)), "new2"])
+    # sizes changed (other order), one file gone, one added
+    keep, rest = gen.settle(plots, "d", ["new1", *reversed(_names(9))], "2026-01-02")
     after = plots["d"]["slots"]
-    assert rest == [] and len(keep) == 11
+    assert rest == [] and len(keep) == 10
     assert {m: after[m] for m in _names(9)} == {m: before[m] for m in _names(9)}
-    assert "m9" not in after
     assert len(set(after.values())) == len(after)
-    assert (plots["d"]["cols"], plots["d"]["rows"]) == size  # no neighbour is pushed away
+    assert (plots["d"]["cols"], plots["d"]["rows"]) == size
+
+    # the missing file is back the next night, on its old plot
+    gen.settle(plots, "d", ["new1", *_names(10)], "2026-01-03")
+    assert plots["d"]["slots"]["m9"] == before["m9"] and plots["d"]["gone"] == {}
+    # gone for good: the plot is given up only after the keep time
+    gen.settle(plots, "d", ["new1", *_names(9)], "2026-01-04")
+    gen.settle(plots, "d", ["new1", *_names(9)], "2026-01-20")
+    assert plots["d"]["slots"]["m9"] == before["m9"]
+    gen.settle(plots, "d", ["new1", *_names(9)], "2026-03-01")
+    assert "m9" not in plots["d"]["slots"]
 
 
-def test_a_full_district_keeps_its_houses_and_never_shares_a_plot():
+def test_a_full_district_never_grows_moves_or_shares_a_plot():
     gen = _load("gen_world_data")
     plots: dict = {}
     keep, rest = gen.settle(plots, "d", _names(80))
@@ -228,51 +241,106 @@ def test_a_full_district_keeps_its_houses_and_never_shares_a_plot():
     keep2, _ = gen.settle(plots, "d", ["m79", *_names(79)])
     assert set(keep2) == set(keep)
     assert plots["d"]["slots"] == before
-    # a small district that outgrows its room gets a row, and still nobody moves
+    # a small district that outgrows its room: the ground stays the same, the rest go to the barn
     small: dict = {}
     gen.settle(small, "s", _names(4))
-    first = dict(small["s"]["slots"])
-    gen.settle(small, "s", _names(30))
+    first, size = dict(small["s"]["slots"]), small["s"]["cols"] * small["s"]["rows"]
+    keep, rest = gen.settle(small, "s", _names(30))
     slots = small["s"]["slots"]
     assert {m: slots[m] for m in first} == first
-    assert len(set(slots.values())) == 30
-    assert max(slots.values()) < small["s"]["cols"] * small["s"]["rows"]
+    assert sorted(keep + rest) == sorted(_names(30)) and rest
+    assert "s.*" in slots and len(set(slots.values())) == len(slots) == len(keep) + 1
+    assert small["s"]["cols"] * small["s"]["rows"] == size > max(slots.values())
 
 
 def test_every_house_has_its_own_plot_and_the_seed_is_respected(world_data):
     gen = _load("gen_world_data")
     seed = json.loads(gen.PLOTS_SEED.read_text())
     seen = set()
-    size = {d["id"]: d["cols"] * d["rows"] for d in world_data["districts"]}
     for b in world_data["buildings"]:
+        cols, rows, _ = world_data["plots"][b["d"]]
         assert (b["d"], b["slot"]) not in seen
-        assert b["slot"] < size[b["d"]]
+        assert b["slot"] < cols * rows
         seen.add((b["d"], b["slot"]))
         want = seed.get(b["d"], {}).get("slots", {}).get(b["mod"])
         assert want is None or want == b["slot"], b["mod"]
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node to run the page's own layout code")
+def test_new_folders_never_move_the_town(world_data, tmp_path):
+    src = (SCRIPTS.parent / "docs/world/v2/town.js").read_text()
+    code = re.sub(r"^import .*$", "", src[: src.index("// ---------- textures")], flags=re.M)
+    (tmp_path / "t.mjs").write_text(
+        code
+        + """
+import fs from 'node:fs';
+const W = JSON.parse(fs.readFileSync(process.argv[2])), at = (w) => planTown(w).plots, out = [at(W)];
+const add = (id, cols, rows, n) => { W.plots[id] = [cols, rows, n]; out.push(at(W)); };
+add('zebra', 3, 2, 1); add('alpha', 14, 5, 2); add('mid', 14, 5, 3); add('beta', 4, 2, 4);
+console.log(JSON.stringify(out));
+"""
+    )
+    (tmp_path / "w.json").write_text(json.dumps(world_data))
+    run = subprocess.run(
+        ["node", tmp_path / "t.mjs", tmp_path / "w.json"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert run.returncode == 0, run.stderr
+    steps = json.loads(run.stdout)
+    for old, new in zip(steps, steps[1:], strict=False):
+        assert len(new) == len(old) + 1
+        assert {d: new[d] for d in old} == old
+    flat = list(steps[-1].values())
+    for i, a in enumerate(flat):
+        for b in flat[i + 1 :]:
+            apart_x = a["x0"] + a["w"] <= b["x0"] or b["x0"] + b["w"] <= a["x0"]
+            assert apart_x or a["z0"] + a["d"] <= b["z0"] or b["z0"] + b["d"] <= a["z0"]
+
+
 def test_history_reports_what_was_heard_and_when_nobody_listened(tmp_path):
     relay = _load("world_relay")
     h = relay.History(tmp_path / "h.db")
+    assert h.since(0, now=5.0)["recording_since"] is None  # the page must not say "no failures"
     t = 1_800_000_000.0
-    h.alive(t)
+    h.alive(t, new=True)
     h.add("worker:job:completed", "worker.a", False, t + 10)
     h.add("worker:job:failed", "worker.b", True, t + 20)
     h.add("worker:job:failed", "worker.b", True, t + 30)
+    h.alive(t + 40)
+    h.alive(t + 45, new=True)  # a short break, but events in it are lost all the same
     h.alive(t + 60)
-    h.alive(t + 1000)  # silent for 940 s: relay or life-graph was down
+    h.alive(t + 1000)  # silent for 940 s
 
     got = relay.History(tmp_path / "h.db").since(t + 5, now=t + 1010)  # survives a restart
     assert got["recording_since"] == t * 1000
-    assert got["gaps"] == [[(t + 60) * 1000, (t + 1000) * 1000]]
+    assert got["gaps"] == [
+        [(t + 40) * 1000, (t + 45) * 1000, "feed"],
+        [(t + 60) * 1000, (t + 1000) * 1000, "feed"],
+    ]
     assert [(g["src"], g["n"], g["bad"]) for g in got["groups"]] == [
         ("worker.b", 2, True),
         ("worker.a", 1, False),
     ]
     assert h.since(t + 25, now=t + 1010)["groups"][0]["n"] == 1
     # still down now: the open gap counts too
-    assert h.since(t, now=t + 5000)["gaps"][-1] == [(t + 1000) * 1000, (t + 5000) * 1000]
+    assert h.since(t, now=t + 5000)["gaps"][-1] == [(t + 1000) * 1000, (t + 5000) * 1000, "feed"]
+
+
+def test_a_silent_worker_is_a_gap_although_the_connection_is_fine(tmp_path):
+    relay = _load("world_relay")
+    h = relay.History(tmp_path / "h.db")
+    t = 1_800_000_000.0
+    h.alive(t, new=True)
+    h.add("worker:job:completed", "worker.a", False, t + 10)
+    for s in range(30, 2010, 30):
+        h.alive(t + s)
+        if s < 600:
+            assert h.since(t, now=t + s)["gaps"] == []
+    assert h.since(t, now=t + 2000)["gaps"] == [[(t + 10) * 1000, (t + 2000) * 1000, "worker"]]
+    h.add("worker:job:completed", "worker.a", False, t + 2005)
+    assert h.since(t, now=t + 2006)["gaps"] == [[(t + 10) * 1000, (t + 2005) * 1000, "worker"]]
 
 
 def test_history_forgets_after_its_keep_time(tmp_path):
@@ -285,9 +353,38 @@ def test_history_forgets_after_its_keep_time(tmp_path):
     assert h.db.execute("SELECT COUNT(*) FROM ev").fetchone() == (0,)
 
 
+def test_a_broken_history_file_is_set_aside_not_deleted(tmp_path):
+    relay = _load("world_relay")
+    (tmp_path / "h.db").write_bytes(b"this is not a database" * 100)
+    r = relay.Recorder(tmp_path / "h.db")
+    r.event("driver:result", "dispatcher", True)
+    assert r.since(0)["groups"][0]["n"] == 1
+    [old] = tmp_path.glob("h.db.corrupt-*")
+    assert old.read_bytes().startswith(b"this is not a database")
+
+
+def test_a_locked_or_missing_history_never_blocks_the_feed_and_never_looks_complete(tmp_path):
+    relay = _load("world_relay")
+    r = relay.Recorder(tmp_path / "h.db")
+    assert r.since(0)["groups"] == []
+    lock = sqlite3.connect(tmp_path / "h.db", isolation_level=None)
+    lock.execute("BEGIN IMMEDIATE")
+    t = time.time()
+    r.event("driver:result", "dispatcher", True)
+    assert time.time() - t < 0.2
+    assert r.since(0) is None  # not "no failures"
+    lock.execute("ROLLBACK")
+    for _ in range(3):
+        got = r.since(0)
+        if got:
+            break
+    assert got["groups"][0]["bad"] is True  # written once the lock was gone
+    assert relay.Recorder(tmp_path / "nowhere" / "h.db").since(0) is None
+
+
 def test_a_failed_run_is_marked_and_no_content_reaches_the_disk(tmp_path):
     relay = _load("world_relay")
-    relay.history = relay.History(tmp_path / "h.db")
+    relay.recorder = relay.Recorder(tmp_path / "h.db")
     event = {
         "type": "driver:result",
         "timestamp": "2026-12-23T01:00:00+00:00",
@@ -305,7 +402,8 @@ def test_a_failed_run_is_marked_and_no_content_reaches_the_disk(tmp_path):
     ).start()
     got = json.loads(client.q.get(timeout=5).decode().removeprefix("data: ").strip())
     assert got["bad"] is True and set(got) == {"type", "ts", "src", "bad"}
-    [group] = relay.history.since(0)["groups"]
+    time.sleep(0.1)  # the feed goes first, the record follows
+    [group] = relay.recorder.since(0)["groups"]
     assert (group["type"], group["bad"]) == ("driver:result", True)
     for f in tmp_path.iterdir():
         assert b"SECRET" not in f.read_bytes()

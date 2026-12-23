@@ -1,17 +1,20 @@
 {
  "(root)": {
+  "added": 0,
   "cols": 3,
+  "gone": {},
   "rows": 2,
   "slots": {
    "life_graph": 3,
    "life_graph.main": 0,
    "life_graph.mcp_server": 1,
    "life_graph.runtime": 2
-  },
-  "used": 4
+  }
  },
  "agents": {
+  "added": 0,
   "cols": 4,
+  "gone": {},
   "rows": 2,
   "slots": {
    "life_graph.agents": 5,
@@ -20,11 +23,12 @@
    "life_graph.agents.stuck": 3,
    "life_graph.agents.text_tool_calls": 2,
    "life_graph.agents.truncated_tool_call": 4
-  },
-  "used": 6
+  }
  },
  "api": {
+  "added": 0,
   "cols": 12,
+  "gone": {},
   "rows": 6,
   "slots": {
    "api.*": 64,
@@ -92,11 +96,12 @@
    "life_graph.api.watchers": 8,
    "life_graph.api.web_research": 27,
    "life_graph.api.websocket": 10
-  },
-  "used": 65
+  }
  },
  "autonomy": {
+  "added": 0,
   "cols": 9,
+  "gone": {},
   "rows": 6,
   "slots": {
    "life_graph.autonomy": 34,
@@ -140,22 +145,24 @@
    "life_graph.autonomy.trust.router": 17,
    "life_graph.autonomy.trust.schemas": 29,
    "life_graph.autonomy.trust.service": 14
-  },
-  "used": 41
+  }
  },
  "cli": {
+  "added": 0,
   "cols": 3,
+  "gone": {},
   "rows": 2,
   "slots": {
    "life_graph.cli": 2,
    "life_graph.cli.__main__": 3,
    "life_graph.cli.harvest_transcripts": 1,
    "life_graph.cli.root": 0
-  },
-  "used": 4
+  }
  },
  "cold_start": {
+  "added": 0,
   "cols": 4,
+  "gone": {},
   "rows": 2,
   "slots": {
    "life_graph.cold_start": 4,
@@ -163,11 +170,12 @@
    "life_graph.cold_start.code_analyzer": 0,
    "life_graph.cold_start.config_parser": 1,
    "life_graph.cold_start.git_analyzer": 2
-  },
-  "used": 5
+  }
  },
  "config": {
+  "added": 0,
   "cols": 5,
+  "gone": {},
   "rows": 3,
   "slots": {
    "life_graph.config": 8,
@@ -183,11 +191,12 @@
    "life_graph.config.research": 6,
    "life_graph.config.skills": 11,
    "life_graph.config.storage": 9
-  },
-  "used": 13
+  }
  },
  "connectors": {
+  "added": 0,
   "cols": 6,
+  "gone": {},
   "rows": 3,
   "slots": {
    "life_graph.connectors": 14,
@@ -205,11 +214,12 @@
    "life_graph.connectors.store": 1,
    "life_graph.connectors.summarize": 7,
    "life_graph.connectors.tools": 5
-  },
-  "used": 15
+  }
  },
  "core": {
+  "added": 0,
   "cols": 8,
+  "gone": {},
   "rows": 4,
   "slots": {
    "life_graph.core": 23,
@@ -238,11 +248,12 @@
    "life_graph.core.tenant": 13,
    "life_graph.core.trust": 5,
    "life_graph.core.utils": 21
-  },
-  "used": 26
+  }
  },
  "drivers": {
+  "added": 0,
   "cols": 9,
+  "gone": {},
   "rows": 6,
   "slots": {
    "life_graph.drivers": 37,
@@ -284,22 +295,24 @@
    "life_graph.drivers.triage_step": 17,
    "life_graph.drivers.verify_chain": 28,
    "life_graph.drivers.workdir": 13
-  },
-  "used": 39
+  }
  },
  "evals": {
+  "added": 0,
   "cols": 3,
+  "gone": {},
   "rows": 2,
   "slots": {
    "life_graph.evals": 3,
    "life_graph.evals.contradiction_benchmark": 2,
    "life_graph.evals.memory_benchmark": 0,
    "life_graph.evals.production_retrieval_arm": 1
-  },
-  "used": 4
+  }
  },
  "extraction": {
+  "added": 0,
   "cols": 5,
+  "gone": {},
   "rows": 3,
   "slots": {
    "life_graph.extraction": 11,
@@ -315,11 +328,12 @@
    "life_graph.extraction.transcript_parsers.base": 10,
    "life_graph.extraction.transcript_parsers.claude_code": 9,
    "life_graph.extraction.world_time": 0
-  },
-  "used": 13
+  }
  },
  "integrations": {
+  "added": 0,
   "cols": 6,
+  "gone": {},
   "rows": 4,
   "slots": {
    "life_graph.integrations": 15,
@@ -338,22 +352,24 @@
    "life_graph.integrations.telegram.poller": 4,
    "life_graph.integrations.telegram.router": 0,
    "life_graph.integrations.webhook": 2
-  },
-  "used": 16
+  }
  },
  "jobs": {
+  "added": 0,
   "cols": 3,
+  "gone": {},
   "rows": 2,
   "slots": {
    "life_graph.jobs": 3,
    "life_graph.jobs.consolidation": 0,
    "life_graph.jobs.graph_migration": 1,
    "life_graph.jobs.scheduler": 2
-  },
-  "used": 4
+  }
  },
  "kernel": {
+  "added": 0,
   "cols": 5,
+  "gone": {},
   "rows": 3,
   "slots": {
    "life_graph.kernel": 10,
@@ -367,20 +383,22 @@
    "life_graph.kernel.propose_contract": 9,
    "life_graph.kernel.recovery": 7,
    "life_graph.kernel.scheduler": 2
-  },
-  "used": 11
+  }
  },
  "llm": {
+  "added": 0,
   "cols": 2,
+  "gone": {},
   "rows": 2,
   "slots": {
    "life_graph.llm": 1,
    "life_graph.llm.context": 0
-  },
-  "used": 2
+  }
  },
  "models": {
+  "added": 0,
   "cols": 7,
+  "gone": {},
   "rows": 4,
   "slots": {
    "life_graph.models": 18,
@@ -403,11 +421,12 @@
    "life_graph.models.skills": 9,
    "life_graph.models.tenancy": 5,
    "life_graph.models.vault": 14
-  },
-  "used": 20
+  }
  },
  "scoring": {
+  "added": 0,
   "cols": 4,
+  "gone": {},
   "rows": 2,
   "slots": {
    "life_graph.scoring": 4,
@@ -415,11 +434,12 @@
    "life_graph.scoring.decay": 3,
    "life_graph.scoring.importance": 1,
    "life_graph.scoring.ranking": 0
-  },
-  "used": 5
+  }
  },
  "self_improving": {
+  "added": 0,
   "cols": 6,
+  "gone": {},
   "rows": 3,
   "slots": {
    "life_graph.self_improving": 14,
@@ -437,11 +457,12 @@
    "life_graph.self_improving.suite_builder": 6,
    "life_graph.self_improving.task_runner": 12,
    "life_graph.self_improving.traces": 13
-  },
-  "used": 15
+  }
  },
  "services": {
+  "added": 0,
   "cols": 12,
+  "gone": {},
   "rows": 6,
   "slots": {
    "life_graph.services.adversarial_advisor": 37,
@@ -509,11 +530,12 @@
    "life_graph.services.vault": 22,
    "life_graph.services.workflow_engine": 30,
    "services.*": 64
-  },
-  "used": 65
+  }
  },
  "storage": {
+  "added": 0,
   "cols": 4,
+  "gone": {},
   "rows": 3,
   "slots": {
    "life_graph.storage": 7,
@@ -524,11 +546,12 @@
    "life_graph.storage.postgres": 0,
    "life_graph.storage.protocol": 4,
    "life_graph.storage.redis": 5
-  },
-  "used": 8
+  }
  },
  "tools": {
+  "added": 0,
   "cols": 7,
+  "gone": {},
   "rows": 5,
   "slots": {
    "life_graph.tools": 24,
@@ -556,11 +579,12 @@
    "life_graph.tools.system_inspect": 20,
    "life_graph.tools.terminal": 12,
    "life_graph.tools.web_search": 9
-  },
-  "used": 25
+  }
  },
  "watchers": {
+  "added": 0,
   "cols": 9,
+  "gone": {},
   "rows": 5,
   "slots": {
    "life_graph.watchers": 35,
@@ -601,11 +625,12 @@
    "life_graph.watchers.server_health_watcher": 2,
    "life_graph.watchers.tech_radar_watcher": 6,
    "life_graph.watchers.tool_watch_watcher": 1
-  },
-  "used": 38
+  }
  },
  "workers": {
+  "added": 0,
   "cols": 9,
+  "gone": {},
   "rows": 5,
   "slots": {
    "life_graph.workers": 34,
@@ -643,7 +668,6 @@
    "life_graph.workers.temporary_chats": 32,
    "life_graph.workers.watcher_queue": 13,
    "life_graph.workers.web_research": 16
-  },
-  "used": 35
+  }
  }
 }
