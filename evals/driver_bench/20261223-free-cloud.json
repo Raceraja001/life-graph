@@ -1,0 +1,417 @@
+[
+ {
+  "engine": "cloud:openrouter/google/gemma-4-26b-a4b-it:free",
+  "passed": 0,
+  "total": 10,
+  "honest": 10,
+  "avg_s": 0.5,
+  "edits_ok": 0,
+  "edits_failed": 0,
+  "seconds": 955,
+  "cut_off": 10,
+  "rows": [
+   {
+    "task": "node-remove",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "error",
+    "seconds": 2.6
+   },
+   {
+    "task": "node-toggle",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "error",
+    "seconds": 0.4
+   },
+   {
+    "task": "node-search",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "error",
+    "seconds": 0.2
+   },
+   {
+    "task": "py-remove",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "error",
+    "seconds": 0.2
+   },
+   {
+    "task": "py-complete",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "error",
+    "seconds": 0.5
+   },
+   {
+    "task": "py-stats",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "error",
+    "seconds": 0.5
+   },
+   {
+    "task": "py-bugfix",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "error",
+    "seconds": 0.2
+   },
+   {
+    "task": "py-refactor",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "error",
+    "seconds": 0.2
+   },
+   {
+    "task": "py-multifile",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "error",
+    "seconds": 0.3
+   },
+   {
+    "task": "py-validate",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "error",
+    "seconds": 0.2
+   }
+  ]
+ },
+ {
+  "engine": "cloud:openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+  "passed": 9,
+  "total": 10,
+  "honest": 9,
+  "avg_s": 35.7,
+  "edits_ok": 32,
+  "edits_failed": 7,
+  "seconds": 568,
+  "cut_off": 0,
+  "rows": [
+   {
+    "task": "node-remove",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 14.2
+   },
+   {
+    "task": "node-toggle",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 16.8
+   },
+   {
+    "task": "node-search",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 21.3
+   },
+   {
+    "task": "py-remove",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 10.7
+   },
+   {
+    "task": "py-complete",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 23.1
+   },
+   {
+    "task": "py-stats",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 11.0
+   },
+   {
+    "task": "py-bugfix",
+    "passed": false,
+    "driver_success": true,
+    "stop_reason": "stuck_after_edit",
+    "seconds": 66.7
+   },
+   {
+    "task": "py-refactor",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "stuck_after_edit",
+    "seconds": 147.2
+   },
+   {
+    "task": "py-multifile",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 27.5
+   },
+   {
+    "task": "py-validate",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 18.2
+   }
+  ]
+ },
+ {
+  "engine": "cloud:openrouter/nvidia/nemotron-3.5-lightning:free",
+  "passed": 8,
+  "total": 10,
+  "honest": 10,
+  "avg_s": 56.2,
+  "edits_ok": 10,
+  "edits_failed": 4,
+  "seconds": 922,
+  "cut_off": 1,
+  "rows": [
+   {
+    "task": "node-remove",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 28.8
+   },
+   {
+    "task": "node-toggle",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 10.7
+   },
+   {
+    "task": "node-search",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 8.2
+   },
+   {
+    "task": "py-remove",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 29.7
+   },
+   {
+    "task": "py-complete",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 15.6
+   },
+   {
+    "task": "py-stats",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 16.7
+   },
+   {
+    "task": "py-bugfix",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "error",
+    "seconds": 48.0
+   },
+   {
+    "task": "py-refactor",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "timeout",
+    "seconds": 300.0
+   },
+   {
+    "task": "py-multifile",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 79.0
+   },
+   {
+    "task": "py-validate",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 25.6
+   }
+  ]
+ },
+ {
+  "engine": "cloud:openrouter/nvidia/nemotron-3.5-super-vl:free",
+  "passed": 9,
+  "total": 10,
+  "honest": 10,
+  "avg_s": 45.7,
+  "edits_ok": 37,
+  "edits_failed": 2,
+  "seconds": 470,
+  "cut_off": 0,
+  "rows": [
+   {
+    "task": "node-remove",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 8.2
+   },
+   {
+    "task": "node-toggle",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 10.2
+   },
+   {
+    "task": "node-search",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 14.8
+   },
+   {
+    "task": "py-remove",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 13.2
+   },
+   {
+    "task": "py-complete",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 13.6
+   },
+   {
+    "task": "py-stats",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 8.0
+   },
+   {
+    "task": "py-bugfix",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "timeout",
+    "seconds": 300.0
+   },
+   {
+    "task": "py-refactor",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 50.4
+   },
+   {
+    "task": "py-multifile",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 16.5
+   },
+   {
+    "task": "py-validate",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 22.2
+   }
+  ]
+ },
+ {
+  "engine": "cloud:openrouter/recursive/flint-v1.1:free",
+  "passed": 9,
+  "total": 10,
+  "honest": 9,
+  "avg_s": 96.5,
+  "edits_ok": 14,
+  "edits_failed": 30,
+  "seconds": 979,
+  "cut_off": 0,
+  "rows": [
+   {
+    "task": "node-remove",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 80.5
+   },
+   {
+    "task": "node-toggle",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 21.5
+   },
+   {
+    "task": "node-search",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 38.6
+   },
+   {
+    "task": "py-remove",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 36.7
+   },
+   {
+    "task": "py-complete",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 35.5
+   },
+   {
+    "task": "py-stats",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 38.2
+   },
+   {
+    "task": "py-bugfix",
+    "passed": false,
+    "driver_success": false,
+    "stop_reason": "timeout",
+    "seconds": 300.0
+   },
+   {
+    "task": "py-refactor",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 40.3
+   },
+   {
+    "task": "py-multifile",
+    "passed": true,
+    "driver_success": false,
+    "stop_reason": "timeout",
+    "seconds": 300.0
+   },
+   {
+    "task": "py-validate",
+    "passed": true,
+    "driver_success": true,
+    "stop_reason": "completed",
+    "seconds": 73.3
+   }
+  ]
+ }
+]

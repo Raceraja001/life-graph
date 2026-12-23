@@ -128,11 +128,12 @@ class LLMSettings(BaseModel):
     dev_route_queue: bool = True
     # Free cloud coding models, in failover order. Only free ones are accepted
     # (openrouter/...:free, nvidia_nim/...); a model whose provider has no key
-    # is skipped, so with no keys the cloud route is simply off.
+    # is skipped, so with no keys the cloud route is simply off; one that left
+    # its provider's catalog is skipped too. Both passed 9 of the 10 benchmark
+    # tasks on 2026-12-23 (evals/driver_bench/README.md).
     dev_cloud_models: str = (
-        "openrouter/poolside/laguna-s-2.1:free,"
-        "openrouter/nvidia/nemotron-3-super-120b-a12b:free,"
-        "openrouter/cohere/north-mini-code:free"
+        "openrouter/nvidia/nemotron-3.5-super-vl:free,"
+        "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
     )
     # The user counts as active for this long after his last chat message,
     # Telegram message or voice capture.
