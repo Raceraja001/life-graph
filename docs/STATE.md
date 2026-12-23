@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-23 01:06 UTC` from `master` @ `1cd64be`
+Generated `2026-12-23 01:22 UTC` from `master` @ `56e3b12`
 
 ---
 
@@ -19,14 +19,14 @@ Generated `2026-12-23 01:06 UTC` from `master` @ `1cd64be`
 | HTTP operations | **503** across 438 paths, 54 tags |
 | Database tables | **114** |
 | Migrations | **83** (head: `083_approval_delegations`) |
-| Event types | **96** |
+| Event types | **98** |
 | Built-in personas | **16** |
 | Agent tools | **15** |
 | Scheduled jobs | **49** |
 | Config settings | **502** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8459** in 837 files |
+| Test functions | **8472** in 838 files |
 | Dashboard pages | **23** |
-| Python | 738 files, 217,084 lines |
+| Python | 740 files, 217,284 lines |
 
 ---
 
@@ -934,7 +934,7 @@ Generated `2026-12-23 01:06 UTC` from `master` @ `1cd64be`
 
 ## Events
 
-96 event types on the async EventBus.
+98 event types on the async EventBus.
 
 **Task** (18) — `agent:task:cancelled` · `agent:task:child_failed` · `agent:task:children_complete` · `agent:task:completed` · `agent:task:delegated` · `agent:task:failed` · `agent:task:handoff` · `driver:task:bounced` · `driver:task:continued` · `driver:task:dependencies_met` · `driver:task:dependency_failed` · `driver:task:parked` · `driver:task:unparked` · `kernel:task:cancelled` · `kernel:task:completed` · `kernel:task:failed` · `kernel:task:spawned` · `kernel:task:timeout`
 
@@ -979,6 +979,8 @@ Generated `2026-12-23 01:06 UTC` from `master` @ `1cd64be`
 **Verification** (2) — `driver:verification:failed` · `driver:verification:passed`
 
 **Watcher** (2) — `watcher:completed` · `watcher:failed`
+
+**Worker** (2) — `worker:job:completed` · `worker:job:failed`
 
 **Automation** (1) — `dev:automation:notice`
 
@@ -1236,10 +1238,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 660 | 7331 |
+| `tests/unit/` | 661 | 7344 |
 | `tests/integration/` | 176 | 1116 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **837** | **8459** |
+| **total** | **838** | **8472** |
 
 ---
 
