@@ -19,6 +19,8 @@ landing time, and both auto-open and auto-merge go through :func:`auto_gate`:
   ``protected_paths``.
 * **Size** — at most ``auto_merge_max_lines`` changed lines and
   ``auto_merge_max_files`` files land without a person.
+* **Hands-free projects** (services/dev/hands_free.py, 2026-12-24) -- the owner
+  waives the trust record for a project; everything else here still applies.
 * **The owner's policy** (services/dev/autonomy_policy.py, 2026-11-27) --
   extra conditions, a daily cap, review stages -- asked last, and only able
   to add refusals: no policy row adds nothing.
@@ -34,7 +36,7 @@ import logging
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from life_graph.services.dev import github_pr
+from life_graph.services.dev import github_pr, hands_free
 from life_graph.services.dev.autonomy_policy import owner_policy_reasons, reviewer_looked
 
 if TYPE_CHECKING:
@@ -247,6 +249,19 @@ async def auto_gate(
         missing = [c for c in TESTS_PROOF_CHECKS if c not in checks]
         if missing:
             reasons.append(f"no proof checks ran for this tests change: {', '.join(missing)}")
+    free = hands_free.on(payload.get("project_id"))
+    if free:
+        diff = await github_pr.landed_diff(
+            str(payload.get("repo_path") or ""),
+            str(payload.get("base_commit") or ""),
+            str(payload.get("head_commit") or ""),
+        )
+        reasons.extend(hands_free.reasons(payload, list(change.get("files") or []), diff))
+        # Elsewhere the owner's policy may ask for this; without trust it is a must.
+        if payload.get("verified") is not True or payload.get("unverifiable_checks"):
+            reasons.append("not every check could run")
+        if not reviewer_looked({**payload, "change": change}):
+            reasons.append("no reviewer looked at this change without objecting")
     if reasons:
         return False, "needs review: " + "; ".join(reasons), {}
     driver = payload.get("driver") or "unknown"
@@ -255,7 +270,9 @@ async def auto_gate(
     )
     rate = record.get("merge_rate") or 0
     label = f"{driver} has {record['merged']}/{record['total']} {record['kind']} PRs merged"
-    if not (record["established"] and rate >= AUTO_PR_MERGE_RATE):
+    if free:
+        label = f"hands-free project, every check and the reviewer passed ({label})"
+    elif not (record["established"] and rate >= AUTO_PR_MERGE_RATE):
         return False, f"not yet trusted for {record['kind']} changes: {label}", record
     # The owner's own conditions (services/dev/autonomy_policy.py), asked only
     # once everything above passed: they can add refusals, never remove one.

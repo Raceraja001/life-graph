@@ -1,0 +1,33 @@
+# Hands-free projects
+
+**Status:** Built 2026-12-24. Off unless `LIFE_GRAPH_DRIVER_HANDS_FREE_PROJECTS` names a project.
+
+## Why
+
+The owner ordered hands-free development, and still had to tap "Open PR", "Update PR" and
+"Merge PR" for every change: a model needs 5 merged code changes per project before it may land
+one alone, and a clash fix always waited. For a project the owner names, that waiting goes away.
+
+## What it does
+
+- AC-1: In a named project a verified change opens its pull request and merges it without a person.
+- AC-2: A clash fix there updates its pull request and merges it the same way.
+- AC-3: The track record (`change_policy.kind_record`) is not needed there. Nothing else is waived:
+  proof checks, 150 lines / 3 files, protected paths, UI changes, the owner's autonomy policy with
+  its pause switch and daily cap.
+- AC-4: A reviewer without objection and complete checks are a must there, whatever the policy says.
+- AC-5: These still go to the owner: anything about passwords, keys or sign-in; code that deletes data
+  or files; a deleted file; a binary file or link; a clash where one side had removed the file.
+  The approval says why (`payload.autonomy.policy_note`).
+- AC-6: The list holds project ids and is a machine setting. An agent cannot add a project
+  through the API, the registry or a repository, and renaming a project does not carry it over.
+- AC-7: Every landing is recorded as `auto: trusted driver` with "hands-free project" in its note, so
+  the daily cap and the night report count it.
+
+AC-5 looks at words in the diff, so it is a second net and not a proof. That is why this is for
+projects where a wrong merge is cheap and can be reverted.
+
+## Switching it on
+
+`LIFE_GRAPH_DRIVER_HANDS_FREE_PROJECTS=<project id>[,<project id>]`, then restart the API, the
+worker and the dev runner. Approvals filed before keep waiting for the owner.

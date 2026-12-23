@@ -25,7 +25,7 @@ from life_graph.drivers.base import DriverResult
 from life_graph.drivers.branch_merge import MergeError, MergePrep
 from life_graph.drivers.dispatch_stats import _coerce_project_uuid
 from life_graph.drivers.workdir import remove_worktree, resolve_workdir, worktree_intact
-from life_graph.services.dev import task_events
+from life_graph.services.dev import hands_free, task_events
 from life_graph.services.dev.github_pr import _git as github_git
 from life_graph.services.dev.quality import standards as quality_standards
 
@@ -182,7 +182,8 @@ class ConflictRunMixin:
             spec_first=False,
             acceptance_tests=acceptance_tests,
             timeout_seconds=timeout_seconds,
-            hold_auto=True,  # AC-3.4: nothing is pushed without the owner
+            # AC-3.4: nothing is pushed without the owner, except where they said so.
+            hold_auto=not hands_free.on(project_id),
         )
         # Its own kind of continuation: same branch, same PR, one approval path.
         run.continuation_round = int(request.get("round") or 1)

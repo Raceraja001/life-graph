@@ -276,6 +276,93 @@ async def test_the_whole_run_from_the_runner_to_the_update_approval(monkeypatch,
 
 @pytest.mark.asyncio
 @skip_on_db_error
+@pytest.mark.parametrize("reviewer_ok", [True, False])
+async def test_a_hands_free_project_updates_and_merges_by_itself(
+    monkeypatch, tmp_path, reviewer_ok
+):
+    """docs/specs/hands-free-projects.md: no approval by a person, no earned trust."""
+    tenant = f"clash_{uuid.uuid4().hex[:8]}"
+    repo = both_add_tests(tmp_path)
+    task, approvals = _finished(tenant, "sdlc-check")
+    repo_id = uuid.uuid4()
+    branch = f"lg/task-{str(task.id)[:8]}"
+    git(repo.work, "branch", branch, repo.head)
+    task.project_id = repo_id
+    for a in approvals:
+        a.payload = {**a.payload, "branch": branch, "head_commit": repo.head,
+                     "repo_path": str(repo.work), "project_id": str(repo_id)}  # fmt: skip
+    agent = Agent(lambda w: keep_both(w / "tests/test_desk.py"))
+    calls: list[str] = []
+
+    async def pick(*_a, **_k):
+        return agent
+
+    async def chain(names, *_a):
+        return [VerifierResult(n, True, {}) for n in names]
+
+    async def quiet(*_a, **_k):
+        return None
+
+    async def reviewed(*_a, **_k):
+        return ReviewVerdict.approve()
+
+    async def second(*_a):
+        return (True, "second opinion: ok") if reviewer_ok else (False, "second opinion: wrong")
+
+    async def opened(payload):
+        assert payload["head_commit"] == git(repo.work, "rev-parse", branch)
+        calls.append("push")
+        return {"pr_url": approvals[0].payload["pr_url"], "existing": True}
+
+    async def merged(payload):
+        assert payload["head_commit"] == git(repo.work, "rev-parse", branch)
+        calls.append("merge")
+        return {"merged": True, "merge_commit": "c" * 40, "checks": 0}
+
+    monkeypatch.setattr(TaskDispatcher, "_select_driver", pick)
+    monkeypatch.setattr(TaskDispatcher, "_draft_pr_description", quiet)
+    monkeypatch.setattr(disp.verifier_chain, "run_chain", chain)
+    monkeypatch.setattr(PRAgentReviewer, "review", reviewed)
+    monkeypatch.setattr(conflict_fix, "notify_runner", quiet)
+    monkeypatch.setattr("life_graph.drivers.dispatch_approvals.second_opinion", second)
+    monkeypatch.setattr("life_graph.services.dev.github_pr.open_pull_request", opened)
+    monkeypatch.setattr("life_graph.services.dev.github_pr.merge_pull_request", merged)
+    monkeypatch.setattr(settings, "driver_hands_free_projects", str(repo_id))
+
+    async with async_session() as s:
+        s.add(Project(id=repo_id, tenant_id=tenant, name="sdlc-check", path=str(repo.work),
+                      scan_metadata={"base_branch": "main", "pr_mode": "github", "required_checks":
+                                     ["tests_pass", "diff_coverage", "change_explained"]}))  # fmt: skip
+        await s.flush()
+        s.add(task)
+        await s.flush()
+        s.add_all(approvals)
+        await s.commit()
+        assert await conflict_fix.request_fix(s, task, approvals[0].payload, 1) is None
+        task.status = "running"
+        await s.commit()
+    await dev_tasks.run_claimed(async_session, task)
+
+    async with async_session() as s:
+        row = await s.get(AgentTask, task.id)
+        assert row.status == "completed" and row.properties["conflict_fix"]["outcome"] == "fixed"
+        rows = (await s.scalars(select(Approval).where(Approval.source_ref == str(task.id))
+                                .order_by(Approval.created_at))).all()  # fmt: skip
+        newest = {a.source: a for a in rows}
+        if not reviewer_ok:
+            assert calls == [] and newest["driver:2"].status == "pending"
+            assert "wrong" in newest["driver:2"].payload["autonomy"]["policy_note"]
+            return
+        assert calls == ["push", "merge"], newest["driver:2"].payload.get("autonomy")
+        assert not [a for a in rows if a.status == "pending"]
+        for source in ("driver:2", "driver_merge:2"):
+            assert newest[source].status == "approved"
+            assert newest[source].resolved_by == "auto: trusted driver"
+            assert "hands-free project" in newest[source].resolution_note
+
+
+@pytest.mark.asyncio
+@skip_on_db_error
 async def test_stopping_the_watch_stops_a_waiting_fix(monkeypatch):
     tenant = f"clash_{uuid.uuid4().hex[:8]}"
     task, approvals = _finished(tenant, "sdlc-check")

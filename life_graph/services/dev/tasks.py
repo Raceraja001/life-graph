@@ -38,6 +38,7 @@ from life_graph.drivers.execution_guard import recover_interrupted_dispatch
 from life_graph.models.db import AgentTask, Approval, VerificationRun
 from life_graph.services.dev import (
     conflict_rows,
+    hands_free,
     kept_diff,
     model_health,
     outcome_log,
@@ -926,6 +927,7 @@ async def auto_merge_status(session: AsyncSession, tenant_id: str) -> list[dict[
                 "threshold": AUTO_PR_MERGE_RATE,
                 "auto_open_pr": bool(meta.get("auto_open_pr")),
                 "auto_merge": bool(meta.get("auto_merge")),
+                "hands_free": hands_free.on(project_id),
                 "earning_auto_merge": bool(
                     record["established"] and (record["merge_rate"] or 0) >= AUTO_PR_MERGE_RATE
                 ),

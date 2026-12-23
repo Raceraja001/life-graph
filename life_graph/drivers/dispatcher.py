@@ -100,6 +100,7 @@ from life_graph.drivers.workdir import (
 )
 from life_graph.services.design import house_rules
 from life_graph.services.dev import (
+    hands_free,
     kept_diff,
     task_events,
     team_rungs,
@@ -929,8 +930,8 @@ class TaskDispatcher(
                     session=session,
                     verified=True,
                     unverifiable_checks=[],
-                    auto_open_pr=bool(ctx.get("auto_open_pr")),
-                    auto_merge=bool(ctx.get("auto_merge"))
+                    auto_open_pr=bool(ctx.get("auto_open_pr")) or hands_free.on(run.project_uuid),
+                    auto_merge=(bool(ctx.get("auto_merge")) or hands_free.on(run.project_uuid))
                     and not ui_needs_person(run.verify_chain),
                     base_branch=ctx.get("base_branch") or None,
                     change_policy=policy_from_project(ctx),
@@ -2064,6 +2065,7 @@ class TaskDispatcher(
     ) -> None:
         """File the ``driver_pr`` approval for a branch this run landed."""
         ctx = run.packet.project_context
+        free = hands_free.on(run.project_uuid)
         await self._create_pr_approval(
             tenant_id=run.tenant_id,
             task_id=run.task_id,
@@ -2077,8 +2079,8 @@ class TaskDispatcher(
             session=run.session,
             verified=not run.unverifiable,
             unverifiable_checks=[r.verifier for r in run.unverifiable],
-            auto_open_pr=bool(ctx.get("auto_open_pr")) and not run.hold_auto,
-            auto_merge=bool(ctx.get("auto_merge"))
+            auto_open_pr=(bool(ctx.get("auto_open_pr")) or free) and not run.hold_auto,
+            auto_merge=(bool(ctx.get("auto_merge")) or free)
             and not run.hold_auto
             and not ui_needs_person(run.verify_chain, run.verifier_results),
             base_branch=ctx.get("base_branch") or None,
