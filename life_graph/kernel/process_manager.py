@@ -37,6 +37,26 @@ logger = logging.getLogger(__name__)
 _RETRY_LABEL = re.compile(r"retry-\d+-of-[0-9a-f]{8}")
 
 
+class NoAnswerError(RuntimeError):
+    """A run ended without writing any answer."""
+
+
+def _require_answer(result: dict[str, Any], closing_events: list[dict[str, Any]]) -> None:
+    """Raise :class:`NoAnswerError` when the run's answer is blank.
+
+    Such a run used to be saved as completed, so nobody saw that a scheduled
+    agent had said nothing, or that no model could be reached.
+    """
+    response = result.get("response")
+    if not isinstance(response, str) or response.strip():
+        return
+    for payload in closing_events:
+        event = payload.get("event") or {}
+        if event.get("type") == "partial_error":
+            raise NoAnswerError(str(event.get("message") or event.get("error") or "Model error"))
+    raise NoAnswerError("The agent finished without writing an answer.")
+
+
 class ProcessManager:
     """Manages agent task lifecycle — spawn, execute, cancel.
 
@@ -493,6 +513,7 @@ class ProcessManager:
                         )
                 finally:
                     watch.cancel()
+                _require_answer(result, terminal)
                 await self._complete_task(
                     task_id,
                     tenant_id,
@@ -503,6 +524,19 @@ class ProcessManager:
                 # except below fails the task and sends its error instead.
                 for payload in terminal:
                     bus.publish(stream_key, payload)
+
+            except NoAnswerError as exc:
+                # Not retried: the run may already have acted through its tools.
+                logger.error("Task %s (%s) gave no answer: %s", task_id, agent_name, exc)
+                await self._fail_task(
+                    task_id,
+                    tenant_id,
+                    agent_name,
+                    str(exc),
+                    tool_override=tool_override,
+                    retry=False,
+                )
+                self._publish_terminal_bus_event(stream_key, task_id, agent_name, depth, str(exc))
 
             except TimeoutError:
                 error_msg = f"Task {task_id} timed out after {timeout}s"
@@ -706,6 +740,7 @@ class ProcessManager:
             temperature=persona.get("temperature"),
             max_tokens=persona.get("max_tokens"),
         )
+        orchestrator.final_answer = True
 
         # A task delegate_to_persona started from a personal run arrives
         # marked (core/personal_run.py) and stays on local models, as the
@@ -1063,6 +1098,7 @@ class ProcessManager:
         *,
         timed_out: bool = False,
         tool_override: list[str] | None = None,
+        retry: bool = True,
     ) -> None:
         """Mark a task as failed, attempt retry if eligible.
 
@@ -1075,6 +1111,7 @@ class ProcessManager:
                 allowlist rather than falling back to the persona's own
                 `allowed_tools`. Safety-load-bearing for read-only
                 scheduled action runs — do not drop on this path.
+            retry: False when running it again could repeat what it did.
         """
         now = datetime.now(UTC)
         status = "timeout" if timed_out else "failed"
@@ -1138,7 +1175,7 @@ class ProcessManager:
         )
 
         # Attempt retry
-        if retry_count < max_retries and not timed_out:
+        if retry and retry_count < max_retries and not timed_out:
             await self._retry_task(
                 task_id,
                 tenant_id,
