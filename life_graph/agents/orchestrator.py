@@ -52,6 +52,13 @@ class AgentOrchestrator:
     RETRY_DELAY_BASE: float = 1.0  # exponential backoff base in seconds
     FALLBACK_MODEL: str = "gemini/gemini-3.5-flash-lite"  # overridden in __init__ from config
 
+    # The user message that opens the closing turn (see ``final_answer``).
+    CLOSING_NUDGE: str = (
+        "You have no tool calls left in this run. Write your final answer now, using only what you "
+        "already have. Follow every instruction the request gave about the form of the reply. If "
+        "something could not be found out, say so."
+    )
+
     def __init__(
         self,
         model: str | None = None,
@@ -65,6 +72,10 @@ class AgentOrchestrator:
         # it on for its coding runs, where a reply such as qwen2.5-coder's
         # fenced JSON call otherwise fails the whole run.
         self.recover_text_tool_calls = recover_text_tool_calls
+        # Give a run that would end without an answer (out of rounds, stuck, or
+        # silent) one closing turn with tools off. Set by the process manager;
+        # off for coding runs and workers, which judge a run by what it did.
+        self.final_answer = False
         self.model = model or settings.agent_llm_model
         self.temperature = (
             temperature if temperature is not None else settings.agent_llm_temperature
@@ -202,7 +213,15 @@ class AgentOrchestrator:
         # (core/personal_run.py). The run's own model does not change.
         personal_seen = in_personal_run()
 
-        for iteration in range(self.MAX_ITERATIONS):
+        # Why the closing turn was opened, once it is; ``said`` = any text so far.
+        closing: str | None = None
+        said = False
+
+        for iteration in range(self.MAX_ITERATIONS + (1 if self.final_answer else 0)):
+            if iteration == self.MAX_ITERATIONS and closing is None:
+                logger.warning("Agent hit max iterations (%d); closing turn", self.MAX_ITERATIONS)
+                closing = "max_iterations"
+                working_messages.append({"role": "user", "content": self.CLOSING_NUDGE})
             logger.debug("Agent iteration %d/%d", iteration + 1, self.MAX_ITERATIONS)
 
             try:
@@ -243,7 +262,7 @@ class AgentOrchestrator:
                 }
                 if has_tools:
                     completion_kwargs["tools"] = resolved_tools
-                    completion_kwargs["tool_choice"] = "auto"
+                    completion_kwargs["tool_choice"] = "none" if closing else "auto"
 
                 response = await get_resilient_llm().acompletion(
                     messages=working_messages,
@@ -314,7 +333,15 @@ class AgentOrchestrator:
                 # schema; the calls then go through the same allowed-tools gate
                 # and execution below as structured ones.
                 recovered_prose: str | None = None
-                if not tool_calls_acc and has_tools and self.recover_text_tool_calls:
+                said = said or bool("".join(content_parts).strip())
+                if closing:
+                    tool_calls_acc.clear()  # a model that calls a tool anyway gets no turn for it
+                if (
+                    not closing
+                    and not tool_calls_acc
+                    and has_tools
+                    and self.recover_text_tool_calls
+                ):
                     recovered = text_tool_calls.recover("".join(content_parts), resolved_tools)
                     if recovered is not None:
                         for i, call in enumerate(recovered.calls):
@@ -343,7 +370,7 @@ class AgentOrchestrator:
 
                 # If no tool calls, we're done, unless the caller wants another
                 # try (a coding run that has not edited anything yet).
-                if not tool_calls_acc and keep_going is not None:
+                if not tool_calls_acc and keep_going is not None and not closing:
                     nudge = keep_going()
                     if inspect.isawaitable(nudge):
                         nudge = await nudge
@@ -354,6 +381,11 @@ class AgentOrchestrator:
                         working_messages.append({"role": "user", "content": nudge})
                         yield _sse({"type": "nudge", "message": nudge})
                         continue
+                if not tool_calls_acc and self.final_answer and not closing and not said:
+                    logger.warning("Agent ended without any text; closing turn")
+                    closing = "completed"
+                    working_messages.append({"role": "user", "content": self.CLOSING_NUDGE})
+                    continue
                 if not tool_calls_acc:
                     logger.info(
                         "Agent completed: iterations=%d, tokens=%d",
@@ -373,7 +405,7 @@ class AgentOrchestrator:
                             "type": "done",
                             "model": self.model,
                             "tokens": total_tokens,
-                            "stop_reason": "completed",
+                            "stop_reason": closing or "completed",
                         }
                     )
                     return
@@ -528,6 +560,10 @@ class AgentOrchestrator:
                                 "action": "stopped",
                             }
                         )
+                        if self.final_answer:
+                            closing = "stuck"
+                            working_messages.append({"role": "user", "content": self.CLOSING_NUDGE})
+                            continue
                         yield _sse(
                             {
                                 "type": "usage",
