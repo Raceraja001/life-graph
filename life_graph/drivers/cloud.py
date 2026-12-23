@@ -70,7 +70,13 @@ class CloudDriver(LocalDriver):
         # one model only, services/llm/model_eval.py) keeps its narrower list.
         outer = _allowed_fallbacks.get()
         models = [m for m in outer if is_free_cloud_model(m)] if outer is not None else None
-        with only_models(models if models is not None else cloud_models()):
+        if models is None:
+            models = cloud_models()
+            if models and packet.persona_model not in models:
+                # The persona keeps the model it was seeded with, long after its
+                # provider withdrew it: start on one that can be called.
+                packet.persona_model = models[0]
+        with only_models(models):
             return await super().dispatch(packet, workdir, timeout)
 
     def capabilities(self) -> list[str]:

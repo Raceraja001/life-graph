@@ -17,7 +17,9 @@ which free cloud models have a key and whether they are cooling down).
 
 from __future__ import annotations
 
+import json
 import logging
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -84,11 +86,84 @@ def set_adopted(models: list[str]) -> None:
     _adopted = [m for m in dict.fromkeys(models) if is_free_cloud_model(m)]
 
 
+# What each provider's latest catalog snapshot lists as free, by the model
+# id's first part ("openrouter"). A provider not in here has no snapshot, and
+# its models are taken on trust.
+_listed: dict[str, frozenset[str]] = {}
+_CATALOG_KEY = "lg:llm:free-catalog"
+_CATALOG_TTL_SECONDS = 300
+_catalog_loaded_at: float | None = None
+
+
+def set_listed(catalogs: dict[str, list[str]]) -> None:
+    """Replace what the providers list as free (services/llm/offers.py)."""
+    global _listed
+    _listed = {provider: frozenset(models) for provider, models in catalogs.items() if models}
+
+
+def is_withdrawn(model: str) -> bool:
+    """True when the provider's latest catalog no longer lists *model* as free."""
+    listed = _listed.get(model.split("/", 1)[0])
+    return listed is not None and model not in listed
+
+
 def cloud_models() -> list[str]:
-    """The free cloud coding models whose provider has a key: the configured
-    ones first, then those adopted through an approval."""
+    """The free cloud coding models that can be called: the configured ones
+    first, then those adopted through an approval, each with a provider key and
+    still in that provider's catalog.
+
+    The configured ones used to be taken on trust: all three were withdrawn in
+    November 2026 and every daytime task was sent to them until 2026-12-23.
+    """
     candidates = [*settings.dev_cloud_models_list, *_adopted]
-    return [m for m in dict.fromkeys(candidates) if is_free_cloud_model(m) and _has_key(m)]
+    return [
+        m
+        for m in dict.fromkeys(candidates)
+        if is_free_cloud_model(m) and _has_key(m) and not is_withdrawn(m)
+    ]
+
+
+async def publish_catalog(adopted: list[str], listed: dict[str, list[str]]) -> None:
+    """Take over the adopted models and the providers' catalogs, here and in
+    every other process that routes (through Redis). Called by the offers job,
+    which owns both (services/llm/offers.py)."""
+    from life_graph.storage.redis import get_redis
+
+    set_adopted(adopted)
+    set_listed(listed)
+    redis = get_redis()
+    if redis is None:
+        return
+    try:
+        await redis.set(_CATALOG_KEY, json.dumps({"adopted": adopted, "listed": listed}))
+    except Exception:  # noqa: BLE001 - this process has them; the others keep theirs
+        logger.warning("Could not publish the free-model catalogs", exc_info=True)
+
+
+async def refresh_catalog() -> None:
+    """Read what :func:`publish_catalog` left, at most every five minutes.
+
+    The dev runner routes but never loaded an adopted model or a catalog. Best
+    effort: without Redis, or on an error, the previous lists stay.
+    """
+    global _catalog_loaded_at
+    now = time.monotonic()
+    if _catalog_loaded_at is not None and now - _catalog_loaded_at < _CATALOG_TTL_SECONDS:
+        return
+    from life_graph.storage.redis import get_redis
+
+    redis = get_redis()
+    if redis is None:
+        return
+    try:
+        raw = await redis.get(_CATALOG_KEY)
+        if raw:
+            data = json.loads(raw)
+            set_adopted(data["adopted"])
+            set_listed(data["listed"])
+        _catalog_loaded_at = now
+    except Exception:  # noqa: BLE001 - routing goes on with what it knew
+        logger.warning("Could not read the free-model catalogs", exc_info=True)
 
 
 def in_local_hours(hour: int, spec: str) -> bool:
@@ -286,6 +361,7 @@ async def snapshot(
         hour = now.astimezone(ZoneInfo(settings.user_timezone)).hour
     except Exception:  # noqa: BLE001 - unknown zone: fall back to UTC
         hour = now.hour
+    await refresh_catalog()
     models = () if await cloud_cooling() else tuple(cloud_models())
     return Snapshot(
         active=active,

@@ -147,6 +147,10 @@ def _facts(monkeypatch, *, switch="auto", speech=None, cooling=False, models=CLO
     async def cloud_cooling():
         return cooling
 
+    async def refresh_catalog():
+        return None
+
+    monkeypatch.setattr(cr, "refresh_catalog", refresh_catalog)
     monkeypatch.setattr(cr, "get_presence", presence)
     monkeypatch.setattr(cr, "speech_in_use", speech_in_use)
     monkeypatch.setattr(cr, "cloud_cooling", cloud_cooling)
@@ -154,6 +158,54 @@ def _facts(monkeypatch, *, switch="auto", speech=None, cooling=False, models=CLO
 
 
 NOW = datetime(2026, 10, 19, 15, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def lists(monkeypatch):
+    """The router's module-level lists, put back afterwards."""
+    monkeypatch.setattr(settings, "openrouter_api_key", "k")
+    monkeypatch.setattr(settings, "nvidia_nim_api_key", "k")
+    monkeypatch.setattr(cr, "_adopted", [])
+    monkeypatch.setattr(cr, "_listed", {})
+    monkeypatch.setattr(cr, "_catalog_loaded_at", None)
+
+
+def test_a_withdrawn_model_is_not_a_cloud_model(monkeypatch, lists):
+    monkeypatch.setattr(
+        settings, "dev_cloud_models", "openrouter/old:free,openrouter/new:free,nvidia_nim/x"
+    )
+    cr.set_adopted(["openrouter/adopted-then-gone:free"])
+    assert len(cr.cloud_models()) == 4  # no snapshot yet: taken on trust
+    cr.set_listed({"openrouter": ["openrouter/new:free"], "nvidia_nim": []})
+    # An empty catalog is a failed read, not "everything is gone".
+    assert cr.cloud_models() == ["openrouter/new:free", "nvidia_nim/x"]
+
+
+async def test_another_process_reads_what_the_offers_job_published(monkeypatch, lists):
+    store, reads = {}, []
+
+    class Redis:
+        async def set(self, key, value):
+            store[key] = value
+
+        async def get(self, key):
+            reads.append(key)
+            if len(reads) == 1:
+                raise ConnectionError("Redis is starting")
+            return store[key].encode()
+
+    monkeypatch.setattr("life_graph.storage.redis.get_redis", lambda: Redis())
+    monkeypatch.setattr(settings, "dev_cloud_models", "openrouter/old:free")
+    await cr.publish_catalog(["openrouter/new:free"], {"openrouter": ["openrouter/new:free"]})
+    cr.set_adopted([])  # as in the dev runner, which never loaded them
+    cr.set_listed({})
+    assert cr.cloud_models() == ["openrouter/old:free"]
+    await cr.refresh_catalog()  # the failure is survived and tried again
+    assert cr.cloud_models() == ["openrouter/old:free"]
+    for _ in range(3):
+        await cr.refresh_catalog()
+    assert cr.cloud_models() == ["openrouter/new:free"]
+    assert len(reads) == 2  # then not again for five minutes
 
 
 async def test_snapshot_recent_chat_means_active(monkeypatch):

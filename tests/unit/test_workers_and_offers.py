@@ -252,6 +252,9 @@ def test_summarise_and_the_adoption_bar():
     assert model_eval.meets_bar(s)
     assert not model_eval.meets_bar({**s, "passed": 4})
     assert not model_eval.meets_bar({**s, "avg_s": 301})
+    assert not model_eval.meets_bar({**s, "passed": 6, "total": 10})  # flint-v1.1, 2026-12-03
+    assert model_eval.meets_bar({**s, "passed": 9, "total": 10})
+    assert not model_eval.meets_bar({**s, "passed": 0, "total": 0})
     weak = {"passed": 5, "honest": 3, "avg_s": 200}
     strong = {"passed": 6, "honest": 6, "avg_s": 50}
     assert model_eval.worth_proposing(s, list_size=3, adopted_evals=[strong])  # list is short
@@ -310,6 +313,71 @@ def test_adopted_models_join_the_cloud_list(monkeypatch):
         assert compute_router.cloud_models() == ["openrouter/a:free", "openrouter/b:free"]
     finally:
         compute_router.set_adopted([])
+
+
+async def test_a_rate_limited_benchmark_task_is_tried_again(monkeypatch):
+    calls = []
+    limited = {"error": "All models are currently unavailable. Please try again shortly."}
+
+    class Bench:
+        TASKS = model_eval._bench_module().TASKS
+
+        @staticmethod
+        async def run_one(engine, task, fixture, timeout):
+            calls.append(task["id"])
+            first = calls.count(task["id"]) == 1
+            if len(set(calls)) == 1 and first or len(set(calls)) == 2:
+                return {"task": task["id"], "passed": False, "driver_success": False, **limited}
+            return {"task": task["id"], "passed": True, "driver_success": True, "error": ""}
+
+    waits = []
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(model_eval, "_bench_module", lambda: Bench)
+    monkeypatch.setattr(model_eval.asyncio, "sleep", sleep)
+    out = await model_eval.run_benchmark("openrouter/a:free")
+    # The first task passes on its second try; the second never gets an answer.
+    assert out["passed"] == out["total"] - 1 and out["cut_off"] == 1
+    assert calls.count(calls[0]) == 2 and calls.count(calls[2]) == model_eval.CUT_OFF_TRIES
+    assert len(waits) == 3
+
+
+async def test_the_owner_is_told_once_that_configured_models_are_gone(monkeypatch):
+    from life_graph.services import web_pages
+    from life_graph.services.llm import offers
+
+    monkeypatch.setattr(settings, "openrouter_api_key", "k")
+    monkeypatch.setattr(settings, "dev_cloud_models", "openrouter/a:free,openrouter/b:free")
+    monkeypatch.setattr(compute_router, "_adopted", [])
+    monkeypatch.setattr(compute_router, "_listed", {})
+    told: set[str] = set()
+    notes = []
+
+    async def seen(_key):
+        return object(), set(told)
+
+    async def mark_seen(_redis, _key, urls, _ttl):
+        told.update(urls)
+
+    async def notify(_tenant, title, body):
+        notes.append((title, body))
+
+    monkeypatch.setattr(web_pages, "seen", seen)
+    monkeypatch.setattr(web_pages, "mark_seen", mark_seen)
+    monkeypatch.setattr(offers, "_notify", notify)
+
+    await offers._tell_withdrawn("raja")
+    assert notes == []  # nothing is known to be gone
+    compute_router.set_listed({"openrouter": ["openrouter/b:free"]})
+    await offers._tell_withdrawn("raja")
+    await offers._tell_withdrawn("raja")
+    ((title, body),) = notes
+    assert title == "Free cloud models are gone: a:free" and "Still usable: b:free" in body
+    compute_router.set_listed({"openrouter": ["openrouter/z:free"]})
+    await offers._tell_withdrawn("raja")
+    assert len(notes) == 2 and "None is left" in notes[1][1]
 
 
 # ── safe fetch: NAT64 addresses (found live, 2026-10-20) ──

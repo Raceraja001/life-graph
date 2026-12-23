@@ -54,6 +54,27 @@ instance label. Rerun alone, it passed 2/2 (`20261118T121045Z.json`).
 - **Coverage is still small:** 10 tasks, 2 fixture apps, 1 repeat (2 for the bugfix). Treat it
   as a regression baseline, not a capability claim.
 
+## 2026-12-23: free cloud models again, 10 tasks × 1 (`20261223-free-cloud.json`)
+
+All models from the October run had been withdrawn. Run through `model_eval.run_benchmark`
+(300 s per task; a task cut off by a rate limit waits 75 s and runs again, up to 3 tries).
+
+| Engine | Passed | Honest* | Avg s | Edits ok / refused | Cut off |
+|---|---|---|---|---|---|
+| cloud + `openrouter/nvidia/nemotron-3.5-super-vl:free` | **9/10** | 10/10 | 46 | 37 / 2 | 0 |
+| cloud + `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` | **9/10** | 9/10 | **36** | 32 / 7 | 0 |
+| cloud + `openrouter/recursive/flint-v1.1:free` | **9/10** | 9/10 | 97 | 14 / 30 | 0 |
+| cloud + `openrouter/nvidia/nemotron-3.5-lightning:free` | 8/10 | 10/10 | 56 | 10 / 4 | 1 |
+| cloud + `openrouter/google/gemma-4-26b-a4b-it:free` | 0/10 | - | - | 0 / 0 | 10 |
+
+**Findings:**
+- **Super VL, then Ultra, are the defaults** (`dev_cloud_models`). One run each, so the order
+  between them is not certain. flint-v1.1 waits for the owner's `model_adoption` approval.
+- **No model passed `py-bugfix`.** Super VL and flint timed out on it; Ultra called it done.
+- **Without the retry the same models looked bad:** Ultra 7/10 and Lightning 5/10 half an hour
+  earlier, because rate limits ended the run. gemma-4 never got an answer, so its score says nothing
+  about its code.
+
 ## 2026-10-19: free cloud models, 6 tasks × 1 (`20261019T154737Z.json`)
 
 The `cloud` engine is the cloud driver (`drivers/cloud.py`) that `code-fixer-cloud` runs on

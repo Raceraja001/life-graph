@@ -1627,6 +1627,19 @@ async def _running_team_workers(session: AsyncSession) -> dict[str, tuple[int, i
     return {str(g): (int(n), int(m or 1)) for g, n, m in rows if g}
 
 
+def _show_wait(task: AgentTask, reason: str, now: datetime) -> None:
+    """Put why a queued task is not started on the task, where the owner sees it.
+
+    Minutes in the reason ("chat 4 min ago") change on every pass; the row is
+    written again only when the rest of the reason does.
+    """
+    props = task.properties or {}
+    shown = str((props.get("waiting") or {}).get("reason") or "")
+    if re.sub(r"\d+", "", shown) == re.sub(r"\d+", "", reason):
+        return
+    task.properties = {**props, "waiting": {"reason": reason, "since": now.isoformat()}}
+
+
 async def claim_next_queued(
     session_factory: async_sessionmaker[AsyncSession],
     *,
@@ -1793,6 +1806,7 @@ async def claim_next_queued(
                 route = compute_router.decide(persona, task.properties, snaps[task.tenant_id])
                 if route.where == "wait":
                     logger.debug("Queued task %s waits: %s", task.id, route.reason)
+                    _show_wait(task, route.reason, now)
                     continue
             note = "claimed from queue"
             if route is not None and route.where in ("local", "cloud"):
@@ -1907,7 +1921,7 @@ async def _after_queued_run(
         props = task.properties or {}
         if _cloud_exhausted(task):
             await compute_router.cool_cloud_route()
-            note = "free cloud models rate-limited; back on the queue"
+            note = "no free cloud model answered; back on the queue"
             task.assigned_agent = props.get("routed_from") or task.assigned_agent
             task.properties = {
                 **{k: v for k, v in props.items() if k not in ("route", "routed_from")},
