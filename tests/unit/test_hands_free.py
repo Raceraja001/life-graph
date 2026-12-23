@@ -253,6 +253,8 @@ def test_code_removed_with_nothing_in_its_place_waits():
     guard = [" x = 1", "-    if not allowed:", "-        return", " y = 2"]
     assert any("nothing in its place" in r for r in why(*guard, "+    z = 3"))
     assert any("nothing in its place" in r for r in why(*guard, path="src/a.ts"))
+    assert any("nothing in its place" in r for r in why(*guard[:3], "+    # checked above"))
+    assert any("nothing in its place" in r for r in why(*guard[:3], "+"))
     assert why(*guard, path="tests/test_a.py") == []
     assert why(" x = 1", "-import os", "-", "-# old", " y = 2") == []
     assert why("-    return 1", "+    return 2") == []

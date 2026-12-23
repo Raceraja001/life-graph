@@ -79,7 +79,7 @@ def _measurable(files: list[str]) -> bool:
     return all(python) or (not any(python) and all(map(bun_coverage.is_code, code)))
 
 
-# Removed lines that did nothing: blank, a comment, an import, a closing bracket.
+# Lines that do nothing: blank, a comment, an import, a closing bracket.
 _IDLE = re.compile(r"\s*(?:$|#|//|/?\*|(?:import|from)\b|[\])},;]+\s*$)")
 
 
@@ -89,8 +89,9 @@ def _only_removes(diff: str) -> bool:
     skip, inside, removed, added = False, False, False, False
     for line in [*diff.split("\n"), "@@"]:
         if inside and line[:1] in ("+", "-"):
-            added = added or line[0] == "+"
-            removed = removed or (line[0] == "-" and not _IDLE.match(line[1:]))
+            code = not _IDLE.match(line[1:])  # a comment is not something in its place
+            added = added or (line[0] == "+" and code)
+            removed = removed or (line[0] == "-" and code)
             continue
         if inside and line.startswith("\\"):  # "\\ No newline at end of file"
             continue

@@ -83,7 +83,9 @@ async def test_what_cannot_be_measured_is_never_a_pass(run, monkeypatch):
 
 
 async def test_a_failure_without_a_failing_test_is_not_blamed_on_the_tests(run):
-    ok, ev = await run({"src/a.ts": {1}}, stdout=f"@@RC 1\n@@LOG\n\n@@LCOV\n{LCOV}")
+    ok, ev = await run(
+        {"src/a.ts": {1}}, stdout=f"@@RC 1\n@@NOFAIL\n@@LOG\n error: x\n\n@@LCOV\n{LCOV}"
+    )
     assert ok is None and "bunfig" in ev["note"]
 
 

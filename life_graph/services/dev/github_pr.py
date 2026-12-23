@@ -125,7 +125,8 @@ async def _run(argv: list[str], cwd: str | Path | None = None) -> tuple[int, str
 
 
 async def _git(repo: str | Path, *args: str) -> tuple[int, str, str]:
-    return await _run([*_hardened_git(repo), *args])
+    # quotePath: a file name with non-ASCII letters comes back as that name.
+    return await _run([*_hardened_git(repo), "-c", "core.quotePath=false", *args])
 
 
 async def describe_landing(

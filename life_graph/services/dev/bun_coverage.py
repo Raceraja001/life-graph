@@ -28,6 +28,8 @@ HINT = (
 _SCRIPT = (
     "rm -rf /tmp/lgcov; bun test --parallel=4 --coverage --coverage-reporter=lcov "
     '--coverage-dir=/tmp/lgcov > /tmp/lgcov.txt 2>&1; echo "@@RC $?"; '
+    "grep -qE '^ *0 fail$' /tmp/lgcov.txt && "
+    "! grep -qE '^ *[1-9][0-9]* errors?$' /tmp/lgcov.txt && echo '@@NOFAIL'; "
     'for f in "$@"; do if js=$(bun build --no-bundle "$f" 2>/dev/null) && '
     '[ -z "$(printf %s "$js" | grep -vE \'^[[:space:]]*(//.*|export \\{ *\\};?)?$\')" ]; '
     'then echo "@@EMPTY $f"; fi; done; echo "@@LOG"; '
@@ -120,7 +122,7 @@ async def measure(
     rc = re.match(r"@@RC (\d+)", status)
     if rc is None or not found:
         return None, {"note": "the coverage run did not finish", "output": res.stderr[-500:]}
-    if rc[1] != "0" and not log.strip():
+    if rc[1] != "0" and re.search(r"^@@NOFAIL$", status, re.MULTILINE):
         note = "no test failed, yet the run did (a coverage limit in bunfig.toml?)"
         return None, {"note": f"{note}: exit {rc[1]}"}
     if rc[1] != "0":
