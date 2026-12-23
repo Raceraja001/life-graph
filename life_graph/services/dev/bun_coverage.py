@@ -31,9 +31,16 @@ _SCRIPT = (
     'for f in "$@"; do if js=$(bun build --no-bundle "$f" 2>/dev/null) && '
     '[ -z "$(printf %s "$js" | grep -vE \'^[[:space:]]*(//.*|export \\{ *\\};?)?$\')" ]; '
     'then echo "@@EMPTY $f"; fi; done; echo "@@LOG"; '
-    "grep -E '^\\(fail\\)' /tmp/lgcov.txt | sort -u | head -c 1000; "
-    "grep -B8 -A6 '^error:' /tmp/lgcov.txt | head -c 1800; "
+    # Indented, so nothing a test prints can pass for one of the markers.
+    "{ grep -E '^\\(fail\\)' /tmp/lgcov.txt | sort -u | head -c 1000; "
+    "grep -B8 -A6 '^error:' /tmp/lgcov.txt | head -c 1800; } | sed 's/^/ /'; "
     'echo; echo "@@LCOV"; cat /tmp/lgcov/lcov.info 2>/dev/null'
+)
+
+# Code on the line of its own function, as in `const f = (n) => n * 2;`. Bun counts such
+# a line as run when the file is loaded, whether or not the function was called.
+_INLINE = re.compile(
+    r"=>\s*(?!\{\s*$)\S|^(?!\s*(?:\}\s*else\s+)?(?:if|for|while|switch|catch)\b).*\)[^;(){}]*\{.*\S.*\}"
 )
 
 
@@ -55,6 +62,27 @@ def parse_lcov(text: str) -> dict[str, dict[int, int]]:
         elif lines is not None and (m := re.match(r"DA:(\d+),(\d+)", row)):
             lines[int(m[1])] = lines.get(int(m[1]), 0) + int(m[2])
     return out
+
+
+def uncalled(text: str) -> set[str]:
+    """The files with a function no test called (Bun does not say which one)."""
+    out, name, found = set(), "", 0
+    for row in text.splitlines():
+        if row.startswith("SF:"):
+            name, found = row[3:].strip().removeprefix("/work/"), 0
+        elif row.startswith("FNF:"):
+            found = int(row[4:])
+        elif row.startswith("FNH:") and int(row[4:]) < found:
+            out.add(name)
+    return out
+
+
+def _inline_functions(workdir: Path, rel: str, lines: set[int]) -> list[int]:
+    try:
+        text = (workdir / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    return sorted(n for n in lines if 0 < n <= len(text) and _INLINE.search(text[n - 1]))
 
 
 def _source_lines(workdir: Path, rel: str, changed: set[int]) -> set[int]:
@@ -92,6 +120,9 @@ async def measure(
     rc = re.match(r"@@RC (\d+)", status)
     if rc is None or not found:
         return None, {"note": "the coverage run did not finish", "output": res.stderr[-500:]}
+    if rc[1] != "0" and not log.strip():
+        note = "no test failed, yet the run did (a coverage limit in bunfig.toml?)"
+        return None, {"note": f"{note}: exit {rc[1]}"}
     if rc[1] != "0":
         return False, {
             "problems": [f"the test suite fails (exit {rc[1]})"],
@@ -102,13 +133,27 @@ async def measure(
     if not report:
         return None, {"note": "coverage report could not be read"}
     empty = set(re.findall(r"^@@EMPTY \./(.+)$", status, re.MULTILINE))
+    return _judge(workdir, changed, report, empty, uncalled(lcov), floor)
+
+
+def _judge(
+    workdir: Path,
+    changed: dict[str, set[int]],
+    report: dict[str, dict[int, int]],
+    empty: set[str],
+    not_called: set[str],
+    floor: float,
+) -> tuple[bool | None, dict]:
     total = covered = 0
     uncovered: dict[str, list[int]] = {}
-    for rel in files:
+    unsure: dict[str, list[int]] = {}
+    for rel in sorted(changed):
         ran = report.get(rel)
         if ran is not None:
             lines = changed[rel] & set(ran)
             hit = {n for n in lines if ran[n] > 0}
+            if rel in not_called and (inline := _inline_functions(workdir, rel, hit)):
+                unsure[rel] = inline[:30]
         elif rel in empty:
             continue
         else:
@@ -126,4 +171,11 @@ async def measure(
     if ratio < floor:
         evidence["uncovered"] = uncovered
         evidence["hint"] = HINT
+    elif unsure:
+        evidence["note"] = (
+            "these lines hold a whole function, and a function in the file was never "
+            "called: Bun cannot tell whether it is one of them"
+        )
+        evidence["unsure"] = unsure
+        return None, evidence
     return ratio >= floor, evidence

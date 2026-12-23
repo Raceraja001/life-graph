@@ -358,3 +358,13 @@ async def test_diff_coverage_measures_a_change_inside_a_multiline_statement(repo
     _fake_sandbox(monkeypatch, f"@@RC 0\n@@COV\n{json.dumps(report)}")
     ok, ev = await pc.diff_coverage(repo, CTX)
     assert not ok and ev["uncovered"] == {"app/logic.py": [15]} and ev["changed_lines"] == 1
+
+
+def test_a_change_git_would_quote_or_hide_is_still_seen(repo):
+    (repo / "app/தமிழ்.py").write_text("x = 1\n", encoding="utf-8")
+    assert "app/தமிழ்.py" in pc.production_files(repo)
+    logic = repo / "app/logic.py"
+    logic.write_text(logic.read_text() + "y = 2\n")
+    before = pc.changed_lines(repo, "app/logic.py")
+    (repo / ".gitattributes").write_text("*.py -diff\n")
+    assert before and pc.changed_lines(repo, "app/logic.py") == before

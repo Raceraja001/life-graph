@@ -95,7 +95,10 @@ def changed_lines(workdir: Path, rel: str) -> set[int]:
             return set()
         return set(range(1, n + 1))
     # Strict: an empty answer here would mean "no changed lines to cover".
-    diff = git_diff_query(workdir, "diff", "--no-color", "-U0", diff_base(workdir), "--", rel)
+    # --text: a .gitattributes in the change could otherwise call the file binary.
+    diff = git_diff_query(
+        workdir, "diff", "--no-color", "--text", "-U0", diff_base(workdir), "--", rel
+    )
     lines: set[int] = set()
     for row in diff.splitlines():
         m = _HUNK_RE.match(row)
@@ -293,10 +296,15 @@ async def diff_coverage(workdir: Path, ctx: dict) -> tuple[bool | None, dict]:
         floor = float(ctx.get("diff_coverage_min") or DIFF_COVERAGE_MIN)
         lines = {rel: changed_lines(workdir, rel) for rel in js}
         ok, evidence = await bun_coverage.measure(workdir, ctx, lines, floor)
+        other = [f for f in prod if f not in py and f not in js and not f.endswith(".d.ts")]
+        if ok and other:
+            note = "the TypeScript is covered, but no coverage exists for"
+            return None, {**evidence, "note": f"{note}: {', '.join(other[:5])}"}
         if not ok or not py:
             return ok, evidence
     if not py:
-        return None, {"note": f"coverage is not measured for: {', '.join(prod[:5])}"}
+        note = "coverage is measured for Python only (and TypeScript in Bun projects)"
+        return None, {"note": f"{note}: {', '.join(prod[:5])}"}
     return await _python_coverage(workdir, ctx, py)
 
 

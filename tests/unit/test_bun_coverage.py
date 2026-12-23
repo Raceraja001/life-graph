@@ -11,6 +11,7 @@ from life_graph.drivers.dispatcher import _with_required_checks
 from life_graph.services.dev import bun_coverage as bc
 from life_graph.services.dev import proof_checks as pc
 from life_graph.services.dev import sandbox, sandbox_deps
+from life_graph.services.dev.verifiers import _is_test_path
 
 CTX = {"sandbox_toolchain": "bun"}
 LCOV = """TN:
@@ -81,9 +82,46 @@ async def test_what_cannot_be_measured_is_never_a_pass(run, monkeypatch):
     assert (await run({"src/a.ts": {1}}))[0] is None
 
 
+async def test_a_failure_without_a_failing_test_is_not_blamed_on_the_tests(run):
+    ok, ev = await run({"src/a.ts": {1}}, stdout=f"@@RC 1\n@@LOG\n\n@@LCOV\n{LCOV}")
+    assert ok is None and "bunfig" in ev["note"]
+
+
+async def test_a_one_line_function_nobody_called_is_not_a_pass(run, tmp_path):
+    (tmp_path / "src/a.ts").write_text("export const f = (n: number) => n * 2;\nconst b = 1;\n")
+    some = LCOV.replace("FNF:1", "FNF:2\nFNH:1")
+    ok, ev = await run({"src/a.ts": {1, 2}}, lcov=some)
+    assert ok is None and ev["unsure"] == {"src/a.ts": [1]}
+    assert (await run({"src/a.ts": {2}}, lcov=some))[0] is True
+    every = LCOV.replace("FNF:1", "FNF:2\nFNH:2")
+    assert (await run({"src/a.ts": {1, 2}}, lcov=every))[0] is True
+
+
+@pytest.mark.parametrize(
+    ("line", "inline"),
+    [
+        ("const f = (n) => n * 2;", True),
+        ("  b: (n) => { return n; },", True),
+        ("function f(n) { return n; }", True),
+        ("  get(n: number): number { return n; }", True),
+        ("const f = (n) => {", False),
+        ("  if (n) { return 1; }", False),
+        ("  } else if (n) { return 1; }", False),
+        ("  return n;", False),
+    ],
+)
+def test_which_lines_hold_a_whole_function(line, inline):
+    assert bool(bc._INLINE.search(line)) is inline
+
+
 async def test_a_file_named_twice_adds_up():
     twice = LCOV + LCOV.replace("DA:3,0", "DA:3,2").replace("SF:", "SF:/work/")
     assert bc.parse_lcov(twice) == {"src/a.ts": {1: 2, 2: 6, 3: 2}}
+
+
+@pytest.mark.parametrize("name", ["a.test.jsx", "a.spec.tsx", "a.test.mts", "a_test.ts"])
+def test_every_test_file_bun_runs_is_a_test(name):
+    assert _is_test_path(f"src/{name}") and not _is_test_path("src/contest.ts")
 
 
 def test_which_files_hold_code():
@@ -98,7 +136,7 @@ async def test_diff_coverage_uses_it_only_in_a_bun_project(monkeypatch, tmp_path
         seen.update(changed=changed, floor=floor)
         return True, {"covered": 1}
 
-    monkeypatch.setattr(pc, "production_files", lambda _w: ["src/a.ts", "src/a.css"])
+    monkeypatch.setattr(pc, "production_files", lambda _w: ["src/a.ts", "src/a.d.ts"])
     monkeypatch.setattr(pc, "changed_lines", lambda _w, _rel: {1})
     monkeypatch.setattr(bc, "measure", measure)
     assert await pc.diff_coverage(tmp_path, {**CTX, "diff_coverage_min": 0.9}) == (
@@ -107,6 +145,9 @@ async def test_diff_coverage_uses_it_only_in_a_bun_project(monkeypatch, tmp_path
     )
     assert seen == {"changed": {"src/a.ts": {1}}, "floor": 0.9}
     assert (await pc.diff_coverage(tmp_path, {}))[0] is None  # as before elsewhere
+    monkeypatch.setattr(pc, "production_files", lambda _w: ["src/a.ts", "src/a.css"])
+    ok, ev = await pc.diff_coverage(tmp_path, CTX)
+    assert ok is None and "src/a.css" in ev["note"]  # nothing vouches for the stylesheet
 
 
 def test_a_hands_free_project_always_runs_its_proof_checks(monkeypatch):
