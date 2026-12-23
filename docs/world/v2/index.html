@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,"><title>Life Graph — walk the world</title>
+<style>
+:root{--ink:#131b28;--glass:rgba(17,24,36,.88);--line:rgba(255,240,210,.16);--txt:#f4ecdc;--dim:#b9b3a6;--gold:#f0b648;--up:#ff9477;--down:#8fb2ff;--bad:#ff6b5e;--ok:#7fd08a;--pw:340px}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--txt);font:13px/1.45 Geist,"Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+button{font:inherit;color:inherit;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:7px;padding:5px 10px;cursor:pointer}button:hover{background:rgba(255,255,255,.15)}button.on{background:var(--gold);border-color:var(--gold);color:#221803;font-weight:600}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,.chip:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+#top{position:fixed;left:12px;top:12px;padding:9px 12px;width:290px;z-index:5}#top h1{font-size:14px;margin:0}#sub{font-size:11px;color:var(--dim);margin:1px 0 7px}
+input,textarea{font:inherit;color:var(--txt);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:7px;padding:6px 9px;width:100%;user-select:text}input::placeholder,textarea::placeholder{color:#99958b}
+#res{max-height:260px;overflow:auto;margin-top:5px;display:none}#res div{padding:4px 7px;border-radius:6px;cursor:pointer}#res div:hover{background:rgba(255,255,255,.1)}#res small{color:var(--dim);float:right}
+#live{display:inline-flex;gap:6px;align-items:center;font-size:11px;color:var(--dim);margin-top:7px}#live i{width:7px;height:7px;border-radius:50%;background:#8a8a8a}#live.live i{background:var(--ok)}#live.sim{color:var(--bad);font-weight:700}
+#panel{position:fixed;right:12px;top:12px;width:var(--pw);max-height:calc(100% - 24px);overflow:auto;padding:13px 15px;z-index:5;user-select:text;scrollbar-width:thin}#panel.min #body,#panel.min #ask{display:none}#panel.min{width:auto;padding:8px}
+#pmin{position:absolute;right:8px;top:8px;padding:1px 8px;z-index:1}#panel.min #pmin{position:static}
+#panel h2{font-size:12px;font-weight:600;color:var(--gold);margin:13px 0 5px}#panel h3{margin:0 30px 3px 0;font-size:16px;overflow-wrap:anywhere}#panel p{margin:5px 0}
+code{font:11.5px ui-monospace,Menlo,Consolas,monospace;background:rgba(255,255,255,.08);padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
+.chip{display:inline-block;margin:2px 3px 2px 0;padding:1px 8px;border:1px solid var(--line);border-radius:10px;font-size:11.5px;cursor:pointer}.chip:hover{background:rgba(255,255,255,.12)}.chip.up{border-color:var(--up)}.chip.down{border-color:var(--down)}.chip.tb{cursor:default;border-style:dashed}
+.stat{display:flex;gap:16px;margin:7px 0;font-size:11px;color:var(--dim)}.stat b{display:block;font-size:16px;color:var(--txt)}.dim{color:var(--dim);font-size:11.5px}.sim{color:var(--bad);font-weight:700}
+ul.defs{margin:0;padding:0;list-style:none;font-size:12px}ul.defs li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(255,255,255,.06);padding:1px 0}ul.defs span:first-child{overflow-wrap:anywhere}
+.tour{display:block;width:100%;text-align:left;margin:4px 0}.tour small{display:block;color:var(--dim);font-size:11px}.qopt{display:block;width:100%;text-align:left;margin:5px 0}.qopt.r{background:#2c6b3a}.qopt.w{background:#7c2f2a}
+#ask{border-top:1px solid var(--line);margin-top:12px;padding-top:9px}#askf{display:flex;gap:5px;margin-top:5px}#ans{font-size:12.5px;margin-top:4px}
+#dock{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;padding:7px 9px;z-index:6;white-space:nowrap}#dock label{font-size:11px;color:var(--dim);display:flex;gap:6px;align-items:center}#hour{width:110px;padding:0;accent-color:var(--gold)}#clock{font-variant-numeric:tabular-nums;color:var(--txt);min-width:34px}
+#mapw{position:fixed;left:12px;bottom:12px;padding:5px;z-index:5;line-height:0}#map{width:180px;border-radius:8px;cursor:pointer}
+#hint{position:fixed;left:50%;bottom:66px;transform:translateX(-50%);font-size:11.5px;color:#fff;text-shadow:0 1px 3px #000,0 0 8px #000;z-index:4;text-align:center;pointer-events:none;width:min(560px,90vw)}
+#prompt{position:fixed;left:50%;bottom:112px;transform:translateX(-50%);padding:8px 14px;font-size:14px;z-index:6;display:none;text-align:center;max-width:min(520px,92vw)}#prompt kbd{background:var(--gold);color:#221803;border-radius:5px;padding:1px 7px;font:700 12px inherit;margin-right:5px}#prompt small{display:block;color:var(--dim);font-size:11.5px}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2}.lab{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform}.lab>span{display:block;transform:translate(-50%,-100%)}
+.lab.d>span{font-weight:700;font-size:13px;color:#fff;background:rgba(17,24,36,.72);border-bottom:2px solid var(--c);border-radius:6px 6px 0 0;padding:2px 9px;text-align:center}.lab.d small{display:block;font-weight:400;font-size:10.5px;color:#d8d2c5}
+.lab.a>span{font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 3px #000,0 0 5px #000;text-align:center}.lab.a em{display:block;font:500 10.5px Geist,"Segoe UI",sans-serif;background:#fffaf0;color:#2a2118;text-shadow:none;border-radius:9px;padding:1px 8px;margin-bottom:2px}.lab.a.bad em{background:#c62f2a;color:#fff}
+.lab.h>span{font-size:11.5px;font-weight:600;background:#f6ecd6;color:#2b2118;border-radius:4px;padding:1px 7px;box-shadow:0 1px 4px rgba(0,0,0,.4)}.lab.n>span{width:28px;height:28px;border-radius:50%;background:#131b28;border:2px solid var(--gold);color:#fff;font:700 13px/24px Geist,sans-serif;text-align:center}.lab.n.cur>span{background:var(--gold);color:#221803}
+#fade{position:fixed;inset:0;background:#0c0805;opacity:0;pointer-events:none;transition:opacity .28s;z-index:3}#fade.on{opacity:1}
+#stick{position:fixed;left:24px;bottom:90px;width:116px;height:116px;border-radius:50%;background:rgba(17,24,36,.4);border:1px solid var(--line);z-index:6;display:none;touch-action:none}#stick i{position:absolute;left:36px;top:36px;width:44px;height:44px;border-radius:50%;background:var(--gold);opacity:.85}
+#legend{display:none;position:fixed;left:12px;bottom:222px;padding:7px 11px;font-size:11.5px;z-index:5}#legend b{font-size:11.5px}#legend span{font-size:15px;line-height:1}
+@media(max-width:820px){#mapw,#hint{display:none}#top{width:auto;right:12px}#sub{display:none}#panel{top:auto;bottom:64px;left:12px;right:12px;width:auto;max-height:46%}#panel.min{left:auto;bottom:64px}#dock{left:12px;right:12px;transform:none;bottom:10px;overflow-x:auto;justify-content:flex-start}body.walk #stick{display:block}#prompt{bottom:220px;pointer-events:auto}#legend{bottom:auto;top:130px}}
+@media(prefers-reduced-motion:reduce){#fade{transition:none}}
+</style></head><body>
+<canvas id="c" tabindex="0" aria-label="3D world of the life-graph code"></canvas><div id="fade"></div><div id="labels"></div>
+<div id="top" class="card"><h1>Life Graph</h1><div id="sub"></div><input id="q" placeholder="Find a house: recall, approvals…" autocomplete="off" aria-label="Find a house"><div id="res"></div><div id="live"><i></i><span>live feed: not connected</span></div></div>
+<div id="panel" class="card"><button id="pmin" title="Hide or show this panel">–</button><div id="body"></div>
+<div id="ask"><div id="scope" class="dim"></div><div id="ans"></div><form id="askf"><input id="askq" placeholder="Ask about the code" autocomplete="off" aria-label="Ask about the code"><button id="askb">Ask</button></form></div></div>
+<div id="legend" class="card"><b>Changes in the last 30 days</b><br><span style="color:#e4dfd2">■</span> none <span style="color:#f5d491">■</span> 1 <span style="color:#eeae49">■</span> 2–3 <span style="color:#e2764f">■</span> 4–8 <span style="color:#c62f2a">■</span> 9+</div>
+<div id="mapw" class="card"><canvas id="map" title="Click to go there"></canvas></div>
+<div id="hint"></div><div id="prompt" class="card"></div><div id="stick"><i></i></div>
+<div id="dock" class="card"><button id="bFly">Fly</button><button id="bWalk">Walk</button><button id="bHome">Overview</button><button id="bHeat" title="Colour houses by how often git changed them">What changed</button><button id="bSim" title="Shows how a failure looks. Not real.">Preview a failure</button><label>Time <input id="hour" type="range" min="0" max="24" step="0.1" aria-label="Time of day"><span id="clock"></span></label><button id="bNow" title="Follow the real clock">Now</button></div>
+<script type="importmap">{"imports":{"three":"../v1/vendor/three.module.js"}}</script>
+<script src="../v1/data.js"></script><script type="module" src="main.js"></script>
+</body></html>

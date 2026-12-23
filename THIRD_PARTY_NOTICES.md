@@ -312,5 +312,6 @@ of google/fonts at `659809eda7` (`design-kit/data/google-fonts.json`).
 
 - Source: https://github.com/mrdoob/three.js — version 0.188.0
 - Licence: MIT, Copyright 2010-2026 three.js authors (full text: `docs/world/v1/vendor/THREE_LICENSE`)
+- Also: `docs/world/v2/vendor/` (post-processing passes, shaders, `BufferGeometryUtils.js`) from the same three.js release.
 - Use: renders the offline 3D world page (`docs/world/v1/`). Files: `docs/world/v1/vendor/three.module.js`,
   `three.core.js`, `OrbitControls.js`.

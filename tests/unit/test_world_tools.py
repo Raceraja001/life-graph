@@ -179,3 +179,20 @@ def test_quiz_questions_are_well_formed_and_never_leak_the_answer(world_data, tm
     res = json.loads(out)
     assert res["nbad"] == 0, res["bad"]
     assert {"what", "where", "who", "note"} <= set(res["kinds"]), res["kinds"]
+
+
+def test_world_v2_is_offline_and_every_import_exists():
+    """The walkable world must load nothing from the internet and no missing file."""
+    import re
+
+    v2 = Path(__file__).resolve().parents[2] / "docs" / "world" / "v2"
+    files = [*v2.rglob("*.js"), v2 / "index.html"]
+    assert len(files) > 6
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        for spec in re.findall(r"""(?:from|import)\s*\(?['"](\.{1,2}/[^'"]+)['"]""", text):
+            assert (f.parent / spec).resolve().is_file(), f"{f.name} imports missing {spec}"
+        if "vendor" not in f.parts:
+            assert not re.search(
+                r"""(?:src|href)=["']https?:|(?:from|import)\s*\(?['"]https?:""", text
+            ), f.name
