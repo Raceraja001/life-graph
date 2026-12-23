@@ -1597,6 +1597,21 @@ auto-land.
   `unavailable` and refuses auto-approval.
 - Tests: `tests/unit/test_second_opinion.py`, `tests/unit/test_pr_agent_review.py`.
 
+### Amendment 2026-12-23 — the recommendation is the reviewer's own, and it knows the task
+
+From PR-Agent 0.51 (installed 2026-12-05) `merge_recommendation` is computed from GitHub facts; an
+unknown fact counts as failed, so a diff on stdin could never get `no_concerns_found` and no agent
+change passed review.
+
+- GIVEN a review WHEN PR-Agent runs THEN `services/dev/pr_agent_cli.py` starts it and keeps the
+  model's own recommendation; the facts PR-Agent would check are life-graph's own gates (verifier
+  chain, `change_policy.auto_gate`, CI at merge).
+- GIVEN a review that still carries PR-Agent's computed recommendation THEN it is `not_reviewed`
+  with that reason (`changes_required` and security concerns still object).
+- GIVEN a PR-Agent whose computation cannot be found THEN it does not run: `not_reviewed`.
+- The reviewer is told the task (first 4000 characters, marked as data) before a stage's focus.
+- Before upgrading PR-Agent, replay a few known good and bad diffs through the reviewer.
+
 ## Escalation ladder, starting floor, outcome log (2026-11-28)
 
 > **Status: Built, fixture-tested.** Branch `race/router-reliability`. Decided in race-app
