@@ -29,6 +29,7 @@ import json
 import logging
 import os
 import re
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from life_graph.config import settings
@@ -357,8 +358,88 @@ def _check_failures(rollup: list[dict[str, Any]]) -> tuple[list[str], list[str]]
     return pending, failed
 
 
-async def merge_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
+# After a push GitHub needs a moment before a PR shows any check at all.
+CHECKS_START = timedelta(minutes=2)
+
+
+async def _gh_json(repo: Path, path: str) -> Any:
+    """A GitHub API answer; None for "not found". Anything else unreadable refuses."""
+    code, out, err = await _run([settings.driver_gh_bin, "api", path], cwd=repo)
+    if code != 0:
+        if "Not Found (HTTP 404)" in err:  # not "No commit found for the ref"
+            return None
+        raise PullRequestError(f"could not ask GitHub about its checks: {(err or out)[-300:]}")
+    try:
+        return json.loads(out)
+    except ValueError as exc:
+        raise PullRequestError("could not read GitHub's answer about its checks") from exc
+
+
+async def _actions_settled(repo: Path, url: str, head: str, pr: dict, alone: bool) -> bool:
+    """Whether GitHub Actions ran for *head*; raises until every run is finished.
+
+    The PR's list of checks cannot say that: it is empty just after a push, and a job
+    that needs another one joins it only when that one is done. race-app #40 was merged
+    two seconds after it was opened, before its checks had begun (2026-12-23). *alone*
+    (nobody tapped Merge): a repository with workflows needs a run, however long it takes.
+    """
+    # From the PR's own address: gh's {owner}/{repo} means another repository in a fork.
+    owner_repo, _, number = url.removeprefix("https://github.com/").partition("/pull/")
+    api = f"repos/{owner_repo}"
+    found = await _gh_json(repo, f"{api}/actions/runs?head_sha={head}&per_page=100")
+    newest: dict[Any, dict] = {}  # an older run of the same workflow was replaced
+    for run in (found or {}).get("workflow_runs") or []:
+        key = (run.get("workflow_id"), run.get("event"))
+        if run.get("id", 0) >= newest.get(key, {}).get("id", 0):
+            newest[key] = run
+    busy = [r.get("name") or "a workflow" for r in newest.values() if r["status"] != "completed"]
+    if busy:
+        raise PullRequestError(
+            f"PR #{number} checks still running: {', '.join(busy)} — approve again when done"
+        )
+    bad = [
+        f"{r.get('name') or 'a workflow'} ({r.get('conclusion')})"
+        for r in newest.values()
+        if (r.get("conclusion") or "").upper() not in _CHECK_OK
+    ]
+    if bad:
+        raise PullRequestError(f"PR #{number} has failing checks: {', '.join(bad)}")
+    if newest:
+        return True
+    if not await _gh_json(repo, f"{api}/contents/.github/workflows?ref={pr['baseRefName']}"):
+        return False  # another CI, or none
+    if alone:
+        raise PullRequestError(f"PR #{number}: GitHub has not run its checks on this change yet")
+    if pr.get("statusCheckRollup"):
+        return False
+    try:
+        changed = datetime.fromisoformat(pr.get("updatedAt") or "")
+    except ValueError:
+        return False
+    if datetime.now(UTC) - changed < CHECKS_START:
+        raise PullRequestError(f"PR #{number} checks have not started yet; try again in 2 minutes")
+    return False
+
+
+def _refuse_unless_green(number: str, rollup: list[dict[str, Any]], head: str) -> None:
+    pending, failed = _check_failures(rollup)
+    if failed:
+        raise FailingChecksError(
+            f"PR #{number} has failing checks: {', '.join(failed)}",
+            failed=failed,
+            rollup=rollup,
+            head=head,
+        )
+    if pending:
+        raise PullRequestError(
+            f"PR #{number} checks still running: {', '.join(pending)} — approve again when done"
+        )
+
+
+async def merge_pull_request(payload: dict[str, Any], *, alone: bool = False) -> dict[str, Any]:
     """Squash-merge the task's PR if it is still exactly what was verified.
+
+    *alone*: no person tapped Merge, so GitHub's checks must really have run.
 
     Returns ``{"merged": True, "merge_commit", "checks"}``. An already-merged PR
     returns the same shape, so a retried approval is harmless.
@@ -385,7 +466,7 @@ async def merge_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
 
     gh = settings.driver_gh_bin
     number = match.group(1)
-    fields = "state,headRefOid,headRefName,baseRefName,mergeable,isDraft,statusCheckRollup,mergeCommit,title"
+    fields = "state,headRefOid,headRefName,baseRefName,mergeable,isDraft,statusCheckRollup,mergeCommit,title,updatedAt"
 
     async def view() -> dict[str, Any]:
         code, out, err = await _run([gh, "pr", "view", url, "--json", fields], cwd=repo)
@@ -431,18 +512,11 @@ async def merge_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
             f"GitHub is still computing whether PR #{number} can merge; try again shortly"
         )
     rollup = pr.get("statusCheckRollup") or []
-    pending, failed = _check_failures(rollup)
-    if failed:
-        raise FailingChecksError(
-            f"PR #{number} has failing checks: {', '.join(failed)}",
-            failed=failed,
-            rollup=rollup,
-            head=head,
-        )
-    if pending:
-        raise PullRequestError(
-            f"PR #{number} checks still running: {', '.join(pending)} — approve again when done"
-        )
+    _refuse_unless_green(number, rollup, head)
+    if await _actions_settled(repo, url, head, pr, alone):
+        # Every run is finished now, so this list is complete.
+        rollup = (await view()).get("statusCheckRollup") or []
+        _refuse_unless_green(number, rollup, head)
 
     # Without --subject, a single-commit squash reuses that commit's message,
     # which for a task branch is not written for history.

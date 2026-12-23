@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import subprocess
 import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -249,7 +250,7 @@ class _Session:
 
 
 async def test_failed_pr_raises_so_approval_stays_retryable(monkeypatch):
-    async def boom(payload):
+    async def boom(payload, **_k):
         raise PullRequestError("gh is not installed")
 
     monkeypatch.setattr(github_pr, "open_pull_request", boom)
@@ -274,7 +275,7 @@ async def test_successful_pr_records_url(monkeypatch):
 
 
 async def test_reject_never_pushes(monkeypatch):
-    async def must_not_run(payload):
+    async def must_not_run(payload, **_k):
         raise AssertionError("rejecting must not push")
 
     monkeypatch.setattr(github_pr, "open_pull_request", must_not_run)
@@ -395,6 +396,13 @@ def merge_env(tmp_path, monkeypatch):
         f"pr = json.load(open({str(state)!r}))\n"
         "if sys.argv[1:3] == ['pr', 'view']:\n"
         "    print(json.dumps(pr))\n"
+        "elif sys.argv[1] == 'api':\n"
+        "    if '/actions/runs' in sys.argv[2]:\n"
+        "        print(json.dumps({'workflow_runs': pr.get('runs', [])}))\n"
+        "    elif pr.get('workflows'):\n"
+        "        print(json.dumps([{'name': 'ci.yml'}]))\n"
+        "    else:\n"
+        "        sys.exit('gh: ' + pr.get('api_error', 'Not Found (HTTP 404)'))\n"
         "elif sys.argv[1:3] == ['pr', 'merge']:\n"
         "    pr.update(state='MERGED', mergeCommit={'oid': 'f' * 40})\n"
         f"    json.dump(pr, open({str(state)!r}, 'w'))\n"
@@ -488,6 +496,55 @@ async def test_merge_allowed_when_all_checks_green(merge_env):
     assert out["merged"] and out["checks"] == 3
 
 
+def _run_of(status="completed", conclusion="success", **over):
+    return {"id": 1, "workflow_id": 9, "event": "pull_request", "name": "CI",
+            "status": status, "conclusion": conclusion, **over}  # fmt: skip
+
+
+JUST_NOW = datetime.now(UTC).isoformat()
+GREEN = [{"name": "changes", "status": "COMPLETED", "conclusion": "SUCCESS"}]
+
+
+@pytest.mark.parametrize(
+    ("overrides", "match"),
+    [
+        # race-app #40: the PR was two seconds old and listed no check yet.
+        ({"workflows": True, "updatedAt": JUST_NOW}, "has not run its checks"),
+        ({"workflows": True, "updatedAt": "2026-01-01T00:00:00Z"}, "has not run its checks"),
+        # The first job is done; the ones that need it are not listed yet.
+        ({"statusCheckRollup": GREEN, "runs": [_run_of("in_progress", None)]}, "running: CI"),
+        ({"runs": [_run_of(conclusion="startup_failure")]}, "failing checks: CI"),
+        # Another app was quicker than GitHub's own checks.
+        ({"workflows": True, "statusCheckRollup": GREEN}, "has not run its checks"),
+        ({"api_error": "HTTP 502"}, "could not ask GitHub"),
+        ({"api_error": "No commit found for the ref (HTTP 404)"}, "could not ask GitHub"),
+    ],
+)
+async def test_nothing_merges_alone_before_githubs_checks_are_done(merge_env, overrides, match):
+    merge_env.set_pr(**overrides)
+    with pytest.raises(PullRequestError, match=match):
+        await github_pr.merge_pull_request(merge_env.payload, alone=True)
+    assert not any(c[:2] == ["pr", "merge"] for c in merge_env.calls())
+
+
+async def test_a_finished_run_or_a_repository_without_workflows_merges_alone(merge_env):
+    replaced = _run_of(conclusion="cancelled")
+    merge_env.set_pr(statusCheckRollup=GREEN, runs=[_run_of(id=2), replaced], workflows=True)
+    assert (await github_pr.merge_pull_request(merge_env.payload, alone=True))["checks"] == 1
+    merge_env.set_pr()
+    assert (await github_pr.merge_pull_request(merge_env.payload, alone=True))["merged"]
+    # The PR's own repository, not what gh makes of a clone with an "upstream" remote.
+    assert all(c[1].startswith("repos/me/repo/") for c in merge_env.calls() if c[0] == "api")
+
+
+async def test_a_tap_waits_for_the_checks_to_start_but_not_for_ever(merge_env):
+    merge_env.set_pr(workflows=True, updatedAt=JUST_NOW)
+    with pytest.raises(PullRequestError, match="not started yet"):
+        await github_pr.merge_pull_request(merge_env.payload)
+    merge_env.set_pr(workflows=True, updatedAt="2026-01-01T00:00:00Z")
+    assert (await github_pr.merge_pull_request(merge_env.payload))["merged"]
+
+
 async def test_already_merged_is_idempotent(merge_env):
     merge_env.set_pr(state="MERGED", mergeCommit={"oid": "c" * 40})
     out = await github_pr.merge_pull_request(merge_env.payload)
@@ -516,7 +573,7 @@ async def test_opening_pr_files_a_separate_merge_approval(monkeypatch):
 
 
 async def test_merge_failure_keeps_item_pending(monkeypatch):
-    async def boom(payload):
+    async def boom(payload, **_k):
         raise PullRequestError("PR #27 checks still running: test")
 
     monkeypatch.setattr(github_pr, "merge_pull_request", boom)
@@ -527,7 +584,7 @@ async def test_merge_failure_keeps_item_pending(monkeypatch):
 
 
 async def test_rejecting_merge_never_merges(monkeypatch):
-    async def must_not_run(payload):
+    async def must_not_run(payload, **_k):
         raise AssertionError("reject must not merge")
 
     monkeypatch.setattr(github_pr, "merge_pull_request", must_not_run)
@@ -576,6 +633,8 @@ def real_merge_env(tmp_path, monkeypatch):
         f"'headRefOid': {head!r}, 'headRefName': {branch!r}, "
         f"'baseRefName': 'master', 'mergeable': 'MERGEABLE', 'isDraft': False, "
         f"'statusCheckRollup': [], 'mergeCommit': None}})); sys.exit(0)\n"
+        "if sys.argv[1] == 'api':\n"
+        "    sys.exit('gh: Not Found (HTTP 404)')\n"
         "if sys.argv[1:3] == ['pr', 'merge']:\n"
         # Land the branch on origin's master directly — standing in for what
         # GitHub does server-side on a real squash merge.

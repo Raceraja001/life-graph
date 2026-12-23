@@ -757,7 +757,7 @@ class ApprovalService:
             logger.info("Auto-merge skipped for %s: %s", driver_name, why)
             return
         try:
-            await self._apply_driver_merge(merge_appr, True)
+            await self._apply_driver_merge(merge_appr, True, alone=True)
         except ApprovalActionError as exc:
             logger.warning("Auto-merge failed, left for approval: %s", exc)
             if isinstance(exc.__cause__, FailingChecksError):
@@ -802,7 +802,9 @@ class ApprovalService:
         self.session.add(merge)
         return merge
 
-    async def _apply_driver_merge(self, appr: Approval, approve: bool) -> None:
+    async def _apply_driver_merge(
+        self, appr: Approval, approve: bool, *, alone: bool = False
+    ) -> None:
         """Squash-merge the task's PR (approve). Reject: leave the PR open.
 
         Raises like :meth:`_apply_driver_pr`, keeping the item pending, when the
@@ -814,7 +816,7 @@ class ApprovalService:
         from life_graph.services.dev.github_pr import PullRequestError, merge_pull_request
 
         try:
-            outcome = await merge_pull_request(appr.payload or {})
+            outcome = await merge_pull_request(appr.payload or {}, alone=alone)
         except PullRequestError as exc:
             raise ApprovalActionError(str(exc)) from exc
         appr.payload = {**(appr.payload or {}), "merge_commit": outcome.get("merge_commit")}

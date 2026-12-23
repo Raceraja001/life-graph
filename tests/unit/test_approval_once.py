@@ -114,7 +114,7 @@ def effects(monkeypatch):
     state = SimpleNamespace(calls=[], fail=None, claim_seen=[])
 
     def make(kind):
-        async def fake(self, *args):
+        async def fake(self, *args, **_k):
             appr = next(a for a in args if hasattr(a, "payload"))
             if next(a for a in args if isinstance(a, bool)) is False:
                 return  # reject: the real handlers do nothing (bar the autonomy mirror)
@@ -472,7 +472,7 @@ async def test_rerunning_a_merge_that_already_went_through_completes(monkeypatch
     finds the PR merged and resolves the item instead of failing."""
     from life_graph.services.dev import github_pr
 
-    async def already(_payload):
+    async def already(_payload, **_k):
         return {"merged": True, "already": True, "merge_commit": "abcdef1234567"}
 
     monkeypatch.setattr(github_pr, "merge_pull_request", already)
