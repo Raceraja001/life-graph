@@ -148,8 +148,27 @@ async def publish_event(tenant_id: str, event: dict) -> None:
     await ws_manager.broadcast_to_tenant(tenant_id, event)
 
 
+async def publish_global(event: dict) -> None:
+    """Publish an event for every socket of every API process.
+
+    Only for ``GLOBAL_EVENT_TYPES``; the receiving relay checks that again.
+    Falls back to this process's own sockets if Redis is unavailable.
+    """
+    r = get_redis()
+    if r is not None:
+        try:
+            await r.publish(_GLOBAL_CHANNEL, json.dumps(event, default=str))
+            return
+        except Exception:  # fail-open: Redis down, broadcast locally
+            logger.warning("Redis publish failed, falling back to local broadcast")
+    await ws_manager.broadcast(event)
+
+
 #: Channel prefix shared by the WebSocket relay and the EventBus Redis bridge.
 _CHANNEL_PREFIX = "events:"
+
+#: The one relay channel that is not a tenant's: events with no owner.
+_GLOBAL_CHANNEL = "events:*all*"
 
 #: Seconds between reconnect attempts after the subscription drops (doubles, capped).
 _RECONNECT_FIRST_SECONDS = 1.0
@@ -205,6 +224,10 @@ async def _relay(message: dict[str, Any]) -> None:
         data = json.loads(message["data"])
     except (json.JSONDecodeError, TypeError, KeyError):
         logger.warning("Invalid JSON on channel %s", channel)
+        return
+    if channel == _GLOBAL_CHANNEL:
+        if isinstance(data, dict) and data.get("type") in GLOBAL_EVENT_TYPES:
+            await ws_manager.broadcast(data)
         return
     await ws_manager.broadcast_to_tenant(tenant_id, data)
 
@@ -263,9 +286,12 @@ async def stop_relay(task: asyncio.Task[None] | None) -> None:
 
 
 #: Event types that carry nothing of any tenant's and may go to every socket.
-#: Empty: every EventType today is about one tenant's memories, tasks,
-#: projects, approvals or runs. Add one here only if it is truly global.
-GLOBAL_EVENT_TYPES: frozenset[str] = frozenset()
+#: Only the worker's heartbeat: a job name and a duration (workers/live_events.py).
+#: Every other EventType is about one tenant's memories, tasks, projects,
+#: approvals or runs. Add one here only if it is truly global.
+GLOBAL_EVENT_TYPES: frozenset[str] = frozenset(
+    {EventType.WORKER_JOB_COMPLETED.value, EventType.WORKER_JOB_FAILED.value}
+)
 
 
 def _event_tenant(event: Event) -> str | None:
@@ -290,7 +316,8 @@ async def ws_event_handler(event: Event) -> None:
     """Convert an EventBus event to JSON and send it to its tenant's clients.
 
     Subscribed to the global event_bus via ``event_bus.subscribe_all()`` in
-    the API (main.py); the ARQ worker does not subscribe it. With Redis
+    the API (main.py); the ARQ worker and the dev-task runner send theirs
+    through it too (workers/live_events.py). With Redis
     up the event is always published, even when this process has no sockets:
     the client may be connected to another process, whose relay sends it on.
     It used to return early whenever *this* process had no sockets, so an
@@ -316,7 +343,7 @@ async def ws_event_handler(event: Event) -> None:
     if tenant_id:
         await publish_event(tenant_id, message)
     elif event.type.value in GLOBAL_EVENT_TYPES:
-        await ws_manager.broadcast(message)
+        await publish_global(message)
     else:
         logger.debug("WebSocket: %s has no tenant; not sent", event.type.value)
 

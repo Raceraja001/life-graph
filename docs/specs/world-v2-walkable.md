@@ -35,8 +35,16 @@ A town on an island. Each district is a folder and each house is a real file. Tw
 - [x] Walk, jump, enter, go through a door, leave, walls hold; five tours to the last stop; quiz; search; notes; Ask.
 - [x] 60 frames per second at full quality on the RTX 5080 at 1440×860. **Not measured on a laptop or phone.**
 
+## Live events from the worker and the coding agents
+
+The event bus is per process, and only the API sent its events to `/ws`. `life_graph/workers/live_events.py` now forwards those of the
+ARQ worker and the dev-task runner through Redis, with the same tenant rules. It takes a production release to go live.
+
+- `driver:steps` (the full content of a coding run) is never forwarded; a payload over 200 KB is left out, the event still goes.
+- Cron jobs emitted nothing, so each now reports `worker:job:completed` (at most every 4 minutes per job) or `worker:job:failed`
+  (always, including a timeout). They carry a job name and a duration, no tenant's data, and are the only types sent to every tenant.
+- A job that catches its own errors and returns normally still counts as finished.
+
 ## Not in v2 yet
 
-1. **Worker and dev-runner events.** `ws_event_handler` is subscribed only in the API process (`life_graph/main.py`), so jobs and coding
-   agents in the other two processes never reach the feed. The page says "API events only". Needs a life-graph change and a release.
-2. "While you were away" on opening, a daily lesson, and recording the owner's decisions on houses.
+1. "While you were away" on opening, a daily lesson, and recording the owner's decisions on houses.

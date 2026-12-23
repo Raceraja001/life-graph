@@ -65,6 +65,12 @@ class EventType(StrEnum):
     SCHEDULE_FIRED = "kernel:schedule:fired"
     SCHEDULE_DISABLED = "kernel:schedule:disabled"
 
+    # ── Worker Heartbeat (workers/live_events.py) ────────
+    # A cron job ended. Job name and duration only: no tenant's data, so these
+    # two may go to every socket (api/websocket.py GLOBAL_EVENT_TYPES).
+    WORKER_JOB_COMPLETED = "worker:job:completed"
+    WORKER_JOB_FAILED = "worker:job:failed"
+
     # ── Project Events ───────────────────────────────────
     PROJECT_REGISTERED = "kernel:project:registered"
     PROJECT_SCANNED = "kernel:project:scanned"
