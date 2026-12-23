@@ -24,6 +24,7 @@ from life_graph.config import settings
 from life_graph.core.redaction import SECRET_SHAPES
 from life_graph.services.dev import risk_report, sandbox, sandbox_deps
 from life_graph.services.dev.acceptance import is_js_test_ref, is_safe_test_ref
+from life_graph.services.dev.file_kinds import is_test_path as _is_test_path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -410,7 +411,10 @@ def _missing_module(result: subprocess.CompletedProcess, module: str) -> bool:
 
 # The git queries below stay on the host (they only list files); a repo's
 # config must not make them execute anything.
-_HARDENED_GIT = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
+_HARDENED_GIT = [
+    "git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+    "-c", "core.quotePath=false",  # a name with non-ASCII letters is that name, not "\\303..."
+]  # fmt: skip
 
 
 class DiffUnavailableError(RuntimeError):
@@ -964,13 +968,12 @@ def _changed_files(workdir: Path) -> list[Path]:
     if not in_git_worktree(workdir):
         return []
     base = diff_base(workdir)
-    changed_names = set(git_diff_query(workdir, "diff", "--name-only", base).splitlines())
-    changed_names.update(
-        git_diff_query(workdir, "ls-files", "--others", "--exclude-standard").splitlines()
+    # -z: git quotes a name with non-ASCII letters otherwise, and no file has that name.
+    names = set(git_diff_query(workdir, "diff", "-z", "--name-only", base).split("\0"))
+    names.update(
+        git_diff_query(workdir, "ls-files", "-z", "--others", "--exclude-standard").split("\0")
     )
-    return [
-        workdir / f for f in {n.strip() for n in changed_names} if f and (workdir / f).is_file()
-    ]
+    return [workdir / f for f in names if f and (workdir / f).is_file()]
 
 
 def _changed_python_files(workdir: Path) -> list[Path]:
@@ -1558,18 +1561,6 @@ _NAMED_PATH = re.compile(
 def named_paths(instruction: str) -> list[str]:
     """File paths an instruction names, e.g. ``life_graph/tools/memory_search.py``."""
     return sorted({m.group(1).removeprefix("./") for m in _NAMED_PATH.finditer(instruction or "")})
-
-
-def _is_test_path(rel: str) -> bool:
-    p = PurePosixPath(rel)
-    name = p.name
-    return (
-        (p.parts and p.parts[0] in ("tests", "test", "__tests__"))
-        or (name.startswith("test_") and name.endswith(".py"))
-        or name.endswith(("_test.py", ".test.ts", ".test.tsx", ".test.js", ".spec.ts", ".spec.js"))
-        # Gradle's test source sets: app/src/test/..., app/src/androidTest/...
-        or (name.endswith((".kt", ".java")) and ("test" in p.parts or "androidTest" in p.parts))
-    )
 
 
 async def _verify_diff_within_scope(workdir: Path, ctx: dict) -> tuple[bool, dict]:

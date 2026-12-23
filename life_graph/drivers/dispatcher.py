@@ -1135,7 +1135,9 @@ class TaskDispatcher(
         # A read-only run has no change for the project's checks to judge; one that
         # could not run there (token_contrast) failed a finished spec (a7fd7292).
         if run.task_type not in READ_ONLY_TASK_TYPES:
-            verify_chain = _with_required_checks(verify_chain, packet.project_context)
+            verify_chain = _with_required_checks(
+                verify_chain, packet.project_context, run.project_uuid
+            )
         # A task fanned out from a plan carries the tests bound to the
         # acceptance criteria it cites -- check those specifically, on
         # top of whatever chain the persona/project asked for.

@@ -243,3 +243,32 @@ async def test_a_continued_task_keeps_its_hold(props, payload, held):
 
     run = SimpleNamespace(session=Session(), task_id=str(uuid.uuid4()), tenant_id="t")
     assert await TaskDispatcher._was_held(run) is held
+
+
+def test_code_removed_with_nothing_in_its_place_waits():
+    def why(*lines, path="src/a.py"):
+        diff = _diff(*lines).replace("src/a.py", path)
+        return hands_free.reasons({}, [path], diff)
+
+    guard = [" x = 1", "-    if not allowed:", "-        return", " y = 2"]
+    assert any("nothing in its place" in r for r in why(*guard, "+    z = 3"))
+    assert any("nothing in its place" in r for r in why(*guard, path="src/a.ts"))
+    assert any("nothing in its place" in r for r in why(*guard[:3], "+    # checked above"))
+    assert any("nothing in its place" in r for r in why(*guard[:3], "+"))
+    assert why(*guard, path="tests/test_a.py") == []
+    assert why(" x = 1", "-import os", "-", "-# old", " y = 2") == []
+    assert why("-    return 1", "+    return 2") == []
+
+
+@pytest.mark.parametrize(
+    ("files", "waits"),
+    [
+        (["src/a.py", "tests/test_a.py", "README.md"], False),
+        (["src/a.ts", "src/a.d.ts", "src/a.test.tsx"], False),
+        (["src/a.py", "db/fix.sql"], True),
+        (["src/a.ts", "src/a.css"], True),
+        (["src/a.py", "web/a.ts"], True),
+    ],
+)
+def test_a_file_coverage_does_not_look_at_waits(files, waits):
+    assert any("coverage" in r for r in hands_free.reasons({}, files, GOOD)) is waits

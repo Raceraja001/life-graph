@@ -239,3 +239,22 @@ async def test_second_opinion_fails_closed(monkeypatch):
     _llm(monkeypatch, error=RuntimeError("all models exhausted"))
     ok, note = await cp.second_opinion("t", "d")
     assert not ok and note == "second-opinion review unavailable (RuntimeError)"
+
+
+async def test_a_tamil_file_name_is_read_as_that_name(tmp_path):
+    import subprocess
+
+    def git(*args):
+        ident = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+        return subprocess.run(
+            ["git", *ident, *args], cwd=tmp_path, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    base = git("rev-parse", "HEAD")
+    (tmp_path / "தமிழ்.py").write_text("x = 1\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-q", "-m", "change")
+    change = await cp.describe_change(str(tmp_path), base, git("rev-parse", "HEAD"))
+    assert change["files"] == ["தமிழ்.py"]
