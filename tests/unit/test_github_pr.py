@@ -514,7 +514,10 @@ GREEN = [{"name": "changes", "status": "COMPLETED", "conclusion": "SUCCESS"}]
         # The first job is done; the ones that need it are not listed yet.
         ({"statusCheckRollup": GREEN, "runs": [_run_of("in_progress", None)]}, "running: CI"),
         ({"runs": [_run_of(conclusion="startup_failure")]}, "failing checks: CI"),
+        # Another app was quicker than GitHub's own checks.
+        ({"workflows": True, "statusCheckRollup": GREEN}, "has not run its checks"),
         ({"api_error": "HTTP 502"}, "could not ask GitHub"),
+        ({"api_error": "No commit found for the ref (HTTP 404)"}, "could not ask GitHub"),
     ],
 )
 async def test_nothing_merges_alone_before_githubs_checks_are_done(merge_env, overrides, match):
@@ -530,6 +533,8 @@ async def test_a_finished_run_or_a_repository_without_workflows_merges_alone(mer
     assert (await github_pr.merge_pull_request(merge_env.payload, alone=True))["checks"] == 1
     merge_env.set_pr()
     assert (await github_pr.merge_pull_request(merge_env.payload, alone=True))["merged"]
+    # The PR's own repository, not what gh makes of a clone with an "upstream" remote.
+    assert all(c[1].startswith("repos/me/repo/") for c in merge_env.calls() if c[0] == "api")
 
 
 async def test_a_tap_waits_for_the_checks_to_start_but_not_for_ever(merge_env):

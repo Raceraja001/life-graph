@@ -333,7 +333,7 @@ async def test_a_hands_free_project_updates_and_merges_by_itself(monkeypatch, tm
         calls.append("push")
         return {"pr_url": approvals[0].payload["pr_url"], "existing": True}
 
-    async def merged(payload):
+    async def merged(payload, **_k):
         assert payload["head_commit"] == git(repo.work, "rev-parse", branch)
         calls.append("merge")
         return {"merged": True, "merge_commit": "c" * 40, "checks": 0}

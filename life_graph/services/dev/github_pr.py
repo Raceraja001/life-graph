@@ -366,7 +366,7 @@ async def _gh_json(repo: Path, path: str) -> Any:
     """A GitHub API answer; None for "not found". Anything else unreadable refuses."""
     code, out, err = await _run([settings.driver_gh_bin, "api", path], cwd=repo)
     if code != 0:
-        if "HTTP 404" in err + out:
+        if "Not Found (HTTP 404)" in err:  # not "No commit found for the ref"
             return None
         raise PullRequestError(f"could not ask GitHub about its checks: {(err or out)[-300:]}")
     try:
@@ -375,7 +375,7 @@ async def _gh_json(repo: Path, path: str) -> Any:
         raise PullRequestError("could not read GitHub's answer about its checks") from exc
 
 
-async def _actions_settled(repo: Path, number: str, head: str, pr: dict, alone: bool) -> bool:
+async def _actions_settled(repo: Path, url: str, head: str, pr: dict, alone: bool) -> bool:
     """Whether GitHub Actions ran for *head*; raises until every run is finished.
 
     The PR's list of checks cannot say that: it is empty just after a push, and a job
@@ -383,7 +383,9 @@ async def _actions_settled(repo: Path, number: str, head: str, pr: dict, alone: 
     two seconds after it was opened, before its checks had begun (2026-12-23). *alone*
     (nobody tapped Merge): a repository with workflows needs a run, however long it takes.
     """
-    api = "repos/{owner}/{repo}"
+    # From the PR's own address: gh's {owner}/{repo} means another repository in a fork.
+    owner_repo, _, number = url.removeprefix("https://github.com/").partition("/pull/")
+    api = f"repos/{owner_repo}"
     found = await _gh_json(repo, f"{api}/actions/runs?head_sha={head}&per_page=100")
     newest: dict[Any, dict] = {}  # an older run of the same workflow was replaced
     for run in (found or {}).get("workflow_runs") or []:
@@ -404,12 +406,12 @@ async def _actions_settled(repo: Path, number: str, head: str, pr: dict, alone: 
         raise PullRequestError(f"PR #{number} has failing checks: {', '.join(bad)}")
     if newest:
         return True
-    if pr.get("statusCheckRollup") or not await _gh_json(
-        repo, f"{api}/contents/.github/workflows?ref={head}"
-    ):
+    if not await _gh_json(repo, f"{api}/contents/.github/workflows?ref={pr['baseRefName']}"):
         return False  # another CI, or none
     if alone:
         raise PullRequestError(f"PR #{number}: GitHub has not run its checks on this change yet")
+    if pr.get("statusCheckRollup"):
+        return False
     try:
         changed = datetime.fromisoformat(pr.get("updatedAt") or "")
     except ValueError:
@@ -511,7 +513,7 @@ async def merge_pull_request(payload: dict[str, Any], *, alone: bool = False) ->
         )
     rollup = pr.get("statusCheckRollup") or []
     _refuse_unless_green(number, rollup, head)
-    if await _actions_settled(repo, number, head, pr, alone):
+    if await _actions_settled(repo, url, head, pr, alone):
         # Every run is finished now, so this list is complete.
         rollup = (await view()).get("statusCheckRollup") or []
         _refuse_unless_green(number, rollup, head)
