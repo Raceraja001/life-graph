@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-23 08:22 UTC` from `master` @ `255e14d`
+Generated `2026-12-23 09:37 UTC` from `master` @ `845dca3`
 
 ---
 
@@ -24,9 +24,9 @@ Generated `2026-12-23 08:22 UTC` from `master` @ `255e14d`
 | Agent tools | **15** |
 | Scheduled jobs | **49** |
 | Config settings | **502** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8496** in 840 files |
+| Test functions | **8503** in 841 files |
 | Dashboard pages | **23** |
-| Python | 741 files, 217,485 lines |
+| Python | 741 files, 217,667 lines |
 
 ---
 
@@ -1238,10 +1238,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 663 | 7368 |
-| `tests/integration/` | 176 | 1116 |
+| `tests/unit/` | 664 | 7374 |
+| `tests/integration/` | 176 | 1117 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **840** | **8496** |
+| **total** | **841** | **8503** |
 
 ---
 
@@ -1393,7 +1393,7 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_PER_TENANT_SPEND_CAP_USD` | `0.0` |
 | `LIFE_GRAPH_SPEND_RESERVATION_TTL_SECONDS` | `900.0` |
 | `LIFE_GRAPH_DEV_ROUTE_QUEUE` | `True` |
-| `LIFE_GRAPH_DEV_CLOUD_MODELS` | `'openrouter/poolside/laguna-s-2.1:free,openrouter/nvidia/…` |
+| `LIFE_GRAPH_DEV_CLOUD_MODELS` | `'openrouter/nvidia/nemotron-3.5-super-vl:free,openrouter/…` |
 | `LIFE_GRAPH_USER_ACTIVE_MINUTES` | `30` |
 | `LIFE_GRAPH_SPEECH_MODELS` | `'gemma3'` |
 | `LIFE_GRAPH_OLLAMA_API_BASE` | `'http://localhost:11434'` |
