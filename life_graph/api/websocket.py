@@ -154,7 +154,7 @@ async def publish_event(tenant_id: str, event: dict) -> None:
     await ws_manager.broadcast_to_tenant(tenant_id, event)
 
 
-async def publish_global(event: dict) -> None:
+async def publish_global(event: dict[str, Any]) -> None:
     """Publish an event for every socket of every API process.
 
     Only for ``GLOBAL_EVENT_TYPES``; the receiving relay checks that again.
