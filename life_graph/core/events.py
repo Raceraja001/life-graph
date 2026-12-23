@@ -67,7 +67,7 @@ class EventType(StrEnum):
 
     # ── Worker Heartbeat (workers/live_events.py) ────────
     # A cron job ended. Job name and duration only: no tenant's data, so these
-    # two may go to every socket (api/websocket.py GLOBAL_EVENT_TYPES).
+    # two may go to every socket (core/live_channel.py).
     WORKER_JOB_COMPLETED = "worker:job:completed"
     WORKER_JOB_FAILED = "worker:job:failed"
 

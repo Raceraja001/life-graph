@@ -5,7 +5,7 @@ to it, so nothing the ARQ worker or the dev-task runner did ever reached a
 connected client: scheduled jobs, watchers and coding agents looked idle.
 
 - :func:`subscribe_live_events` forwards this process's events through Redis to
-  the API's sockets, tenant rules unchanged (``api/websocket.py``).
+  the API's sockets, with the API's own tenant rules (``core/live_channel.py``).
 - :func:`with_heartbeat` makes a cron job say that it finished or failed. Most
   jobs emit nothing of their own, so a dead worker looked like a quiet one.
 
@@ -25,8 +25,9 @@ from typing import TYPE_CHECKING, Any
 
 from arq.worker import Retry
 
-from life_graph.api.websocket import ws_event_handler
 from life_graph.core.events import Event, EventType, event_bus
+from life_graph.core.live_channel import event_channel, event_message
+from life_graph.storage.redis import get_redis
 
 if TYPE_CHECKING:
     from arq.cron import CronJob
@@ -61,10 +62,13 @@ def _slim(event: Event) -> Event:
 
 async def forward_event(event: Event) -> None:
     """Event-bus handler: publish *event* for the API's sockets."""
-    if event.type in _NEVER_FORWARDED:
+    redis = get_redis()
+    channel = event_channel(event)
+    if redis is None or channel is None or event.type in _NEVER_FORWARDED:
         return
     try:
-        await asyncio.wait_for(ws_event_handler(_slim(event)), SEND_TIMEOUT_SECONDS)
+        message = json.dumps(event_message(_slim(event)), default=str)
+        await asyncio.wait_for(redis.publish(channel, message), SEND_TIMEOUT_SECONDS)
     except Exception:  # fail-open: the live feed is a view, never a dependency
         logger.warning("Live feed: could not send %s", event.type.value, exc_info=True)
 

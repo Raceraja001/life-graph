@@ -27,7 +27,13 @@ from fastapi import Query, WebSocket, WebSocketDisconnect
 from life_graph.api.auth import extract_api_key, key_may_use_tenant
 from life_graph.config import settings
 from life_graph.core.events import EventType
-from life_graph.core.tenant import get_current_tenant_id, has_tenant_context
+from life_graph.core.live_channel import (
+    CHANNEL_PREFIX,
+    GLOBAL_CHANNEL,
+    GLOBAL_EVENT_TYPES,
+    event_message,
+    event_tenant,
+)
 from life_graph.storage.redis import get_redis
 
 if TYPE_CHECKING:
@@ -157,18 +163,12 @@ async def publish_global(event: dict) -> None:
     r = get_redis()
     if r is not None:
         try:
-            await r.publish(_GLOBAL_CHANNEL, json.dumps(event, default=str))
+            await r.publish(GLOBAL_CHANNEL, json.dumps(event, default=str))
             return
         except Exception:  # fail-open: Redis down, broadcast locally
             logger.warning("Redis publish failed, falling back to local broadcast")
     await ws_manager.broadcast(event)
 
-
-#: Channel prefix shared by the WebSocket relay and the EventBus Redis bridge.
-_CHANNEL_PREFIX = "events:"
-
-#: The one relay channel that is not a tenant's: events with no owner.
-_GLOBAL_CHANNEL = "events:*all*"
 
 #: Seconds between reconnect attempts after the subscription drops (doubles, capped).
 _RECONNECT_FIRST_SECONDS = 1.0
@@ -191,9 +191,9 @@ def _channel_tenant(channel: str) -> tuple[str | None, bool]:
     ends in ``:`` plus a real ``EventType`` value; a tenant id with a colon
     in it still parses.
     """
-    if not channel.startswith(_CHANNEL_PREFIX):
+    if not channel.startswith(CHANNEL_PREFIX):
         return None, False
-    rest = channel[len(_CHANNEL_PREFIX) :]
+    rest = channel[len(CHANNEL_PREFIX) :]
     # Longest first, so a type that ends another type's name cannot cut it short.
     for value in sorted((t.value for t in EventType), key=len, reverse=True):
         suffix = f":{value}"
@@ -225,7 +225,7 @@ async def _relay(message: dict[str, Any]) -> None:
     except (json.JSONDecodeError, TypeError, KeyError):
         logger.warning("Invalid JSON on channel %s", channel)
         return
-    if channel == _GLOBAL_CHANNEL:
+    if channel == GLOBAL_CHANNEL:
         if isinstance(data, dict) and data.get("type") in GLOBAL_EVENT_TYPES:
             await ws_manager.broadcast(data)
         return
@@ -249,7 +249,7 @@ async def start_subscriber() -> None:
             return
         pubsub = r.pubsub()
         try:
-            await pubsub.psubscribe(f"{_CHANNEL_PREFIX}*")
+            await pubsub.psubscribe(f"{CHANNEL_PREFIX}*")
             logger.info("Redis subscriber started on pattern events:*")
             delay = _RECONNECT_FIRST_SECONDS
             async for message in pubsub.listen():
@@ -261,7 +261,7 @@ async def start_subscriber() -> None:
             logger.warning("Redis subscriber dropped; retrying in %.0fs", delay, exc_info=True)
         finally:
             with contextlib.suppress(Exception):
-                await pubsub.punsubscribe(f"{_CHANNEL_PREFIX}*")
+                await pubsub.punsubscribe(f"{CHANNEL_PREFIX}*")
             with contextlib.suppress(Exception):
                 await pubsub.aclose()  # type: ignore[no-untyped-call, unused-ignore]  # strict only
         await asyncio.sleep(delay)
@@ -285,39 +285,12 @@ async def stop_relay(task: asyncio.Task[None] | None) -> None:
 # ── Event handler ────────────────────────────────────────────
 
 
-#: Event types that carry nothing of any tenant's and may go to every socket.
-#: Only the worker's heartbeat: a job name and a duration (workers/live_events.py).
-#: Every other EventType is about one tenant's memories, tasks, projects,
-#: approvals or runs. Add one here only if it is truly global.
-GLOBAL_EVENT_TYPES: frozenset[str] = frozenset(
-    {EventType.WORKER_JOB_COMPLETED.value, EventType.WORKER_JOB_FAILED.value}
-)
-
-
-def _event_tenant(event: Event) -> str | None:
-    """The tenant an event belongs to, or None when that cannot be told.
-
-    The payload's ``tenant_id`` (most emitters put one there) or the tenant
-    context the event was emitted in. Should the two disagree, it is neither's.
-    """
-    payload = event.payload if isinstance(event.payload, dict) else {}
-    named = payload.get("tenant_id")
-    named = str(named) if named else None
-    context: str | None = None
-    if has_tenant_context():
-        with contextlib.suppress(RuntimeError):
-            context = get_current_tenant_id() or None
-    if named and context and named != context:
-        return None
-    return named or context
-
-
 async def ws_event_handler(event: Event) -> None:
     """Convert an EventBus event to JSON and send it to its tenant's clients.
 
     Subscribed to the global event_bus via ``event_bus.subscribe_all()`` in
-    the API (main.py); the ARQ worker and the dev-task runner send theirs
-    through it too (workers/live_events.py). With Redis
+    the API (main.py); the ARQ worker and the dev-task runner publish
+    theirs to the same channels (workers/live_events.py). With Redis
     up the event is always published, even when this process has no sockets:
     the client may be connected to another process, whose relay sends it on.
     It used to return early whenever *this* process had no sockets, so an
@@ -332,14 +305,8 @@ async def ws_event_handler(event: Event) -> None:
     if get_redis() is None and ws_manager.active_count == 0:
         return
 
-    message: dict[str, Any] = {
-        "type": event.type.value,
-        "payload": event.payload,
-        "timestamp": event.timestamp.isoformat(),
-        "source": event.source,
-    }
-
-    tenant_id = _event_tenant(event)
+    message = event_message(event)
+    tenant_id = event_tenant(event)
     if tenant_id:
         await publish_event(tenant_id, message)
     elif event.type.value in GLOBAL_EVENT_TYPES:

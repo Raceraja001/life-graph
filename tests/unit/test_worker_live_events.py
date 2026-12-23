@@ -19,8 +19,7 @@ from life_graph.workers import live_events as live
 def redis(monkeypatch):
     """A Redis that records what is published; no sockets in this process."""
     fake = AsyncMock()
-    monkeypatch.setattr(ws, "get_redis", lambda: fake)
-    monkeypatch.setattr(ws, "ws_manager", ws.ConnectionManager())
+    monkeypatch.setattr(live, "get_redis", lambda: fake)
     return fake
 
 
@@ -49,6 +48,11 @@ async def test_a_coding_agents_event_goes_to_its_tenants_channel(redis, bus):
     [(channel, message)] = _sent(redis)
     assert channel == "events:acme"
     assert (message["type"], message["source"]) == ("driver:dispatched", "dispatcher")
+
+
+async def test_without_redis_nothing_is_sent_and_nothing_breaks(bus, monkeypatch):
+    monkeypatch.setattr(live, "get_redis", lambda: None)
+    await bus.emit(EventType.DRIVER_DISPATCHED, {"tenant_id": "acme"})
 
 
 async def test_the_steps_of_a_run_are_never_forwarded(redis, bus):
