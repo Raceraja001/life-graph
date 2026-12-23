@@ -986,6 +986,8 @@ async def sync_dev_task_prs(ctx: dict) -> dict:
     approvals feed are handled by its event subscriber; this catches what
     happens on GitHub directly.
     """
+    from life_graph.core.events import event_bus
+    from life_graph.drivers.dispatcher import TaskDispatcher
     from life_graph.services.approvals import flag_stale_claims, retry_auto_merges
     from life_graph.services.dev.outcomes import settle_local_merges, sync_all
 
@@ -1001,6 +1003,13 @@ async def sync_dev_task_prs(ctx: dict) -> dict:
     except Exception:  # never let a retry failure stop the sync itself
         logger.warning("Auto-merge retry failed", exc_info=True)
         retried = {"tried": 0, "merged": 0, "error": True}
+    # Clash fixes of hands-free projects whose push was cut short by a restart.
+    try:
+        await TaskDispatcher(session_factory=async_session, event_bus=event_bus).retry_alone(
+            async_session
+        )
+    except Exception:
+        logger.warning("Retry of clash fixes failed", exc_info=True)
     # Local-mode merges whose outcome was never recorded (no GitHub involved).
     try:
         local = await settle_local_merges(async_session)

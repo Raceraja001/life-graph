@@ -213,7 +213,33 @@ async def test_who_may_open_and_merge_alone(monkeypatch, project, hold, resumed,
         packet=SimpleNamespace(project_context={}), project_uuid=project, hold_auto=hold,
         result=SimpleNamespace(metadata={"resumed": resumed}), verify_chain=[],
         verifier_results=[], unverifiable=[], tenant_id="t", task_id="x", instruction="i",
-        driver=SimpleNamespace(name="d"), worktree_origin="/x", session=None,
+        driver=SimpleNamespace(name="d"), worktree_origin="/x", session=None, continuation_round=0,
     )  # fmt: skip
     await dispatcher._file_landed_approval(run, "lg/task-x", None)
     assert (seen["auto_open_pr"], seen["auto_merge"]) == flags
+
+
+@pytest.mark.parametrize(
+    ("props", "payload", "held"),
+    [
+        ({}, {"auto_merge": True}, False),
+        ({}, None, False),  # continued before it ever landed
+        ({}, {"auto_merge": False}, True),
+        ({"arena_id": "a"}, {"auto_merge": True}, True),
+    ],
+)
+async def test_a_continued_task_keeps_its_hold(props, payload, held):
+    import uuid
+    from types import SimpleNamespace
+
+    from life_graph.drivers.dispatcher import TaskDispatcher
+
+    class Session:
+        async def get(self, *_a):
+            return SimpleNamespace(properties=props, tenant_id="t")
+
+        async def scalar(self, *_a):
+            return payload
+
+    run = SimpleNamespace(session=Session(), task_id=str(uuid.uuid4()), tenant_id="t")
+    assert await TaskDispatcher._was_held(run) is held

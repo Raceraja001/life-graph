@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 import life_graph.drivers.dispatcher as disp
 from life_graph.config import settings
@@ -277,7 +277,8 @@ async def test_the_whole_run_from_the_runner_to_the_update_approval(monkeypatch,
 @pytest.mark.asyncio
 @skip_on_db_error
 @pytest.mark.parametrize("case", ["lands", "reviewer objects", "was held", "watch stopped",
-                                  "reviewer away", "newer code"])  # fmt: skip
+                                  "reviewer away", "newer code", "objected before",
+                                  "panel objects", "cut short"])  # fmt: skip
 async def test_a_hands_free_project_updates_and_merges_by_itself(monkeypatch, tmp_path, case):
     """docs/specs/hands-free-projects.md: no approval by a person, no earned trust."""
     tenant = f"clash_{uuid.uuid4().hex[:8]}"
@@ -291,6 +292,8 @@ async def test_a_hands_free_project_updates_and_merges_by_itself(monkeypatch, tm
         a.payload = {**a.payload, "branch": branch, "head_commit": repo.head,
                      "repo_path": str(repo.work), "project_id": str(repo_id),
                      "auto_merge": case != "was held"}  # fmt: skip
+        if case == "objected before":
+            a.payload = {**a.payload, "change": {"second_opinion": "second opinion: too risky"}}
     agent = Agent(lambda w: keep_both(w / "tests/test_desk.py"))
     calls: list[str] = []
 
@@ -334,6 +337,18 @@ async def test_a_hands_free_project_updates_and_merges_by_itself(monkeypatch, tm
     monkeypatch.setattr("life_graph.services.dev.github_pr.open_pull_request", opened)
     monkeypatch.setattr("life_graph.services.dev.github_pr.merge_pull_request", merged)
     monkeypatch.setattr("life_graph.services.dev.github_pr.base_moved", moved)
+
+    async def panel(_self, run):
+        run.hold_auto = run.hold_auto or case == "panel objects"
+
+    monkeypatch.setattr(TaskDispatcher, "_record_risk_report", panel)
+    land_alone = TaskDispatcher.land_alone
+
+    async def crash(*_a):
+        raise RuntimeError("restarted")
+
+    if case == "cut short":
+        monkeypatch.setattr(TaskDispatcher, "land_alone", crash)
     monkeypatch.setattr(settings, "driver_hands_free_projects", str(repo_id))
 
     async with async_session() as s:
@@ -354,6 +369,21 @@ async def test_a_hands_free_project_updates_and_merges_by_itself(monkeypatch, tm
         await s.commit()
     await dev_tasks.run_claimed(async_session, task)
 
+    if case == "cut short":  # the 15-minute job finishes it, once it is not a run in progress
+        assert calls == []
+        monkeypatch.setattr(TaskDispatcher, "land_alone", land_alone)
+        dispatcher = TaskDispatcher(session_factory=async_session, event_bus=None)
+        await dispatcher.retry_alone(async_session)
+        assert calls == []
+        async with async_session() as s:
+            await s.execute(
+                update(Approval)
+                .where(Approval.source_ref == str(task.id), Approval.status == "pending")
+                .values(updated_at=datetime.now(UTC) - timedelta(hours=1))
+            )
+            await s.commit()
+        await dispatcher.retry_alone(async_session)
+
     async with async_session() as s:
         row = await s.get(AgentTask, task.id)
         assert row.status == "completed" and row.properties["conflict_fix"]["outcome"] == "fixed"
@@ -365,7 +395,7 @@ async def test_a_hands_free_project_updates_and_merges_by_itself(monkeypatch, tm
             assert calls == ["push"] and newest["driver_merge:2"].status == "pending"
             assert "newer code" in newest["driver_merge:2"].payload["autonomy"]["policy_note"]
             return
-        if case != "lands":
+        if case not in ("lands", "cut short"):
             assert calls == [] and newest["driver:2"].status == "pending"
             why = {"reviewer objects": "wrong", "reviewer away": "could not run"}.get(case, "")
             assert why in note

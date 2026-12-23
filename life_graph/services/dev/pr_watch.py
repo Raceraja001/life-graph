@@ -519,11 +519,13 @@ async def _fix_clash(
     approvals: list[Approval],
     snapshot: sig.Snapshot,
 ) -> str:
-    """The PR clashes with newer code: start the fix, or say why not."""
+    """The PR clashes with newer code, or was not checked with it: fix it, or say why not."""
+    clash = snapshot.mergeable == "CONFLICTING"
+    what = "clashes with newer code" if clash else "has to be checked with newer code"
 
     async def give_up(reason: str) -> str:
         conflict_fix.show_on_merge(approvals, "needs_you", reason)
-        await _needs_you(row, f"it clashes with newer code. {reason}", rnd.now)
+        await _needs_you(row, f"it {what}. {reason}", rnd.now)
         return "needs_you"
 
     pr = _pr_approval(approvals)
@@ -555,7 +557,7 @@ async def _fix_clash(
             f"Life Graph waited {state['waits']} times and could not start: {last.get('reason')}."
         )
     if state.get("not_before") and rnd.now < datetime.fromisoformat(state["not_before"]):
-        why = f"Clashes with newer code. Life Graph tries again later: {last.get('reason')}"
+        why = f"{what.capitalize()}. Life Graph tries again later: {last.get('reason')}"
         conflict_fix.show_on_merge(approvals, "fixing", why)
         row.last_error = f"Waiting: {last.get('reason')}"[:300]
         return "blocked"
@@ -570,12 +572,14 @@ async def _fix_clash(
         row.last_error = f"Waiting: {why}"[:300]
         return "in_flight"
     row.state = "feeding_back"
-    row.last_feedback = "clashes with newer code"
+    row.last_feedback = what
     row.properties = {
         **(row.properties or {}), "conflict": {**state, "tries": tries, "running": True},
     }  # fmt: skip
-    conflict_fix.show_on_merge(approvals, "fixing")
-    _timeline(row, f"clash with newer code: fix {tries + 1} started", {"base": base})
+    conflict_fix.show_on_merge(
+        approvals, "fixing", conflict_fix.FIXING if clash else conflict_fix.RECHECKING
+    )
+    _timeline(row, f"{what}: try {tries + 1} started", {"base": base})
     rnd.queued = (row.tenant_id, str(task.id), tries + 1)
     return "fixing"
 

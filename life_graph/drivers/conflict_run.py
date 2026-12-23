@@ -17,6 +17,7 @@ import logging
 import shutil
 import tempfile
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -145,6 +146,10 @@ def _why(run: _DispatchRun) -> str:
     return str((run.result.error if run.result else None) or "the run failed")[:250]
 
 
+# Goes at pushing one fix without the owner; after that its approval just waits.
+ALONE_TRIES = 2
+
+
 class ConflictRunMixin:
     """:meth:`conflict_dispatch` -- the dispatcher half of the clash fix."""
 
@@ -190,7 +195,8 @@ class ConflictRunMixin:
             timeout_seconds=timeout_seconds,
             # AC-3.4: nothing is pushed here. In a hands-free project land_alone does
             # it, once the task's row says what this run made.
-            hold_auto=True,
+            # _land_clash_fix holds every fix; until then this says if a check asked to.
+            hold_auto=not hands_free.on(project_id),
         )
         # Its own kind of continuation: same branch, same PR, one approval path.
         run.continuation_round = int(request.get("round") or 1)
@@ -344,9 +350,19 @@ class ConflictRunMixin:
             _failed(run, str(exc), _outcome(exc))
 
     async def _land_clash_fix(self, run: _DispatchRun, request: dict[str, Any]) -> None:
+        from life_graph.drivers.dispatcher import ui_needs_person
+
         prep, branch = run.conflict, str(request["branch"])
         diff = await branch_merge.fix_diff(run.worktree, prep)
         await self._record_risk_report(run)
+        # The pull request was one that may merge by itself, and no review step of
+        # this run asked for a person.
+        alone = (
+            bool(request.get("auto_merge"))
+            and not run.hold_auto
+            and not ui_needs_person(run.verify_chain, run.verifier_results)
+        )
+        run.hold_auto = True
         base_branch = str(request.get("base_branch") or "the base branch")
         commit = await branch_merge.land(
             run.worktree, prep, branch, f"Merge {base_branch} into {branch}", run.branch_tip
@@ -381,8 +397,7 @@ class ConflictRunMixin:
                 "deleted": [c.path for c in prep.clashes if c.kind == "deleted"],
                 "diff": diff[:MAX_DIFF_CHARS],
                 "truncated": len(diff) > MAX_DIFF_CHARS,
-                # The pull request was already one that may merge by itself.
-                "alone": bool(request.get("auto_merge")) and hands_free.on(run.project_uuid),
+                "alone": alone,
             },
         )
 
@@ -415,21 +430,31 @@ class ConflictRunMixin:
         fix = payload.get("continuation") or {}
         if fix.get("kind") != "conflict_fix" or not fix.get("alone"):
             return False
+        # Counted first: retry_alone tries again after a crash, but not for ever.
+        tries = int(fix.get("alone_tries") or 0) + 1
+        payload["continuation"] = {**fix, "alone_tries": tries}
+        appr.payload = payload
+        await session.commit()
+        reviewed = await review_if_unreviewed(payload, again=True)
+        # That took a while: the owner may have decided, or stopped the watch.
+        await session.refresh(appr)
+        if appr.status != "pending":
+            return False
         watch = await session.scalar(
             select(PrWatch.state).where(PrWatch.tenant_id == tenant_id, PrWatch.task_id == task.id)
         )
-        if watch != "stopped":  # the owner stopped it meanwhile: it waits for them
-            await self._end_transaction(session)
-            appr.payload = await review_if_unreviewed(payload, again=True) or payload
-            if "second_opinion" in (appr.payload.get("change") or {}):
-                appr.payload = {**appr.payload, "auto_merge": True}
-                await self._auto_open_pr(
-                    appr, str(payload.get("driver") or ""), task.project_id, session
-                )
-            else:
-                appr.payload = with_policy_note(
-                    appr.payload, "needs review: the second reviewer could not run"
-                )
+        if watch == "stopped":
+            why = "needs review: you stopped watching this pull request"
+            appr.payload = with_policy_note(payload, why)
+        elif reviewed is None and "second_opinion" not in (payload.get("change") or {}):
+            appr.payload = with_policy_note(
+                payload, "needs review: the second reviewer could not run"
+            )
+        else:
+            appr.payload = {**(reviewed or payload), "auto_merge": True}
+            await self._auto_open_pr(
+                appr, str(payload.get("driver") or ""), task.project_id, session
+            )
         opened = appr.status != "pending"
         await session.commit()
         if not opened:
@@ -439,6 +464,30 @@ class ConflictRunMixin:
                  "title": appr.title, "detail": appr.detail},
             )  # fmt: skip
         return opened
+
+    async def retry_alone(self, session_factory: Any) -> int:
+        """Finish what an interrupted :meth:`land_alone` left undecided; how many it tried."""
+        before = datetime.now(UTC) - timedelta(minutes=30)
+        async with session_factory() as session:
+            rows = (
+                await session.execute(
+                    select(Approval.tenant_id, Approval.source_ref, Approval.payload).where(
+                        Approval.kind == "driver_pr",
+                        Approval.status == "pending",
+                        Approval.updated_at < before,
+                        Approval.payload["continuation"]["alone"].astext == "true",
+                    )
+                )
+            ).all()
+        tried = 0
+        for tenant_id, task_id, payload in rows:
+            decided = (payload.get("autonomy") or {}).get("policy_note")
+            if decided or int(payload["continuation"].get("alone_tries") or 0) >= ALONE_TRIES:
+                continue
+            tried += 1
+            async with session_factory() as session:
+                await self.land_alone(session, tenant_id, task_id)
+        return tried
 
 
 class _GitMerge:

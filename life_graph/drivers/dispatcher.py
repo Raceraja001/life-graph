@@ -98,6 +98,7 @@ from life_graph.drivers.workdir import (
     resolve_workdir,
     worktree_intact,
 )
+from life_graph.models.db import AgentTask, Approval, VerificationRun
 from life_graph.services.design import house_rules
 from life_graph.services.dev import (
     hands_free,
@@ -1033,8 +1034,6 @@ class TaskDispatcher(
             return
         try:
             from sqlalchemy import select
-
-            from life_graph.models.db import AgentTask
 
             pk = uuid.UUID(str(run.task_id))
             async with self._session_factory() as session:
@@ -2060,6 +2059,28 @@ class TaskDispatcher(
             else None,
         )
 
+    @staticmethod
+    async def _was_held(run: _DispatchRun) -> bool:
+        """Whether a continued task is one a person was to decide about."""
+        from sqlalchemy import select
+
+        task = await run.session.get(AgentTask, uuid.UUID(run.task_id))
+        if task is None or task.tenant_id != run.tenant_id:
+            return True
+        if (task.properties or {}).get("arena_id"):
+            return True
+        payload = await run.session.scalar(
+            select(Approval.payload)
+            .where(
+                Approval.tenant_id == run.tenant_id,
+                Approval.source_ref == run.task_id,
+                Approval.kind == "driver_pr",
+            )
+            .order_by(Approval.created_at.desc())
+            .limit(1)
+        )
+        return payload is not None and not (payload or {}).get("auto_merge")
+
     async def _file_landed_approval(
         self, run: _DispatchRun, landed_branch: str, continuation: dict | None
     ) -> None:
@@ -2069,6 +2090,8 @@ class TaskDispatcher(
         # team worker, a review stage) is not in what was saved.
         resumed = (run.result.metadata or {}).get("resumed")
         free = hands_free.on(run.project_uuid) and not resumed
+        if free and run.continuation_round and run.conflict is None:
+            free = not await self._was_held(run)
         await self._create_pr_approval(
             tenant_id=run.tenant_id,
             task_id=run.task_id,
@@ -2535,8 +2558,6 @@ class TaskDispatcher(
                 source="verifier",
             )  # fmt: skip
         try:
-            from life_graph.models.db import AgentTask, VerificationRun
-
             pk = uuid.UUID(str(task_id))
             task_row = await session.get(AgentTask, pk)
             if task_row is None:
