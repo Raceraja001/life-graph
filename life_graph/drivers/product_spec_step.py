@@ -61,6 +61,12 @@ class ProductSpecMixin:
         try:
             if draft is None:
                 raise ps.SpecFormatError("the answer could not be read as a spec")
+            # The verifier step left a transaction open on this session, holding a share lock on
+            # the task row (verification_runs references it). _store_spec locks that row from
+            # its own session, so it would wait for the lock until Postgres killed the idle
+            # transaction at the 10-minute limit: every spec took 10 minutes and then failed
+            # to land. Release it first.
+            await self._end_transaction(run.session)  # type: ignore[attr-defined]
             filed = await self._store_spec(run, draft)
         except ps.SpecFormatError as exc:
             self._spec_failed(run, f"No spec was written: {exc}")
