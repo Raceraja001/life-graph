@@ -43,21 +43,9 @@ def _waits(
     return any("nothing in its place" in r for r in hands_free.reasons({}, [to, frm], diff))
 
 
-PY = ["def clip(text: str, limit: int) -> str:", "    cut = text[: limit - 1]", "    return cut"]
-
-
-def _py(body=PY, **kw):
-    given = {
-        "to": "src/lib/shared.py", "frm": "src/lib/a.py", "export": "",
-        "line": "from lib.shared import clip", "below": " LAST = 1", "under": " LAST = 1",
-    }  # fmt: skip
-    return _waits(body, **{**given, **kw})
-
-
 def test_a_duplicate_imported_from_its_other_copy_lands():
     assert not _waits()
     assert not _waits(above=" /** Shortens `text`. */", over=" const url = `/x`;")
-    assert not _py()
 
 
 @pytest.mark.parametrize(
@@ -80,6 +68,9 @@ def test_a_duplicate_imported_from_its_other_copy_lands():
         {"below": " function clip(text: string) {"},
         {"body": [f"export {CLIP[0]}", *CLIP[1:]], "export": ""},  # others may import it
         {"body": CLIP[:-1]},  # only the start of it
+        {"below": " clip = cached(clip);"},
+        {"above": ' import { Math } from "./math.ts";'},
+        {"over": " const String = other;"},
         {"body": ["function clip(text: string, max: number): string {", "x" * 400, "}"]},
     ],
 )
@@ -103,6 +94,9 @@ def test_anything_else_still_waits(change):
         "  if (text) { const MAX = 3; } return text.slice(MAX);",
         "  const cut = text.slice(cut2); const cut2 = 1;",
         "  return text / LIMIT / max;",
+        '  return /"/.test(text) ? QUOTED : text; // has a "',
+        "  return text; // note\u2028  audit(text);",
+        "  return text; // note\r  audit(text);",
         "  audit(text);",
         "  return this.x;",
         "  return `",
@@ -127,41 +121,12 @@ def test_a_signature_it_does_not_fully_understand_waits(head):
     assert _waits([head, "  return text;", "}"])
 
 
-@pytest.mark.parametrize(
-    "lines",
-    [
-        ["    return text // LIMIT"],
-        ['    return f"{LIMIT}"'],
-        ['    return text + " # " + SUFFIX'],
-        ["    global seen", "    seen = text"],
-        ["    return sorted(", "        text,", "        key=key,", "    )"],
-        ["    return {", "        LIMIT: text <= 3,", "    }"],
-        ["    return [LIMIT for x in text]"],
-        ["    return (lambda: LIMIT)()"],
-        ["    return ("],
-    ],
-)
-def test_a_python_function_that_leans_on_its_own_file_waits(lines):
-    assert _py([PY[0], *lines])
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"below": "     return True"},  # the copy goes on
-        {"under": "     return True"},  # so did the removed one
-        {"below": " "},  # nobody can tell
-        {"above": " @cache"},
-        {"over": ' @app.get("/x")'},
-        {"to": "tools/shared.py"},
-        {"line": "from .shared import clip"},
-        {"body": ["def clip(text, limit=LIMIT):", *PY[1:]]},
-        {"body": ["def clip(text: Item, limit):", *PY[1:]]},
-        {"below": " def clip(text):"},
-    ],
-)
-def test_a_python_copy_it_is_not_sure_of_waits(change):
-    assert _py(**change)
+def test_python_always_waits():
+    body = ["def clip(text):", "    return text"]
+    assert _waits(
+        body, to="src/shared.py", frm="src/a.py", export="", line="from src.shared import clip",
+        below=" LAST = 1", under=" LAST = 1",
+    )  # fmt: skip
 
 
 def test_a_huge_line_is_answered_at_once():
