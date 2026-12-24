@@ -18,7 +18,7 @@ import re
 from typing import Any
 
 from life_graph.config import settings
-from life_graph.services.dev import bun_coverage
+from life_graph.services.dev import bun_coverage, moved_code
 from life_graph.services.dev.file_kinds import is_test_path
 
 # On the "newer code landed" refusal; services/dev/pr_watch.py checks those again.
@@ -85,19 +85,23 @@ _IDLE = re.compile(r"\s*(?:$|#|//|/?\*|(?:import|from)\b|[\])},;]+\s*$)")
 
 def _only_removes(diff: str) -> bool:
     """Whether code disappears somewhere with nothing in its place, outside tests and
-    docs. No line is left there for a test to run, so coverage cannot speak for it."""
+    docs. No line is left there for a test to run, so coverage cannot speak for it. A
+    duplicate function now imported from its other copy is not gone (moved_code)."""
     skip, inside, removed, added = False, False, False, False
+    name, run = "", []
     for line in [*diff.split("\n"), "@@"]:
         if inside and line[:1] in ("+", "-"):
             code = not _IDLE.match(line[1:])  # a comment is not something in its place
             added = added or (line[0] == "+" and code)
             removed = removed or (line[0] == "-" and code)
+            if line[0] == "-":
+                run.append(line[1:])
             continue
         if inside and line.startswith("\\"):  # "\\ No newline at end of file"
             continue
-        if removed and not added and not skip:
+        if removed and not added and not skip and not moved_code.still_there(name, run, diff):
             return True
-        removed = added = False
+        removed, added, run = False, False, []
         if line.startswith("diff --git "):
             inside = False
             name = line.rpartition(" b/")[2].rstrip('"')
