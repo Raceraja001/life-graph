@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-24 10:53 UTC` from `master` @ `d16d9d4`
+Generated `2026-12-24 14:28 UTC` from `master` @ `60fd60c`
 
 ---
 
@@ -16,7 +16,7 @@ Generated `2026-12-24 10:53 UTC` from `master` @ `d16d9d4`
 
 | | |
 |---|---|
-| HTTP operations | **503** across 438 paths, 54 tags |
+| HTTP operations | **504** across 439 paths, 55 tags |
 | Database tables | **114** |
 | Migrations | **83** (head: `083_approval_delegations`) |
 | Event types | **98** |
@@ -24,15 +24,15 @@ Generated `2026-12-24 10:53 UTC` from `master` @ `d16d9d4`
 | Agent tools | **15** |
 | Scheduled jobs | **50** |
 | Config settings | **506** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8640** in 851 files |
+| Test functions | **8665** in 853 files |
 | Dashboard pages | **23** |
-| Python | 753 files, 220,586 lines |
+| Python | 759 files, 221,426 lines |
 
 ---
 
 ## HTTP API
 
-503 operations, grouped by OpenAPI tag.
+504 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -795,6 +795,12 @@ Generated `2026-12-24 10:53 UTC` from `master` @ `d16d9d4`
 |---|---|---|
 | GET | `/api/v1/context/snapshot` | Read-only context snapshot for a query (references and labels) |
 
+### `dev` — 1
+
+| Method | Path | Summary |
+|---|---|---|
+| POST | `/api/v1/dev/ask` | Ask what your agents are doing (reads only) |
+
 ### `ingest` — 1
 
 | Method | Path | Summary |
@@ -1241,10 +1247,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 672 | 7499 |
-| `tests/integration/` | 178 | 1129 |
+| `tests/unit/` | 673 | 7523 |
+| `tests/integration/` | 179 | 1130 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **851** | **8640** |
+| **total** | **853** | **8665** |
 
 ---
 
