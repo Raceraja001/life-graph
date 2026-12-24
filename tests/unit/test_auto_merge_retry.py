@@ -8,6 +8,7 @@ re-runs the same check from the 15-minute sync job.
 from __future__ import annotations
 
 import uuid
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import pytest
@@ -22,6 +23,16 @@ def _merge_appr(**payload):
         status="pending",
         payload={"driver": "local", "project_id": "p1", **payload},
     )
+
+
+def _turn(mine: bool, waits: list | None = None):
+    @asynccontextmanager
+    async def turn(wait_seconds=0):
+        if waits is not None:
+            waits.append(wait_seconds)
+        yield mine
+
+    return turn
 
 
 @pytest.fixture
@@ -105,11 +116,14 @@ async def test_the_sync_job_retries_first_and_survives_a_failure(monkeypatch):
 
     monkeypatch.setattr(approvals, "flag_stale_claims", stale)
     monkeypatch.setattr(approvals, "retry_auto_merges", boom)
+    waits = []
+    monkeypatch.setattr(tasks, "pr_turn", _turn(True, waits))
     monkeypatch.setattr(dev_outcomes, "sync_all", sync_all)
 
     result = await tasks.sync_dev_task_prs({})
 
     assert order == ["stale", "retry", "sync"]
+    assert waits == [300]  # it waits for its turn; the every-minute job does not
     assert result["auto_merge_retry"]["error"] is True and result["settled"] == 0
     assert result["stale_claims_flagged"] == -1
 
@@ -151,16 +165,35 @@ async def test_fresh_merges_are_tried_every_minute_but_not_beside_the_sync(monke
     from life_graph.workers import landing
     from life_graph.workers.settings import WorkerSettings
 
-    seen = {}
+    seen = []
 
-    async def retry(_factory, max_age_days):
-        seen["age"] = max_age_days
+    async def retry(_factory, **kw):
+        seen.append(kw)
         return {"tried": 1, "merged": 1}
 
     monkeypatch.setattr(landing, "retry_auto_merges", retry)
+    monkeypatch.setattr(landing, "pr_turn", _turn(True))
     assert await landing.land_fresh_merges({}) == {"tried": 1, "merged": 1}
-    assert seen["age"] == 1 / 24
+    monkeypatch.setattr(landing, "pr_turn", _turn(False))
+    assert "skipped" in await landing.land_fresh_merges({})
+    assert seen == [{"max_age_days": 1 / 24, "only_project": landing.hands_free.on}]
     jobs = {j.name: j.minute for j in WorkerSettings.cron_jobs}
     fast = jobs["cron:life_graph.workers.landing.land_fresh_merges"]
     sync = jobs["cron:life_graph.workers.tasks.sync_dev_task_prs"]
     assert fast | sync == set(range(60)) and not fast & sync
+
+
+async def test_the_fast_round_leaves_other_projects_to_the_quarter_hour(auto_merge):
+    mine = _merge_appr(auto_merge=True, green=True)
+    other = _merge_appr(auto_merge=True, green=True, project_id="p2")
+    session = FakeSession([other, mine], mine)
+    result = await approvals.retry_auto_merges(session_factory(session), only_project="p1".__eq__)
+    assert result == {"tried": 1, "merged": 1}
+    assert other.status == "pending" and mine.status == "approved"
+
+
+async def test_the_watch_skips_a_round_when_it_is_not_its_turn(monkeypatch):
+    from life_graph.workers import tasks
+
+    monkeypatch.setattr(tasks, "pr_turn", _turn(False))
+    assert (await tasks.poll_pr_feedback({}))["skipped"] == "busy"

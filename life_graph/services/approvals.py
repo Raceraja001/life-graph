@@ -46,6 +46,8 @@ from life_graph.services.memory import links, supersession
 from life_graph.services.notifications.decision_hash import decision_hash, matches
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from life_graph.services.approval_delegation import Grant
@@ -1986,7 +1988,9 @@ async def _run_shell(command: str, cwd: str, timeout: int) -> tuple[int, str]:
     return proc.returncode or 0, out.decode(errors="replace")
 
 
-async def retry_auto_merges(session_factory, max_age_days: float = 7) -> dict[str, int]:
+async def retry_auto_merges(
+    session_factory, max_age_days: float = 7, *, only_project: Callable[[Any], bool] | None = None
+) -> dict[str, int]:
     """Try auto-merge again on pending ``driver_merge`` approvals.
 
     :meth:`ApprovalService.maybe_auto_merge` runs once, right after the PR is
@@ -1995,8 +1999,8 @@ async def retry_auto_merges(session_factory, max_age_days: float = 7) -> dict[st
     #81-#84) sat green and unmerged until someone approved them by hand. This
     re-runs the same check (same trust bar, CI still enforced by the merge
     itself) on approvals whose PR asked for auto-merge. Called by the
-    15-minute ``sync_dev_task_prs`` job, and every minute for fresh ones by
-    ``land_fresh_merges``.
+    15-minute ``sync_dev_task_prs`` job, and every minute for fresh ones of
+    hands-free projects by ``land_fresh_merges``.
 
     Each approval is locked with ``FOR UPDATE SKIP LOCKED`` (one a person is
     approving right now is skipped) and then given the same committed
@@ -2028,6 +2032,8 @@ async def retry_auto_merges(session_factory, max_age_days: float = 7) -> dict[st
         candidates = [
             a for a in rows if (a.payload or {}).get("auto_merge") and _sweep_may_merge(a)
         ]
+        if only_project is not None:
+            candidates = [a for a in candidates if only_project(a.payload.get("project_id"))]
         for candidate in candidates:
             appr = (
                 await session.execute(

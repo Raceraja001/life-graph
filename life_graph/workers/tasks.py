@@ -28,6 +28,7 @@ from life_graph.services.ambient_context import build_ambient_input
 from life_graph.services.dev import review_notices
 from life_graph.services.skills import bench as skills_bench
 from life_graph.storage.database import async_session
+from life_graph.workers.pr_turn import pr_turn
 
 logger = logging.getLogger(__name__)
 
@@ -999,7 +1000,8 @@ async def sync_dev_task_prs(ctx: dict) -> dict:
         stale = -1
     # First, so a PR that auto-merges now is settled by this same sync.
     try:
-        retried = await retry_auto_merges(async_session)
+        async with pr_turn(wait_seconds=300) as mine:
+            retried = await retry_auto_merges(async_session) if mine else {"tried": 0, "merged": 0}
     except Exception:  # never let a retry failure stop the sync itself
         logger.warning("Auto-merge retry failed", exc_info=True)
         retried = {"tried": 0, "merged": 0, "error": True}
@@ -1065,7 +1067,8 @@ async def poll_pr_feedback(ctx: dict) -> dict:
     """
     from life_graph.services.dev.pr_watch import poll
 
-    result = await poll(async_session)
+    async with pr_turn(wait_seconds=120) as mine:
+        result = await poll(async_session) if mine else {"enabled": True, "skipped": "busy"}
     if result.get("enabled"):
         logger.info("PR feedback poll: %s", result)
     return result

@@ -437,6 +437,7 @@ modules:
   life_graph.workers.decay: life
   life_graph.workers.dev_automation: factory
   life_graph.workers.landing: factory
+  life_graph.workers.pr_turn: base
   life_graph.workers.dev_runner: factory
   life_graph.workers.distill: life
   life_graph.workers.distill_transcript: life

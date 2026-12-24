@@ -139,3 +139,22 @@ async def test_other_projects_are_as_before(rig, monkeypatch):
     monkeypatch.setattr(settings, "driver_hands_free_projects", "")
     await rig.merge()
     assert await rig.claimed(await rig.task())
+
+
+@pytest.mark.asyncio
+@skip_on_db_error
+async def test_the_pull_request_jobs_take_turns():
+    from life_graph.workers.pr_turn import pr_turn
+
+    async with pr_turn() as first:
+        assert first
+        async with pr_turn() as second:
+            assert not second
+        async with pr_turn(wait_seconds=1) as third:
+            assert not third
+    with pytest.raises(RuntimeError):
+        async with pr_turn() as after:
+            assert after
+            raise RuntimeError("the job failed")
+    async with pr_turn() as again:
+        assert again  # a failed job gives its turn back

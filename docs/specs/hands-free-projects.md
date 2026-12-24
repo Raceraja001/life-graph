@@ -41,10 +41,11 @@ one alone, and a clash fix always waited. For a project the owner names, that wa
   when Bun cannot tell whether a changed one-line function was called.
 
 - AC-13: One landing at a time. While a change is about to merge by itself, the project's next new task
-  waits, at most 15 minutes, and says so. Follow-up rounds and rechecks never wait
+  waits, at most 15 minutes per change, and says so. Follow-up rounds and rechecks never wait
   (services/dev/landing_hold.py).
 - AC-14: A pull request opened in the last hour merges within about a minute of its checks
-  turning green (workers/landing.py); older ones on the quarter hour, as before.
+  turning green (workers/landing.py); older ones on the quarter hour, as before. The jobs that merge and watch pull requests take turns
+  (workers/pr_turn.py), so nothing merges beside a change it was not checked with.
 - AC-15: A recheck that ran out of tries starts again when newer code lands, at most three times per
   pull request. The owner is told once.
 
