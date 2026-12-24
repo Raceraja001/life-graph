@@ -6,7 +6,7 @@ only: nothing is written, no tool is reachable, and the question is not kept.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
@@ -59,7 +59,7 @@ class DevAskRequest(BaseModel):
 
 
 @router.post("/ask", summary="Ask what your agents are doing (reads only)")
-async def ask_about_agents(body: DevAskRequest):
+async def ask_about_agents(body: DevAskRequest) -> dict[str, Any]:
     async with async_session() as session:
         data = await dev_ask.ask(
             session,
