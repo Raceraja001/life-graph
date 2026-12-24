@@ -144,3 +144,23 @@ async def test_the_claim_is_committed_before_the_merge_runs(monkeypatch):
         "last_statement": "SET LOCAL idle_in_transaction_session_timeout = 0",
     }
     assert "FOR UPDATE SKIP LOCKED" in sql(session.statements[1])
+
+
+async def test_fresh_merges_are_tried_every_minute_but_not_beside_the_sync(monkeypatch):
+    """A green PR waited for the next quarter of an hour (race-app #42-#47, 2026-12-24)."""
+    from life_graph.workers import landing
+    from life_graph.workers.settings import WorkerSettings
+
+    seen = {}
+
+    async def retry(_factory, max_age_days):
+        seen["age"] = max_age_days
+        return {"tried": 1, "merged": 1}
+
+    monkeypatch.setattr(landing, "retry_auto_merges", retry)
+    assert await landing.land_fresh_merges({}) == {"tried": 1, "merged": 1}
+    assert seen["age"] == 1 / 24
+    jobs = {j.name: j.minute for j in WorkerSettings.cron_jobs}
+    fast = jobs["cron:life_graph.workers.landing.land_fresh_merges"]
+    sync = jobs["cron:life_graph.workers.tasks.sync_dev_task_prs"]
+    assert fast | sync == set(range(60)) and not fast & sync

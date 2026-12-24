@@ -40,6 +40,7 @@ from life_graph.services.dev import (
     conflict_rows,
     hands_free,
     kept_diff,
+    landing_hold,
     model_health,
     outcome_log,
     review_notices,
@@ -1748,6 +1749,10 @@ async def claim_next_queued(
                 AgentTask.tenant_id.notin_(model_health.tenants_down(model_health.CLAUDE_KEY)),
             )
         )
+        landing = await landing_hold.landing_projects(session)
+        if landing:
+            not_full.append(landing_hold.may_start(landing))
+            await landing_hold.show_wait(session, landing)
         if full_tenants or full_projects:
             # Say why they wait, once (no history spam): a held task used to
             # fail loudly; now it waits, and the reason must be visible.

@@ -40,6 +40,12 @@ one alone, and a clash fix always waited. For a project the owner names, that wa
   SQL, settings; or Python and TypeScript together), when it removes code with nothing in its place, or
   when Bun cannot tell whether a changed one-line function was called.
 
+- AC-13: One landing at a time. While a change is about to merge by itself, the project's next new task
+  waits, at most 15 minutes, and says so. Follow-up rounds and rechecks never wait
+  (services/dev/landing_hold.py).
+- AC-14: A pull request opened in the last hour merges within about a minute of its checks
+  turning green (workers/landing.py); older ones on the quarter hour, as before.
+
 AC-5 looks at words in the diff, so it is a second net and not a proof. That is why this is for
 projects where a wrong merge is cheap and can be reverted.
 

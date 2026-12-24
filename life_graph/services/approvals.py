@@ -1986,7 +1986,7 @@ async def _run_shell(command: str, cwd: str, timeout: int) -> tuple[int, str]:
     return proc.returncode or 0, out.decode(errors="replace")
 
 
-async def retry_auto_merges(session_factory, max_age_days: int = 7) -> dict[str, int]:
+async def retry_auto_merges(session_factory, max_age_days: float = 7) -> dict[str, int]:
     """Try auto-merge again on pending ``driver_merge`` approvals.
 
     :meth:`ApprovalService.maybe_auto_merge` runs once, right after the PR is
@@ -1995,7 +1995,8 @@ async def retry_auto_merges(session_factory, max_age_days: int = 7) -> dict[str,
     #81-#84) sat green and unmerged until someone approved them by hand. This
     re-runs the same check (same trust bar, CI still enforced by the merge
     itself) on approvals whose PR asked for auto-merge. Called by the
-    15-minute ``sync_dev_task_prs`` job.
+    15-minute ``sync_dev_task_prs`` job, and every minute for fresh ones by
+    ``land_fresh_merges``.
 
     Each approval is locked with ``FOR UPDATE SKIP LOCKED`` (one a person is
     approving right now is skipped) and then given the same committed

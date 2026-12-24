@@ -142,6 +142,13 @@ _INTENTIONAL_GLOBAL: dict[tuple[str, str], str] = {
         "single queue runner for the process; the claimed row carries its own "
         "tenant_id and the task runs under that tenant's context"
     ),
+    ("services/dev/landing_hold.py", "landing_projects"): (
+        "read by claim_next_queued, the one queue runner for every tenant; returns "
+        "project ids only, and a project belongs to one tenant"
+    ),
+    ("services/dev/landing_hold.py", "show_wait"): (
+        "same claim pass: writes the wait reason on queued tasks of those projects"
+    ),
     ("services/dev/suggestions.py", "run_nightly"): (
         "cron discovery of opted-in projects across tenants; each project is "
         "processed under its own tenant context"
