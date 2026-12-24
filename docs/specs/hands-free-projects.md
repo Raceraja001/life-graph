@@ -45,6 +45,8 @@ one alone, and a clash fix always waited. For a project the owner names, that wa
   (services/dev/landing_hold.py).
 - AC-14: A pull request opened in the last hour merges within about a minute of its checks
   turning green (workers/landing.py); older ones on the quarter hour, as before.
+- AC-15: A recheck that ran out of tries starts again when newer code lands, at most three times per
+  pull request. The owner is told once.
 
 AC-5 looks at words in the diff, so it is a second net and not a proof. That is why this is for
 projects where a wrong merge is cheap and can be reverted.

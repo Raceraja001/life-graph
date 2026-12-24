@@ -10,12 +10,16 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from sqlalchemy import ColumnElement, or_, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
 
+from life_graph.config import settings
 from life_graph.models.db import AgentTask, Approval
 from life_graph.services.dev import hands_free
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 # Longer than a CI run. A merge still open after this holds nobody up.
 MAX_HOLD = timedelta(minutes=15)
@@ -34,6 +38,8 @@ def _on_its_way(payload: dict) -> bool:
 
 async def landing_projects(session: AsyncSession) -> list[uuid.UUID]:
     """Hands-free projects, of every tenant, with a change about to merge by itself."""
+    if not settings.driver_hands_free_projects.strip():
+        return []
     rows = (
         await session.execute(
             select(Approval.payload).where(
