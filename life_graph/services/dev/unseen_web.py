@@ -26,14 +26,23 @@ _GLOBS = r"import\.meta\.glob|require\.context"
 _LOADS_UNNAMED = (
     _GLOBS + r"|readdir|\bGlob\b|\bglob(Sync)?[[:space:]]*\(|import\.meta\.url"
     r"|\b(import|require)[[:space:]]*\((/\*.*\*/)?[[:space:]]*([^\"'/[:space:])]|$)"
-    r"|\bimport[[:space:]]*\([[:space:]]*/"
+    r"|\bimport[[:space:]]*(\([[:space:]]*/|/\*|$)"
     r"|\b(import|require)[[:space:]]*\([[:space:]]*[\"'][^\"']*[\"'][[:space:]]*[^)[:space:]]"
 )
 # Only names a bundler never picks up by accident; "x_test.ts" is a module like any other.
 _TEST = re.compile(r"\.(?:test|spec)\.tsx?$")
-# A module of its own has an import or export; "declare" or "///" can change types elsewhere.
-_OWN_SCOPE = re.compile(r"^(?:import|export)\b", re.MULTILINE)
+# A module of its own has a real import or export; "declare" or "///" can change types elsewhere.
+_OWN_SCOPE = re.compile(
+    r"^(?:export\s+(?:const|function|class|type|interface|async|default|enum|\{)"
+    r"|import\s+(?:type\b|[\"'{*]|\w+\s+from\b))",
+    re.MULTILINE,
+)
 _REACHES_OUT = re.compile(r"\bdeclare\b|///")
+_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+_BUN_TYPES = '/// <reference types="bun" />\n'  # the first line of many of race-app's tests
+_IMPORTS_A_TEST = (
+    r"\b(from|import|require)[[:space:]]*\(?[[:space:]]*[\"'][^\"']*\.(test|spec)(\.[jt]sx?)?[\"']"
+)
 _NEW_FILE = re.compile(r":000000 100644 [0-9a-f]+ [0-9a-f]+ A$")
 
 
@@ -147,7 +156,12 @@ async def _only_adds_unused(repo: str, base: str, branch: str) -> bool:
 
 async def _keeps_to_itself(repo: str, branch: str, path: str) -> bool:
     code, text, _ = await _git(repo, "show", f"{branch}:{path}")
-    return code == 0 and bool(_OWN_SCOPE.search(text)) and not _REACHES_OUT.search(text)
+    if code != 0:
+        return False
+    if _TEST.search(path):
+        text = text.removeprefix(_BUN_TYPES)
+    own = _OWN_SCOPE.search(_BLOCK_COMMENT.sub("", text))
+    return own is not None and not _REACHES_OUT.search(text)
 
 
 async def _nowhere(repo: str, pattern: str, base: str, *where: str) -> bool:
@@ -169,6 +183,9 @@ async def _names_every_file(repo: str, base: str, app: str) -> bool:
         if code == 0 and any(_PICKS_UP_FILES.search(n) for n in _tools(package_json)):
             return False
     # public/ is copied, not built; docs/ is no part of the app.
-    return await _nowhere(
-        repo, _LOADS_UNNAMED, base, app, f":(exclude){prefix}public"
-    ) and await _nowhere(repo, _GLOBS, base, ".", ":(exclude)docs")
+    tests = (":(exclude)*.test.ts*", ":(exclude)*.spec.ts*")
+    return (
+        await _nowhere(repo, _LOADS_UNNAMED, base, app, f":(exclude){prefix}public")
+        and await _nowhere(repo, _IMPORTS_A_TEST, base, app, *tests)
+        and await _nowhere(repo, _GLOBS, base, ".", ":(exclude)docs")
+    )

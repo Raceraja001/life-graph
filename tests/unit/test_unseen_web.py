@@ -65,6 +65,7 @@ async def _ask(repo, change, base=None):
         {f"{WEB}/lib/a.test.ts": "import {};\n//\n"},
         {f"{WEB}/lib/petArt.ts": 'import { pet } from "./pet";\n'},
         {f"{WEB}/x.test.ts": "import {};\nconst u = new URL(href);\n"},
+        {f"{WEB}/lib/pet.test.ts": '/// <reference types="bun" />\nimport {};\n'},
     ],
 )
 async def test_a_new_module_nothing_imports_is_not_seen(tmp_path, extra):
@@ -94,6 +95,9 @@ async def test_a_new_module_nothing_imports_is_not_seen(tmp_path, extra):
         },
         {f"{WEB}/lib/pet.ts": "const p = 1;\n"},  # a script: its names are everyone's
         {**MODULE, f"{WEB}/lib/x.test.ts": '/// <reference types="x" />\nimport {};\n'},
+        {f"{WEB}/lib/pet.ts": "/*\nexport const p = 1;\n*/\ninterface Window {\n  zz: any;\n}\n"},
+        {f"{WEB}/lib/pet.ts": 'import("./a");\nvar anything: any;\n'},
+        {f"{WEB}/lib/pet.ts": '/// <reference types="bun" />\nexport const p = 1;\n'},
         {f"{WEB}/node_modules/react.ts": "export const p = 1;\n"},
         {f"{WEB}/env.d.ts": "declare const x: 1;\n"},
         {f"{WEB}/pets/index.ts": "export const p = 1;\n"},
@@ -117,6 +121,9 @@ async def test_everything_else_waits(tmp_path, change):
         "const one = import(\n  name\n);",
         'const all = require.context("./lib");',
         "const one = import (name);",
+        "const one = import/**/(`./lib/${name}.ts`);",
+        "const one = import\n(`./lib/${name}.ts`);",
+        'import { helper } from "./lib/a.test";',
         'const one = import("./lib/" + name + ".ts");',
         "const files = readdirSync(dir);",
         "const w = new Worker(new URL(`./lib/${n}.ts`, import.meta.url));",
