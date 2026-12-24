@@ -32,7 +32,8 @@ async def _failed_task(tenant: str, title: str) -> None:
         await s.flush()
         results = [{"verifier": "tests_pass", "passed": False}]
         s.add(VerificationRun(tenant_id=tenant, task_id=task.id, passed=False, results=results))
-        s.add(Approval(tenant_id=tenant, kind="driver_pr", title=f"Open {title}", status="pending"))
+        opened = {"kind": "driver_pr", "title": f"Open {title}", "source": "test"}
+        s.add(Approval(tenant_id=tenant, status="pending", **opened))
         await s.commit()
 
 
