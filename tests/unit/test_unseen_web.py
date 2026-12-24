@@ -22,7 +22,7 @@ BASE = {
     "apps/web/package.json": json.dumps(PACKAGE),
     f"{WEB}/main.tsx": 'import { a } from "./lib/a";\nconst V = lazy(() => import("./View"));\n',
     f"{WEB}/lib/a.ts": "export const a = 1;\n",
-    f"{WEB}/lib/a.test.ts": "test();\n",
+    f"{WEB}/lib/a.test.ts": "import {};\n",
     f"{WEB}/lib/Menu.tsx": "export const Menu = 1;\n",
     f"{WEB}/lib/parts/index.ts": "export const p = 1;\n",
     "apps/web/public/sw.js": "importScripts(name); const u = import.meta.url;\n",
@@ -53,17 +53,18 @@ def _commit(repo, files):
 async def _ask(repo, change, base=None):
     _git(repo, "init", "-q")
     first = _commit(repo, {**BASE, **(base or {})})
-    return await only_adds_unused(str(repo), first, _commit(repo, change))
+    _git(repo, "update-ref", "refs/remotes/origin/main", first)
+    return await only_adds_unused(str(repo), "main", _commit(repo, change))
 
 
 @pytest.mark.parametrize(
     "extra",
     [
         {},
-        {f"{WEB}/lib/pet.test.ts": "test();\n"},
-        {f"{WEB}/lib/a.test.ts": "test(2);\n"},
+        {f"{WEB}/lib/pet.test.ts": "import {};\n"},
+        {f"{WEB}/lib/a.test.ts": "import {};\n//\n"},
         {f"{WEB}/lib/petArt.ts": 'import { pet } from "./pet";\n'},
-        {f"{WEB}/x.test.ts": "const u = new URL(href);\n"},
+        {f"{WEB}/x.test.ts": "import {};\nconst u = new URL(href);\n"},
     ],
 )
 async def test_a_new_module_nothing_imports_is_not_seen(tmp_path, extra):
@@ -85,9 +86,18 @@ async def test_a_new_module_nothing_imports_is_not_seen(tmp_path, extra):
         {f"{WEB}/lib/Pet.tsx": "export const Pet = 1;\n"},
         {f"{WEB}/styles/pet.css": "a{}\n"},
         {f"{WEB}/x.config.ts": "export const x = 1;\n"},
+        {**MODULE, "apps/web/public/x.test.js": "x\n"},  # copied into the built app as it is
+        {**MODULE, "apps/web/public/x.test.ts": "import {};\n"},
+        {**MODULE, f"{WEB}/lib/x_test.ts": "import {};\n", f"{WEB}/lib/x_test.tsx": "import {};\n"},
+        {
+            f"{WEB}/lib/pet.ts": "export const p = 1;\ndeclare global { interface Window { z: any } }\n"
+        },
+        {f"{WEB}/lib/pet.ts": "const p = 1;\n"},  # a script: its names are everyone's
+        {**MODULE, f"{WEB}/lib/x.test.ts": '/// <reference types="x" />\nimport {};\n'},
+        {f"{WEB}/node_modules/react.ts": "export const p = 1;\n"},
         {f"{WEB}/env.d.ts": "declare const x: 1;\n"},
         {f"{WEB}/pets/index.ts": "export const p = 1;\n"},
-        {f"{WEB}/lib/pet.test.ts": "test();\n"},  # no module at all
+        {f"{WEB}/lib/pet.test.ts": "import {};\n"},  # no module at all
         {f"{WEB}/lib/menu.ts": "export const Menu = 2;\n"},  # would be found before Menu.tsx
         {f"{WEB}/lib/parts.ts": "export const p = 2;\n"},  # would be found before parts/index.ts
         {"tools/x.ts": "export const x = 1;\n"},  # not in a Vite app
@@ -106,6 +116,8 @@ async def test_everything_else_waits(tmp_path, change):
         "const one = import(/* @vite-ignore */ name);",
         "const one = import(\n  name\n);",
         'const all = require.context("./lib");',
+        "const one = import (name);",
+        'const one = import("./lib/" + name + ".ts");',
         "const files = readdirSync(dir);",
         "const w = new Worker(new URL(`./lib/${n}.ts`, import.meta.url));",
     ],
@@ -144,6 +156,33 @@ async def test_only_a_hands_free_project_skips_the_look(monkeypatch, free, unuse
     monkeypatch.setattr(settings, "driver_ui_auto_merge", False)
     monkeypatch.setattr(dispatcher.unseen_web, "only_adds_unused", answer)
     run = SimpleNamespace(
-        verify_chain=["ui_geometry"], verifier_results=[], worktree_origin="/x", base_commit="b"
+        verify_chain=["ui_geometry"],
+        verifier_results=[],
+        worktree_origin="/x",
+        packet=SimpleNamespace(project_context={"base_branch": "main"}),
     )
     assert await TaskDispatcher._screen_to_look_at(run, "lg/task-x", free) is look
+
+
+async def test_what_an_agent_committed_on_the_way_counts(tmp_path):
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "update-ref", "refs/remotes/origin/main", _commit(tmp_path, BASE))
+    _commit(tmp_path, {f"{WEB}/main.tsx": 'import "./lib/pet";\n'})
+    assert await only_adds_unused(str(tmp_path), "main", _commit(tmp_path, MODULE)) is False
+
+
+async def test_a_module_next_to_a_file_named_like_a_test_waits(tmp_path):
+    base = {f"{WEB}/ab_test.tsx": "export const a = 1;\n"}
+    change = {**MODULE, f"{WEB}/ab_test.ts": "export const a = 2;\n"}
+    assert await _ask(tmp_path, change, base) is False
+
+
+@pytest.mark.parametrize(
+    "base",
+    [
+        {"package.json": json.dumps({"devDependencies": {"vite-plugin-pages": "1"}})},
+        {"tools/vite.shared.ts": 'export const all = import.meta.glob("../apps/**");\n'},
+    ],
+)
+async def test_what_the_whole_repository_shares_counts(tmp_path, base):
+    assert await _ask(tmp_path, MODULE, base) is False

@@ -14,7 +14,6 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from life_graph.services.dev import github_pr
-from life_graph.services.dev.file_kinds import is_test_path
 
 # A tool that picks files up by their place or name, so a new one can show without an import.
 _PICKS_UP_FILES = re.compile(
@@ -23,11 +22,18 @@ _PICKS_UP_FILES = re.compile(
     r"|router-(?:plugin|vite)|unplugin|vite-plugin|^@vitejs/plugin-(?!react(?:-swc)?$)"
 )
 # Code that loads files it does not name: globs, folder reads, import() of anything but one string.
+_GLOBS = r"import\.meta\.glob|require\.context"
 _LOADS_UNNAMED = (
-    r"import\.meta\.glob|require\.context|readdir|\bGlob\b|\bglob(Sync)?\("
-    r"|(import|require)\((/\*.*\*/)?[[:space:]]*([^\"'/[:space:])]|$)|import\([[:space:]]*/"
-    r"|import\.meta\.url"
+    _GLOBS + r"|readdir|\bGlob\b|\bglob(Sync)?[[:space:]]*\(|import\.meta\.url"
+    r"|\b(import|require)[[:space:]]*\((/\*.*\*/)?[[:space:]]*([^\"'/[:space:])]|$)"
+    r"|\bimport[[:space:]]*\([[:space:]]*/"
+    r"|\b(import|require)[[:space:]]*\([[:space:]]*[\"'][^\"']*[\"'][[:space:]]*[^)[:space:]]"
 )
+# Only names a bundler never picks up by accident; "x_test.ts" is a module like any other.
+_TEST = re.compile(r"\.(?:test|spec)\.tsx?$")
+# A module of its own has an import or export; "declare" or "///" can change types elsewhere.
+_OWN_SCOPE = re.compile(r"^(?:import|export)\b", re.MULTILINE)
+_REACHES_OUT = re.compile(r"\bdeclare\b|///")
 _NEW_FILE = re.compile(r":000000 100644 [0-9a-f]+ [0-9a-f]+ A$")
 
 
@@ -49,83 +55,120 @@ def _app_of(path: str, packages: set[str]) -> str | None:
 
 def _takes_a_name(path: str, existing: list[str]) -> bool:
     """Whether an existing import could now find *path* instead of what it found before."""
-    stem = path.removesuffix(".ts").lower()
+    stem = re.sub(r"\.tsx?$", "", path).lower()
     return any(
         p.lower() == stem or p.lower().startswith((f"{stem}.", f"{stem}/")) for p in existing
     )
 
 
-def _plain_vite_app(package_json: str) -> bool:
+def _tools(package_json: str) -> set[str]:
     try:
         package: Any = json.loads(package_json)
-        names = {n for k in ("dependencies", "devDependencies") for n in (package.get(k) or {})}
+        return {n for k in ("dependencies", "devDependencies") for n in (package.get(k) or {})}
     except (ValueError, AttributeError, TypeError):
-        return False
+        return set()
+
+
+def _plain_vite_app(package_json: str) -> bool:
+    names = _tools(package_json)
     return "vite" in names and not any(_PICKS_UP_FILES.search(n) for n in names)
 
 
-def _new_modules(changes: list[tuple[str, str]]) -> list[str] | None:
-    """The new TypeScript modules, or None when the change does anything else as well."""
-    modules = []
+def _is_module(path: str) -> bool:
+    name = PurePosixPath(path).name
+    return name.endswith(".ts") and name != "index.ts" and name.count(".") == 1
+
+
+def _added(changes: list[tuple[str, str]]) -> list[str] | None:
+    """The new files, or None when the change does more than add modules and touch tests."""
+    new = []
     for what, path in changes:
-        if not _NEW_FILE.match(what):
-            if is_test_path(path) and what.endswith(" M"):
-                continue
+        is_new = bool(_NEW_FILE.match(what))
+        if not (_TEST.search(path) or (is_new and _is_module(path))):
             return None
-        if is_test_path(path):
-            continue
-        name = PurePosixPath(path).name
-        if not name.endswith(".ts") or name == "index.ts" or name.count(".") > 1:
+        if is_new:
+            new.append(path)
+        elif not what.endswith(" M"):
             return None
-        modules.append(path)
-    return modules or None
+    return new if any(_is_module(p) for p in new) else None
 
 
-async def only_adds_unused(repo: str, base: str | None, branch: str) -> bool:
-    """Whether *branch* only adds modules (and tests) that nothing in *base* can load."""
-    if not repo or not base:
+async def _git(repo: str, *args: str) -> tuple[int, str, str]:
+    # A replace ref could show another file than the one that lands.
+    return await github_pr._git(repo, "--no-replace-objects", *args)
+
+
+async def only_adds_unused(repo: str, base_branch: str | None, branch: str) -> bool:
+    """Whether *branch* only adds modules (and tests) that nothing in its base can load.
+
+    The start is where *branch* left the project's own branch on GitHub, so commits an agent
+    made along the way are looked at too.
+    """
+    if not repo or not base_branch:
         return False
     try:
-        return await _only_adds_unused(repo, base, branch)
+        code, base, _ = await _git(
+            repo, "merge-base", f"refs/remotes/origin/{base_branch}", f"{branch}^{{commit}}"
+        )
+        return code == 0 and await _only_adds_unused(repo, base, branch)
     except github_pr.PullRequestError:
         return False
 
 
 async def _only_adds_unused(repo: str, base: str, branch: str) -> bool:
-    code, raw, _ = await github_pr._git(
+    code, raw, _ = await _git(
         repo, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, branch, "--"
     )
     changes = _changes(raw) if code == 0 else None
-    modules = _new_modules(changes) if changes else None
-    if not modules:
+    new = _added(changes) if changes else None
+    if not changes or not new:
         return False
-    code, listing, _ = await github_pr._git(repo, "ls-tree", "-r", "-z", "--name-only", base)
+    code, listing, _ = await _git(repo, "ls-tree", "-r", "-z", "--name-only", base)
     if code != 0:
         return False
     existing = [p for p in listing.split("\0") if p]
-    if any(_takes_a_name(m, existing) for m in modules):
+    if any(_takes_a_name(p, existing) for p in new):
         return False
     packages = {p for p in existing if PurePosixPath(p).name == "package.json"}
-    app_of = {m: _app_of(m, packages) for m in modules}
-    for module, app in app_of.items():
+    apps = set()
+    for _, path in changes:
+        app = _app_of(path, packages)
         # Beside src/ lie the files the build tool finds by name (vite.config.ts, public/).
-        if app is None or "src" not in PurePosixPath(module).relative_to(app).parts[:1]:
+        if app is None or "src" not in PurePosixPath(path).relative_to(app).parts[:1]:
             return False
-    for app in set(app_of.values()):
-        if not await _names_every_file(repo, base, str(app)):
+        if "node_modules" in path or not await _keeps_to_itself(repo, branch, path):
+            return False
+        apps.add(app)
+    for app in apps:
+        if not await _names_every_file(repo, base, app):
             return False
     return True
 
 
-async def _names_every_file(repo: str, base: str, app: str) -> bool:
-    """Whether the app is a plain Vite app whose code names each file it loads."""
-    path = "package.json" if app == "." else f"{app}/package.json"
-    code, package_json, _ = await github_pr._git(repo, "show", f"{base}:{path}")
-    if code != 0 or not _plain_vite_app(package_json):
-        return False
-    # 1 is git's "no match"; anything else is a hit or a failure. public/ is copied, not built.
-    public = f":(exclude){'' if app == '.' else app + '/'}public"
-    code, _, _ = await github_pr._git(
-        repo, "grep", "-qE", "-e", _LOADS_UNNAMED, base, "--", app, ":(exclude)*.md", public
+async def _keeps_to_itself(repo: str, branch: str, path: str) -> bool:
+    code, text, _ = await _git(repo, "show", f"{branch}:{path}")
+    return code == 0 and bool(_OWN_SCOPE.search(text)) and not _REACHES_OUT.search(text)
+
+
+async def _nowhere(repo: str, pattern: str, base: str, *where: str) -> bool:
+    # 1 is git's "no match"; anything else is a hit or a failure.
+    code, _, _ = await _git(
+        repo, "grep", "-qE", "-e", pattern, base, "--", *where, ":(exclude)*.md"
     )
     return code == 1
+
+
+async def _names_every_file(repo: str, base: str, app: str) -> bool:
+    """Whether the app is a plain Vite app whose code names each file it loads."""
+    prefix = "" if app == "." else f"{app}/"
+    code, package_json, _ = await _git(repo, "show", f"{base}:{prefix}package.json")
+    if code != 0 or not _plain_vite_app(package_json):
+        return False
+    if prefix:  # tools the whole repository shares
+        code, package_json, _ = await _git(repo, "show", f"{base}:package.json")
+        if code == 0 and any(_PICKS_UP_FILES.search(n) for n in _tools(package_json)):
+            return False
+    # public/ is copied, not built; docs/ is no part of the app.
+    return await _nowhere(
+        repo, _LOADS_UNNAMED, base, app, f":(exclude){prefix}public"
+    ) and await _nowhere(repo, _GLOBS, base, ".", ":(exclude)docs")
