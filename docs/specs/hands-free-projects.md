@@ -53,10 +53,12 @@ one alone, and a clash fix always waited. For a project the owner names, that wa
   pull request. The owner is told once.
 
 - AC-16: A UI change waits for the owner, except one that only adds web code no screen uses yet
-  (owner, 2026-12-24; services/dev/unseen_web.py). Every changed file is a new TypeScript module (not a
-  component, a stylesheet or an `index.ts`) or a test; no new name can stand in for an existing file; and the
-  app is a plain Vite app whose code names every file it loads. Then no existing file can import the new ones.
-  Anything else, a one-line edit of an existing web file included, waits as before.
+  (owner, 2026-12-24; services/dev/unseen_web.py). Counted from where the branch left the project's own
+  branch, every changed file is in the app's `src` folder and is a new TypeScript module (not a component, a
+  stylesheet or an `index.ts`) or a `.test`/`.spec` file. No new name can stand in for an existing file, none
+  reaches outside its own module (`declare`, `///`), and the app is a plain Vite app whose code names every
+  file it loads. Then no existing file can import the new ones. Anything else, a one-line edit of an
+  existing web file included, waits as before; so does such a change after a clash fix.
 
 AC-5 looks at words in the diff, so it is a second net and not a proof. That is why this is for
 projects where a wrong merge is cheap and can be reverted.

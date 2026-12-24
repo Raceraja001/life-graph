@@ -2091,10 +2091,7 @@ class TaskDispatcher(
         if not ui_needs_person(run.verify_chain, run.verifier_results):
             return False
         base = run.packet.project_context.get("base_branch")
-        return not (
-            free
-            and await unseen_web.only_adds_unused(run.worktree_origin, base, branch)
-        )
+        return not (free and await unseen_web.only_adds_unused(run.worktree_origin, base, branch))
 
     async def _file_landed_approval(
         self, run: _DispatchRun, landed_branch: str, continuation: dict | None
