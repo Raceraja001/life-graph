@@ -132,6 +132,7 @@ modules:
   life_graph.api.conversations: life
   life_graph.api.dependencies: base
   life_graph.api.design: factory
+  life_graph.api.dev_ask: factory
   life_graph.api.dev_automation: factory
   life_graph.api.device_access: base    # what a phone token may call (auth)
   life_graph.api.devices: life
@@ -633,6 +634,7 @@ routers:
   life_graph.api.context:router: life
   life_graph.api.conversations:router: life
   life_graph.api.design:router: factory
+  life_graph.api.dev_ask:router: factory
   life_graph.api.dev_automation:router: factory
   life_graph.api.devices:router: life
   life_graph.api.drivers:router: factory

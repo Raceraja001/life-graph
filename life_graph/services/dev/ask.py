@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from life_graph.config import settings
 from life_graph.models.db import Approval, Project, VerificationRun
+from life_graph.runtime import get_lm_client
 from life_graph.services.dev import ask_answers, ask_check, ask_facts, ask_model, tasks
 from life_graph.services.dev.failure_causes import failed_verifiers
 
@@ -136,8 +137,6 @@ async def ask(
     names = list(await session.scalars(select(Project.name).where(Project.tenant_id == tenant_id)))
     await session.rollback()  # no connection held while the model writes
     if lm is None:
-        from life_graph.runtime import get_lm_client
-
         lm = get_lm_client()
     out = await _typed(question, facts, history or [], names, lm)
     return {**out, "read_at": now.isoformat()}
