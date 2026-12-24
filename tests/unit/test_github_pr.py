@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import subprocess
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -501,7 +501,9 @@ def _run_of(status="completed", conclusion="success", **over):
             "status": status, "conclusion": conclusion, **over}  # fmt: skip
 
 
-JUST_NOW = datetime.now(UTC).isoformat()
+# Read when pytest collects this file, but used minutes later in a full run: ahead of
+# the clock, so it is still inside the 2-minute CHECKS_START wait by then.
+JUST_NOW = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
 GREEN = [{"name": "changes", "status": "COMPLETED", "conclusion": "SUCCESS"}]
 
 
