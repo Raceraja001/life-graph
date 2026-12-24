@@ -108,6 +108,7 @@ from life_graph.services.dev import (
     test_target,
     ui_inrun,
     ui_target,
+    unseen_web,
 )
 from life_graph.services.dev.autonomy_policy import NEUTRAL, EffectivePolicy
 from life_graph.services.dev.change_policy import policy_from_project
@@ -2083,6 +2084,17 @@ class TaskDispatcher(
         )
         return payload is not None and not (payload or {}).get("auto_merge")
 
+    @staticmethod
+    async def _screen_to_look_at(run: _DispatchRun, branch: str, free: bool) -> bool:
+        """A UI change waits for a person; in a hands-free project not when it only
+        adds modules no screen uses yet (services/dev/unseen_web.py)."""
+        if not ui_needs_person(run.verify_chain, run.verifier_results):
+            return False
+        return not (
+            free
+            and await unseen_web.only_adds_unused(run.worktree_origin, run.base_commit, branch)
+        )
+
     async def _file_landed_approval(
         self, run: _DispatchRun, landed_branch: str, continuation: dict | None
     ) -> None:
@@ -2110,7 +2122,7 @@ class TaskDispatcher(
             auto_open_pr=(bool(ctx.get("auto_open_pr")) or free) and not run.hold_auto,
             auto_merge=(bool(ctx.get("auto_merge")) or free)
             and not run.hold_auto
-            and not ui_needs_person(run.verify_chain, run.verifier_results),
+            and not await self._screen_to_look_at(run, landed_branch, free),
             base_branch=ctx.get("base_branch") or None,
             change_policy=policy_from_project(ctx),
             autonomy=self._autonomy_payload(run),

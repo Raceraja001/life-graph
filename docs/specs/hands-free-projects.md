@@ -13,7 +13,7 @@ one alone, and a clash fix always waited. For a project the owner names, that wa
 - AC-1: In a named project a verified change opens its pull request and merges it without a person.
 - AC-2: A clash fix there updates its pull request and merges it the same way.
 - AC-3: The track record (`change_policy.kind_record`) is not needed there. Nothing else is waived:
-  proof checks, 150 lines / 3 files, protected paths, UI changes, the owner's autonomy policy with
+  proof checks, 150 lines / 3 files, protected paths, UI changes (but see AC-16), the owner's autonomy policy with
   its pause switch and daily cap.
 - AC-4: A reviewer without objection and complete checks are a must there, whatever the policy says.
 - AC-5: These still go to the owner: anything about passwords, keys or sign-in; code that deletes data
@@ -51,6 +51,12 @@ one alone, and a clash fix always waited. For a project the owner names, that wa
   (workers/pr_turn.py), so nothing merges beside a change it was not checked with.
 - AC-15: A recheck that ran out of tries starts again when newer code lands, at most three times per
   pull request. The owner is told once.
+
+- AC-16: A UI change waits for the owner, except one that only adds web code no screen uses yet
+  (owner, 2026-12-24; services/dev/unseen_web.py). Every changed file is a new TypeScript module (not a
+  component, a stylesheet or an `index.ts`) or a test; no new name can stand in for an existing file; and the
+  app is a plain Vite app whose code names every file it loads. Then no existing file can import the new ones.
+  Anything else, a one-line edit of an existing web file included, waits as before.
 
 AC-5 looks at words in the diff, so it is a second net and not a proof. That is why this is for
 projects where a wrong merge is cheap and can be reverted.
