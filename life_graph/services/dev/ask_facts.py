@@ -47,7 +47,7 @@ CHECK_WORDS = {
 class Fact:
     """One thing that is true right now, or happened in the last week."""
 
-    kind: str  # needs | running | waiting | failed | live
+    kind: str  # needs | running | waiting | failed | closed | live
     title: str
     meta: str  # short: "life-graph, 3 h ago"
     detail: str = ""  # the reason, in words
@@ -111,10 +111,25 @@ def plain_reason(error: str, failed_checks: list[str]) -> str:
         return "The reviewer wants a person to look" + (f": {short(said, 160)}" if said else "")
     if "failed to authenticate" in low or "oauth" in low:
         return "The agent's sign-in had expired"
+    if "connection is closed" in low or "connection refused" in low or "sqlalche" in low:
+        return "Life Graph lost its database connection"
     if "verification failed" in low or "checks failed" in low:
         checks = _checks(failed_checks)
         return "Its checks did not pass" + (f": {checks}" if checks else "")
     return short(error, 160) or "No reason was recorded"
+
+
+def _failure(view: dict[str, Any]) -> str | None:
+    """Why the task failed, or None when it did not.
+
+    ``failure_reason`` also reads "needs review" as failed checks, but a finished
+    spec or mockup waiting for the owner is in that stage too: it is in the
+    Inbox, and nothing about it failed.
+    """
+    waits = any(a.get("status") == "pending" for a in view.get("approvals") or [])
+    if view.get("status") == "cancelled" or (view.get("status") != "failed" and waits):
+        return None
+    return failure_reason(view)
 
 
 def _meta(*parts: str | None) -> str:
@@ -140,10 +155,13 @@ def task_facts(
         if ended is None or now - ended > WINDOW:
             continue
         meta = _meta(project, f"{ago(ended, now)} ago")
-        reason = failure_reason(v)
+        reason = _failure(v)
         if v.get("stage") == "merged":
             facts.append(Fact("live", title, meta, "Merged", ended, name, target))
-        elif reason and v.get("stage") not in ("dismissed", "pr_rejected"):
+        elif v.get("status") == "failed" and v.get("stage") in ("dismissed", "pr_rejected"):
+            detail = "It failed, and was then closed without merging"
+            facts.append(Fact("closed", title, meta, detail, ended, name, target))
+        elif reason:
             detail = plain_reason(reason, failed_checks.get(str(v.get("id")), []))
             facts.append(Fact("failed", title, meta, detail, ended, name, target))
     return facts

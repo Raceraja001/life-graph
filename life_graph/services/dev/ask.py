@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from life_graph.config import settings
 from life_graph.models.db import Approval, Project, VerificationRun
-from life_graph.services.dev import ask_answers, ask_facts, ask_model, tasks
+from life_graph.services.dev import ask_answers, ask_check, ask_facts, ask_model, tasks
 from life_graph.services.dev.failure_causes import failed_verifiers
 
 if TYPE_CHECKING:
@@ -55,7 +55,11 @@ async def _failed_checks(
     session: AsyncSession, tenant_id: str, views: list[dict[str, Any]]
 ) -> dict[str, list[str]]:
     """The checks each failed task's last attempt did not pass."""
-    ids = [uuid.UUID(v["id"]) for v in views if ask_facts.failure_reason(v)]
+    ids = [
+        uuid.UUID(v["id"])
+        for v in views
+        if v.get("status") == "failed" or ask_facts.failure_reason(v)
+    ]
     if not ids:
         return {}
     rows = await session.scalars(
@@ -89,12 +93,12 @@ async def gather(
 async def _typed(
     question: str, facts: list[ask_facts.Fact], history: list[dict], projects: list[str], lm: Any
 ) -> dict[str, Any]:
-    totals = ask_model.totals_text(facts)
+    total = ask_check.totals(facts)
     facts = ask_facts.trim(facts)
     try:
         raw = await asyncio.wait_for(
             lm.chat_local_only(
-                messages=ask_model.messages(question, totals, facts, history),
+                messages=ask_model.messages(question, total, facts, history),
                 temperature=0.0,
                 max_tokens=400,
                 response_format=ask_model.SCHEMA,
@@ -105,7 +109,7 @@ async def _typed(
         return {"status": "too_long", "answer": TOO_LONG, "items": [], "more": 0}
     if not (raw or "").strip():
         return {"status": "model_off", "answer": MODEL_OFF, "items": [], "more": 0}
-    return ask_model.checked(raw, totals, facts, projects)
+    return ask_model.checked(raw, total, facts, projects)
 
 
 async def ask(

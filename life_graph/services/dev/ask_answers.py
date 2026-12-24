@@ -78,10 +78,13 @@ def _doing(facts: list[Fact], now: datetime) -> tuple[str, list[Fact]]:
 
 
 def _failed(facts: list[Fact]) -> tuple[str, list[Fact]]:
-    rows = _of(facts, "failed")
+    rows, closed = _of(facts, "failed"), len(_of(facts, "closed"))
     if not rows:
-        return "Nothing failed in the last 7 days.", []
+        said = f"{closed} failed and {'was' if closed == 1 else 'were'} closed." if closed else ""
+        return f"No open failures in the last 7 days. {said}".strip(), []
     said = f"{count(len(rows), 'task', 'tasks')} failed in the last 7 days."
+    if closed:
+        said += f" {closed} more {'was' if closed == 1 else 'were'} already closed."
     return f"{said} The newest: {rows[0].detail[0].lower()}{rows[0].detail[1:]}.", rows
 
 

@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from life_graph.services.dev import ask, ask_answers, ask_facts, ask_model
+from life_graph.services.dev import ask, ask_answers, ask_check, ask_facts, ask_model
 from life_graph.services.dev.ask_facts import Fact
 
 NOW = datetime(2026, 12, 24, 12, 0, tzinfo=UTC)
@@ -53,13 +53,22 @@ def test_each_kind_of_task_becomes_one_fact():
     "over",
     [
         {"completed_at": (NOW - timedelta(days=8)).isoformat()},
-        {"stage": "dismissed", "status": "failed"},
-        {"stage": "pr_rejected", "status": "failed"},
         {"stage": "cancelled", "status": "cancelled"},
+        {"stage": "needs_review", "status": "cancelled"},
+        # A finished spec that waits for the owner did not fail (found on the real records).
+        {"stage": "needs_review", "approvals": [{"kind": "product_spec", "status": "pending"}]},
     ],
 )
-def test_old_dismissed_and_cancelled_work_is_left_out(over):
+def test_old_cancelled_and_waiting_work_is_not_a_failure(over):
     assert ask_facts.task_facts([view(**over)], {}, NOW) == []
+
+
+@pytest.mark.parametrize("stage", ["dismissed", "pr_rejected"])
+def test_a_closed_failure_is_still_counted(stage):
+    [fact] = ask_facts.task_facts([view(status="failed", stage=stage, error="x")], {}, NOW)
+    assert fact.kind == "closed"
+    assert ready("failed", [fact])["answer"].endswith("1 failed and was closed.")
+    assert "closed after failing: 1" in ask_check.totals([fact]).text
 
 
 @pytest.mark.parametrize(
@@ -72,6 +81,7 @@ def test_old_dismissed_and_cancelled_work_is_left_out(over):
         ),
         ("Verification failed", "Its checks did not pass: a code check"),
         ("Boom", "Boom"),
+        ("(sqlalchemy.x) connection is closed", "Life Graph lost its database connection"),
         ("", "No reason was recorded"),
     ],
 )
@@ -114,7 +124,7 @@ def ready(which, facts, update=None):
 def test_ready_answers_when_there_is_nothing():
     assert ready("needs", [])["answer"] == "Nothing needs you right now."
     assert ready("doing", [])["answer"] == "Nothing is running right now."
-    assert ready("failed", [])["answer"] == "Nothing failed in the last 7 days."
+    assert ready("failed", [])["answer"] == "No open failures in the last 7 days."
     assert "No changes were merged" in ready("live", [])["answer"]
 
 
@@ -165,7 +175,7 @@ FACTS = [
     Fact("live", "Merge PR #977", "race-app, 2 h ago", "Merged", NOW, "race-app"),
     Fact("live", "Other", "race-app, 2 h ago", "Merged", NOW, "race-app"),
 ]
-TOTALS = ask_model.totals_text(FACTS)
+TOTALS = ask_check.totals(FACTS)
 
 
 def judge(answer, refs=("F1",), known=True):
@@ -191,6 +201,9 @@ def test_an_answer_the_records_support_is_shown(answer):
     "answer",
     [
         "Five tasks failed.",
+        "The clip fix failed. The uzhavu project also has one task merged.",
+        "Two tasks failed in race-app.",  # two were merged, one failed
+        '"Fix the clip bug" was merged.',
         "3 changes were merged.",  # 3 is only an age in the facts, never a count
         "It failed 9 hours ago.",
         'The task "Rewrite the login" failed.',
@@ -205,6 +218,44 @@ def test_an_answer_with_something_made_up_is_replaced(answer):
     out = judge(answer)
     assert (out["status"], out["answer"]) == ("unchecked", ask_model.UNCHECKED)
     assert out["items"][0]["title"] == "Fix the clip bug"
+
+
+def test_a_quoted_name_must_be_the_one_pointed_at():
+    assert judge('"Fix the clip bug" failed.', refs=("F1",))["status"] == "ok"
+    raw = json.dumps({"known": True, "answer": '"Other" was merged.', "facts": ["F2"]})
+    assert ask_model.checked(raw, ask_check.Totals({}, ""), FACTS, [])["status"] == "unchecked"
+
+
+def test_numbers_inside_a_quoted_name_are_part_of_the_name():
+    game = Fact("failed", "Build a 9x9 game", "sudoku, 3 days ago", "", NOW, "sudoku")
+    raw = json.dumps({"known": True, "answer": '"Build a 9x9 game" failed.', "facts": ["F1"]})
+    out = ask_model.checked(raw, ask_check.totals([game]), [game], ["sudoku"])
+    assert out["status"] == "ok"
+
+
+def test_oldest_and_newest_are_worked_out_by_code():
+    old = Fact("needs", "Old one", "Approval, 22 days", at=NOW - timedelta(days=22))
+    new = Fact("needs", "New one", "Approval, 3 h", at=NOW)
+    text = ask_check.totals([new, old]).text
+    assert "oldest waiting for the owner | Old one" in text
+    assert "newest waiting for the owner | New one" in text
+
+
+def test_a_count_must_be_of_the_right_project_and_kind():
+    """Said by the model about the owner's records: every number was real, somewhere."""
+    facts = [
+        Fact("closed", "Build a game", "sudoku, 3 days ago", "", NOW, "sudoku"),
+        Fact("live", "Fix", "race-app, 1 h ago", "", NOW, "race-app"),
+    ]
+    total = ask_check.totals(facts)
+
+    def holds(answer):
+        return ask_check.grounded(answer, total, "", facts, ["sudoku", "race-app"])
+
+    assert holds("One task failed in sudoku and was closed. race-app had 1 merged.")
+    assert not holds("Sudoku also has one task merged.")
+    assert holds("Nothing is running: zero tasks are active.")
+    assert holds("One entropy fix was merged.")
 
 
 def test_no_facts_wrong_facts_and_broken_replies_are_not_shown():
