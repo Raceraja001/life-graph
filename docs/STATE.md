@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-23 23:43 UTC` from `master` @ `2834da0`
+Generated `2026-12-24 03:35 UTC` from `master` @ `7633924`
 
 ---
 
@@ -22,11 +22,11 @@ Generated `2026-12-23 23:43 UTC` from `master` @ `2834da0`
 | Event types | **98** |
 | Built-in personas | **16** |
 | Agent tools | **15** |
-| Scheduled jobs | **49** |
+| Scheduled jobs | **50** |
 | Config settings | **506** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8585** in 846 files |
+| Test functions | **8595** in 847 files |
 | Dashboard pages | **23** |
-| Python | 748 files, 219,974 lines |
+| Python | 751 files, 220,175 lines |
 
 ---
 
@@ -1080,7 +1080,7 @@ Generated `2026-12-23 23:43 UTC` from `master` @ `2834da0`
 
 ## Scheduled jobs
 
-49 ARQ cron jobs (times are UTC).
+50 ARQ cron jobs (times are UTC).
 
 | Job | Schedule | Function |
 |---|---|---|
@@ -1096,6 +1096,7 @@ Generated `2026-12-23 23:43 UTC` from `master` @ `2834da0`
 | `draft_review_lessons` | 05:10 | `life_graph.workers.review_lessons.draft_review_lessons` |
 | `enrich_memory_map` | hourly at :33 | `life_graph.workers.memory_map.enrich_memory_map` |
 | `failure_pattern_mining` | 02:30 | `life_graph.workers.tasks.failure_pattern_mining` |
+| `land_fresh_merges` | hourly at :01,:02,:03,:04,:05,:06,:07,:08,:09,:10,:11,:12,:13,:14,:16,:17,:18,:19,:20,:21,:22,:23,:24,:25,:26,:27,:28,:29,:31,:32,:33,:34,:35,:36,:37,:38,:39,:40,:41,:42,:43,:44,:46,:47,:48,:49,:50,:51,:52,:53,:54,:55,:56,:57,:58,:59 | `life_graph.workers.landing.land_fresh_merges` |
 | `pick_still_true` | Sun 01:30 | `life_graph.workers.memory_map.pick_still_true` |
 | `poll_pr_feedback` | hourly at :02,:07,:12,:17,:22,:27,:32,:37,:42,:47,:52,:57 | `life_graph.workers.tasks.poll_pr_feedback` |
 | `purge_connector_items` | 04:40 | `life_graph.workers.tasks.purge_connector_items` |
@@ -1240,10 +1241,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 668 | 7451 |
-| `tests/integration/` | 177 | 1122 |
+| `tests/unit/` | 668 | 7454 |
+| `tests/integration/` | 178 | 1129 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **846** | **8585** |
+| **total** | **847** | **8595** |
 
 ---
 
