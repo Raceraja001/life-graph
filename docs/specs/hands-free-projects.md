@@ -38,7 +38,10 @@ one alone, and a clash fix always waited. For a project the owner names, that wa
   the whole suite (services/dev/bun_coverage.py).
 - AC-12: A change waits for the owner when no coverage was measured for one of its files (a stylesheet,
   SQL, settings; or Python and TypeScript together), when it removes code with nothing in its place, or
-  when Bun cannot tell whether a changed one-line function was called.
+  when Bun cannot tell whether a changed one-line function was called. A removed duplicate is not gone
+  (owner, 2026-12-24): one whole TypeScript function that uses only its own names, whose exact copy is in another
+  file of the same change, and which the file now imports from there (services/dev/moved_code.py). It
+  reads only the diff; what it does not fully understand counts as gone.
 
 - AC-13: One landing at a time. While a change is about to merge by itself, the project's next new task
   waits, at most 15 minutes per change, and says so. Follow-up rounds and rechecks never wait
