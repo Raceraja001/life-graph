@@ -134,6 +134,69 @@ async def test_found_queued_and_put_back(monkeypatch):
 
 @pytest.mark.asyncio
 @skip_on_db_error
+@pytest.mark.parametrize("free", [True, False])
+async def test_newer_code_brings_new_tries_to_a_hands_free_pull_request(monkeypatch, free):
+    tenant = f"clash_{uuid.uuid4().hex[:8]}"
+    project_id = uuid.uuid4()
+    monkeypatch.setattr(settings, "driver_conflict_fix_enabled", True)
+    monkeypatch.setattr(settings, "driver_pr_feedback_enabled", False)
+    monkeypatch.setattr(settings, "driver_hands_free_projects", str(project_id) if free else "")
+    told: list[str] = []
+    now = {"base": BASE}
+
+    async def base(_payload):
+        return now["base"]
+
+    async def notify(_row, reason):
+        told.append(reason)
+
+    async def quiet(*_a, **_k):
+        return None
+
+    async def open_gate(*_a, **_k):
+        return []
+
+    monkeypatch.setattr(conflict_fix, "newest_base", base)
+    monkeypatch.setattr(conflict_fix, "notify_runner", quiet)
+    monkeypatch.setattr(pr_watch, "_notify_needs_you", notify)
+    task, approvals = _finished(tenant, "sdlc-check")
+    task.project_id = project_id
+    async with async_session() as s:
+        s.add(Project(id=project_id, tenant_id=tenant, name="sdlc-check", path="/x"))
+        await s.flush()
+        s.add(task)
+        await s.flush()
+        s.add_all(approvals)
+        await s.commit()
+    failed = {"metadata": {"conflict": {"outcome": "failed", "reason": "tests_pass"}}}
+
+    async def poll():
+        out = await pr_watch.poll(
+            async_session, force=True, tenant_id=tenant, gh=_Gh(), gate=open_gate
+        )
+        return out["outcomes"]
+
+    async def run_out_of_tries():
+        for _ in range(settings.driver_conflict_fix_max_tries):
+            assert await poll() == {"fixing": 1}
+            await conflict_rows.finish(async_session, task.id, "x", failed)
+        assert await poll() == {"needs_you": 1}
+
+    await run_out_of_tries()
+    assert await poll() == {}  # the same code: nothing new to try
+    for commit in "cde":
+        now["base"] = commit * 40
+        if not free:
+            assert await poll() == {}
+            return
+        await run_out_of_tries()
+    now["base"] = "f" * 40
+    assert await poll() == {}  # three new starts, then it stays with the owner
+    assert len(told) == 1
+
+
+@pytest.mark.asyncio
+@skip_on_db_error
 @pytest.mark.parametrize("ending", ["approved", "declined", "merged on GitHub"])
 async def test_the_whole_run_from_the_runner_to_the_update_approval(monkeypatch, tmp_path, ending):
     """Only the agent, the checks and the reviewer are stand-ins; git and rows are real."""

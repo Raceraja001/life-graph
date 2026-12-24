@@ -204,6 +204,37 @@ def _revive(row: PrWatch, now: datetime) -> bool:
     return True
 
 
+# New starts per hands-free PR after giving up; each brings a new set of tries.
+_MAX_FRESH_STARTS = 3
+
+
+async def _start_afresh(row: PrWatch, task: AgentTask, payload: dict[str, Any]) -> bool:
+    """Watch a hands-free PR again when its base branch moved since the tries ran out.
+
+    The code that broke its checks may be repaired by now: race-app #43 (2026-12-24)
+    failed twice on a flaky test, and stayed put after the test was fixed.
+    """
+    state = (row.properties or {}).get("conflict") or {}
+    starts = int(state.get("fresh_starts") or 0)
+    spent = int(state.get("tries") or 0) >= settings.driver_conflict_fix_max_tries
+    if row.state != "needs_you" or not spent or starts >= _MAX_FRESH_STARTS:
+        return False
+    if not hands_free.on(task.project_id):
+        return False
+    try:
+        if await conflict_fix.newest_base(payload) == state.get("base"):
+            return False
+    except MergeError:
+        return False  # not readable now: the next poll asks again
+    row.state = "watching"
+    row.last_checked_at = None
+    row.properties = {
+        **(row.properties or {}), "conflict": {**state, "fresh_starts": starts + 1},
+    }  # fmt: skip
+    _timeline(row, "Newer code landed: trying again", {"start": starts + 1})
+    return True
+
+
 async def discover(
     session: AsyncSession, *, now: datetime, tenant_id: str | None = None
 ) -> list[str]:
@@ -256,7 +287,7 @@ async def discover(
             if pr is None or dev_tasks._stage(task, mine) not in _WATCH_STAGES:
                 continue
             if known is not None:
-                if _revive(known, now):
+                if _revive(known, now) or await _start_afresh(known, task, pr.payload):
                     created.append(str(task.id))
                 continue
             since = _aware(pr.resolved_at) or _aware(task.completed_at) or now

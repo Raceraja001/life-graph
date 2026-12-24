@@ -191,6 +191,7 @@ class WorkerSettings:
         "life_graph.workers.tasks.decay_trust_scores",
         "life_graph.workers.tasks.check_approval_timeouts",
         "life_graph.workers.tasks.sync_dev_task_prs",
+        "life_graph.workers.landing.land_fresh_merges",
         "life_graph.workers.tasks.run_skills_bench",
         "life_graph.workers.tasks.poll_pr_feedback",
         "life_graph.workers.tasks.run_nightly_dev_suggestions",
@@ -457,6 +458,12 @@ class WorkerSettings:
         cron(
             "life_graph.workers.tasks.sync_dev_task_prs",
             minute={0, 15, 30, 45},
+            run_at_startup=False,
+        ),
+        # Not on the quarter hours, when the sync above runs the same retry.
+        cron(
+            "life_graph.workers.landing.land_fresh_merges",
+            minute=set(range(60)) - {0, 15, 30, 45},
             run_at_startup=False,
         ),
         # The skills benchmark (services/skills/bench.py): grade, decide, queue one run.
