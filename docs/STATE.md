@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-25 11:03 UTC` from `master` @ `952591b`
+Generated `2026-12-25 12:31 UTC` from `master` @ `1757441`
 
 ---
 
@@ -16,7 +16,7 @@ Generated `2026-12-25 11:03 UTC` from `master` @ `952591b`
 
 | | |
 |---|---|
-| HTTP operations | **504** across 439 paths, 55 tags |
+| HTTP operations | **505** across 440 paths, 55 tags |
 | Database tables | **114** |
 | Migrations | **83** (head: `083_approval_delegations`) |
 | Event types | **98** |
@@ -24,15 +24,15 @@ Generated `2026-12-25 11:03 UTC` from `master` @ `952591b`
 | Agent tools | **15** |
 | Scheduled jobs | **50** |
 | Config settings | **506** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8673** in 854 files |
+| Test functions | **8683** in 855 files |
 | Dashboard pages | **23** |
-| Python | 759 files, 221,494 lines |
+| Python | 760 files, 221,760 lines |
 
 ---
 
 ## HTTP API
 
-504 operations, grouped by OpenAPI tag.
+505 operations, grouped by OpenAPI tag.
 
 ### `drivers` — 47
 
@@ -437,6 +437,19 @@ Generated `2026-12-25 11:03 UTC` from `master` @ `952591b`
 | GET | `/api/v1/kernel/automation/settings` | The automation settings (intake, schedules, digest, breaker) |
 | PUT | `/api/v1/kernel/automation/settings` | Replace the automation settings (owner) |
 
+### `push` — 8
+
+| Method | Path | Summary |
+|---|---|---|
+| POST | `/api/v1/push/actions` | Redeem an Approve / Reject tap on an approval push |
+| POST | `/api/v1/push/missed` | Pushes a device missed (unexpired, after its last seq) |
+| POST | `/api/v1/push/notice` | Tell the owner about trouble, on phones and Telegram |
+| GET | `/api/v1/push/shots/{artifact_id}` | The screenshot an approval push shows (Android), by its short-lived token |
+| DELETE | `/api/v1/push/subscriptions` | Remove a browser push subscription |
+| POST | `/api/v1/push/subscriptions` | Save a browser push subscription |
+| POST | `/api/v1/push/test` | Send a test push notification to the caller's tenant |
+| GET | `/api/v1/push/vapid-key` | Get the public VAPID key |
+
 ### `research` — 8
 
 | Method | Path | Summary |
@@ -473,18 +486,6 @@ Generated `2026-12-25 11:03 UTC` from `master` @ `952591b`
 | GET | `/api/v1/procedures/{procedure_id}` | Get a procedure by ID |
 | PATCH | `/api/v1/procedures/{procedure_id}` | Update a procedure |
 | POST | `/api/v1/procedures/{procedure_id}/apply` | Record a procedure application |
-
-### `push` — 7
-
-| Method | Path | Summary |
-|---|---|---|
-| POST | `/api/v1/push/actions` | Redeem an Approve / Reject tap on an approval push |
-| POST | `/api/v1/push/missed` | Pushes a device missed (unexpired, after its last seq) |
-| GET | `/api/v1/push/shots/{artifact_id}` | The screenshot an approval push shows (Android), by its short-lived token |
-| DELETE | `/api/v1/push/subscriptions` | Remove a browser push subscription |
-| POST | `/api/v1/push/subscriptions` | Save a browser push subscription |
-| POST | `/api/v1/push/test` | Send a test push notification to the caller's tenant |
-| GET | `/api/v1/push/vapid-key` | Get the public VAPID key |
 
 ### `conversations` — 6
 
@@ -1247,10 +1248,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 674 | 7531 |
+| `tests/unit/` | 675 | 7541 |
 | `tests/integration/` | 179 | 1130 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **854** | **8673** |
+| **total** | **855** | **8683** |
 
 ---
 
