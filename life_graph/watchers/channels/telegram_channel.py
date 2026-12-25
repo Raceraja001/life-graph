@@ -34,7 +34,7 @@ _SEVERITY_PREFIX = {
 class TelegramChannel:
     """Sends watcher notifications to a tenant's paired Telegram chats."""
 
-    def __init__(self, session_factory=None, client_factory=None):  # noqa: ANN001
+    def __init__(self, session_factory: Any = None, client_factory: Any = None) -> None:
         self._session_factory = session_factory or async_session
         self._client_factory = client_factory or TelegramClient
 
