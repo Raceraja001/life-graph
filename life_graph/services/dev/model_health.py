@@ -26,8 +26,11 @@ One alert when a row trips and one when it clears: a life-graph notification
 (``POST /api/system/alert``, the watchdog's route) when ``race_app_alert_url``
 is set.
 
-With agent accounts on (``driver_accounts_enabled``) each account keeps its own
-sign-in state, so one account's refusal pauses nothing here.
+A run on an agent account (services/agent_accounts) is that account's own business:
+its refusal pauses nothing here. A run on the default login is guarded whether or
+not ``driver_accounts_enabled`` is on. Until 2026-12-25 the switch alone turned the
+guard off, so with accounts on and none set up a revoked login failed every task
+from 19 to 22 December and nobody was told.
 """
 
 from __future__ import annotations
@@ -50,6 +53,7 @@ from life_graph.core.events import Event, EventType
 from life_graph.drivers import claude_code
 from life_graph.drivers.cli_failure import RATE_LIMIT_PATTERN, failure_message
 from life_graph.drivers.host_exec import host_driver_env, kill_process_group
+from life_graph.models.agent_accounts import AgentAccount
 from life_graph.models.dev_automation import DevAutomationBreaker
 from life_graph.services.dev import sandbox
 from life_graph.services.dev.automation.breaker import BreakerState
@@ -104,8 +108,8 @@ TEXTS = {
         label="Claude coding runs",
         down_title="Claude stopped working: login refused",
         down_body=(
-            "Coding tasks that need Claude wait in the queue. Fix: run `claude setup-token`, put "
-            "the new token in life-graph's .env, then restart life-graph-dev-runner."
+            "Tasks that need Claude wait and start by themselves once it works. Fix, on the home "
+            "PC: run `claude setup-token`, then `lg-renew-claude` and paste the token there."
         ),
         up_title="Claude is working again",
         up_body="Waiting coding tasks are starting.",
@@ -262,10 +266,24 @@ def login_refused(error: str | None) -> bool:
     return bool(_LOGIN_REFUSED.search((error or "")[:_LOGIN_REFUSED_WITHIN]))
 
 
+async def _uses_accounts(session: Any, tenant_id: str) -> bool:
+    """Whether this tenant's Claude runs go to an agent account, not the default login."""
+    if not settings.driver_accounts_enabled:
+        return False
+    found = await session.execute(
+        select(AgentAccount.id)
+        .where(
+            AgentAccount.tenant_id == tenant_id,
+            AgentAccount.driver == CLAUDE_DRIVER,
+            AgentAccount.enabled.is_(True),
+        )
+        .limit(1)
+    )
+    return found.scalar_one_or_none() is not None
+
+
 async def claude_paused(sf: Any, tenant_id: str) -> bool:
     """Whether new Claude runs of this tenant must wait. An unreadable state is "no"."""
-    if settings.driver_accounts_enabled:
-        return False
     try:
         async with sf() as session:
             tripped = (
@@ -276,16 +294,16 @@ async def claude_paused(sf: Any, tenant_id: str) -> bool:
                     )
                 )
             ).scalar_one_or_none()
+            return tripped is True and not await _uses_accounts(session, tenant_id)
     except Exception:  # noqa: BLE001
         logger.warning("Could not read Claude's state", exc_info=True)
         return False
-    return tripped is True
 
 
 async def claude_result(sf: Any, tenant_id: str, result: DriverResult) -> bool:
     """Learn from a finished Claude run; True when Claude is now paused because of it."""
-    if settings.driver_accounts_enabled:
-        return False
+    if (result.metadata or {}).get("account"):
+        return False  # that account's sign-in, not the default login
     now = datetime.now(UTC)
     try:
         if result.success:
@@ -354,8 +372,6 @@ async def probe_claude(
     """While Claude is paused, ask it for one word every :data:`PROBE_EVERY` (or now,
     with *force*: the runner just started, maybe with a new token). True when it works
     again. Nothing is asked while Claude is not paused."""
-    if settings.driver_accounts_enabled:
-        return False
     now = now or datetime.now(UTC)
     async with sf() as session:
         rows = (
@@ -365,6 +381,13 @@ async def probe_claude(
                 )
             )
         ).all()
+        # Set up an account since: its tasks no longer wait for the default login.
+        moved = [t for t, _at in rows if await _uses_accounts(session, t)]
+    for tenant_id in moved:
+        await _worked(sf, tenant_id, CLAUDE_KEY, now)
+    rows = [r for r in rows if r[0] not in moved]
+    if moved and not rows:
+        return True
     if not rows or not (force or all(now - at >= PROBE_EVERY for _t, at in rows)):
         return False
     tenants = [t for t, _at in rows]

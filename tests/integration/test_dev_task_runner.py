@@ -460,13 +460,16 @@ async def test_a_task_held_for_wip_says_why_and_the_note_clears_on_claim(no_loca
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("accounts_on", [False, True])
 @skip_on_db_error
 async def test_a_refused_claude_login_keeps_tasks_queued_until_it_works(
-    project, monkeypatch, no_local_runner
+    project, monkeypatch, no_local_runner, accounts_on
 ):
     """2026-12-06: every Claude task failed for a day. One refusal pauses Claude, its
     task and the next ones stay queued, one alert goes out, and a working login
-    (or the owner's reset) runs them."""
+    (or the owner's reset) runs them. Agent accounts switched on with none set up change
+    nothing: the tasks still run on the default login (2026-12-19 to 22)."""
+    from life_graph.config import settings
     from life_graph.drivers.base import DriverResult
     from life_graph.drivers.dispatcher import TaskDispatcher
     from life_graph.drivers.registry import driver_registry
@@ -474,6 +477,7 @@ async def test_a_refused_claude_login_keeps_tasks_queued_until_it_works(
     from life_graph.services.dev import tasks as dev_tasks
     from life_graph.storage.database import async_session
 
+    monkeypatch.setattr(settings, "driver_accounts_enabled", accounts_on)
     alerts, runs = [], []
     answer = [DriverResult(success=False, error="Your organization has disabled Claude "
                            "subscription access for Claude Code")]  # fmt: skip

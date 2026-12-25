@@ -1033,10 +1033,12 @@ race-app's Inbox (breaker keys `model:claude_code` and `model:resident`) and one
 report.
 
 - **Claude login refused** (one such run is enough): Claude runs stop, and tasks that need Claude
-  stay `queued` with a `waiting` reason. Run `claude setup-token`, set
-  `LIFE_GRAPH_DRIVER_CLAUDE_CODE_OAUTH_TOKEN`, and restart `life-graph-dev-runner`. The runner
+  stay `queued` with a `waiting` reason. Run `claude setup-token`, then `lg-renew-claude` on the
+  home PC (it tests the token, sets `LIFE_GRAPH_DRIVER_CLAUDE_CODE_OAUTH_TOKEN` and restarts
+  life-graph). The runner
   checks the login at start and every 15 minutes with a one-word request, then resumes. Resetting
-  the breaker resumes at once. Off with agent accounts on: each account has its own sign-in state.
+  the breaker resumes at once. Runs on an agent account are left out: each account has its own
+  sign-in state. Accounts switched on with none set up for Claude are guarded like before.
 - **Local resident model down**: three failed 5-minute checks of `LOCAL_RESIDENT_API_BASE/models`.
   A model swap does not count, because llama-swap answers during it. Nothing is paused.
 
