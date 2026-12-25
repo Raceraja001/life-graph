@@ -49,7 +49,7 @@ from life_graph.services.approvals import (
     ApprovalStaleError,
 )
 from life_graph.services.dev.review_lessons import OwnerOnlyApprovalError
-from life_graph.services.notifications.decision_hash import STALE_DIFF
+from life_graph.services.notifications.decision_hash import STALE_DIFF, add_decision_hashes
 from life_graph.storage.database import get_session
 
 if TYPE_CHECKING:
@@ -89,9 +89,14 @@ async def list_approvals(
     tenant_id: str = Depends(get_current_tenant_id),
     session: AsyncSession = Depends(get_session),
 ):
-    """Reconcile producers, then return approvals newest-first."""
+    """Reconcile producers, then return approvals newest-first.
+
+    Pending PR / merge / deploy rows carry ``decision_hash``: send it back as
+    ``expected_hash`` so a change made after the list was read is refused.
+    """
     service = ApprovalService(session)
     data = await service.list_approvals(tenant_id, status=status, limit=limit)
+    await add_decision_hashes(data)
     return success_response(data)
 
 

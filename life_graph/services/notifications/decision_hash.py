@@ -95,6 +95,38 @@ def matches(expected: str | None, current: str) -> bool:
 DIFF_DECISION_KINDS = ("driver_pr", "driver_merge", "driver_deploy")
 
 
+#: Hashes of landed diffs already worked out, by (repo, base commit, head commit).
+#: Commits never change, so an entry is never stale; the oldest go first.
+_landed_hashes: dict[tuple[str, str, str], str] = {}
+_LANDED_HASHES_MAX = 500
+
+
+async def add_decision_hashes(rows: list[dict[str, Any]]) -> None:
+    """Put ``decision_hash`` on the pending PR / merge / deploy rows of an approvals list.
+
+    The list is polled, so a landed diff is hashed once and remembered. A diff
+    git could not read is not remembered: its content hash is given for now.
+    """
+    for row in rows:
+        if row.get("status") != "pending" or row.get("kind") not in DIFF_DECISION_KINDS:
+            continue
+        payload = row.get("payload") or {}
+        if has_commits(payload):
+            key = (str(payload["repo_path"]), payload["base_commit"], payload["head_commit"])
+            if key in _landed_hashes:
+                row["decision_hash"] = _landed_hashes[key]
+                continue
+            diff = await landed_diff(*key)
+            if diff:
+                if len(_landed_hashes) >= _LANDED_HASHES_MAX:
+                    _landed_hashes.pop(next(iter(_landed_hashes)))
+                row["decision_hash"] = _landed_hashes[key] = diff_hash(diff)
+                continue
+        row["decision_hash"] = content_hash(
+            row["kind"], row.get("title"), row.get("detail"), payload
+        )
+
+
 async def pending_decision_for_task(session: Any, tenant_id: str, task_id: str) -> dict | None:
     """The newest pending PR / merge / deploy approval of a dev task, with its hash.
 
