@@ -90,10 +90,46 @@ async def test_one_refused_run_alerts_once_and_a_success_says_working_again(worl
     assert world.sent[1:] == [(mh.CLAUDE_KEY, True, [T])]
 
 
-async def test_agent_accounts_keep_their_own_state(world, monkeypatch):
+async def test_a_run_on_an_agent_account_changes_nothing_here(world, monkeypatch):
     monkeypatch.setattr(settings, "driver_accounts_enabled", True)
-    assert await mh.claude_result(None, T, failed(DISABLED)) is False
+    result = failed(DISABLED)
+    result.metadata["account"] = {"id": "a1", "name": "work"}
+    assert await mh.claude_result(None, T, result) is False
     assert world.store.breakers == {} and world.sent == []
+
+
+async def test_accounts_on_but_none_used_still_guards_the_default_login(world, monkeypatch):
+    monkeypatch.setattr(settings, "driver_accounts_enabled", True)
+    revoked = "Failed to authenticate: OAuth token revoked. Please log in again."
+    assert await mh.claude_result(None, T, failed(revoked)) is True
+    assert world.sent == [(mh.CLAUDE_KEY, False, [T])]
+
+
+@pytest.mark.parametrize(
+    ("accounts_on", "account", "paused"),
+    [(False, None, True), (True, None, True), (True, "a1", False)],
+)
+async def test_only_a_set_up_account_lifts_the_pause(monkeypatch, accounts_on, account, paused):
+    monkeypatch.setattr(settings, "driver_accounts_enabled", accounts_on)
+    answers = [True, account]  # the breaker row, then the account lookup
+
+    class Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_a):
+            return False
+
+        async def execute(self, _q):
+            value = answers.pop(0)
+
+            class Found:
+                def scalar_one_or_none(self):
+                    return value
+
+            return Found()
+
+    assert await mh.claude_paused(Session, T) is paused
 
 
 async def test_a_state_that_cannot_be_recorded_does_not_requeue(world, monkeypatch):
