@@ -66,6 +66,7 @@ async def night_shift_facts(
     counts = {
         "merged": len(rep["merged"]),
         "waiting": len(rep["waiting"]),
+        "failed_checks": night_shift.failed_checks(rep),
         "failed": len(rep["failed"]),
         "dismissed": dismissed,
         "no_changes": len(rep.get("no_changes") or []),

@@ -64,7 +64,8 @@ def _raise(exc: svc.QuestionError) -> NoReturn:
 @router.post("/{question_id}/answer", summary="Answer a question or permission request")
 async def answer_question(question_id: str, body: AnswerBody, request: Request) -> dict[str, Any]:
     """``task:<id>`` resumes the task with the answer (a triage question's drop
-    option dismisses it instead); ``permission:<id>``
+    option dismisses it instead); ``failed:<id>`` tries a failed change again
+    (``retry``, or just text) or drops it (``drop``); ``permission:<id>``
     allows once or denies (reason required); ``approval:<id>`` rejects with the
     reason (option ``reject`` or ``deny``) or keeps it pending (``keep``)."""
     kind, _, ref = question_id.partition(":")
@@ -75,6 +76,8 @@ async def answer_question(question_id: str, body: AnswerBody, request: Request) 
     try:
         if kind == "task":
             data = await _answer_task(ref, body, request, tenant_id, who)
+        elif kind == "failed":
+            data = await _answer_failed(ref, body, request, tenant_id, who)
         elif kind == "permission":
             data = await _answer_permission(ref, body, request)
         elif kind == "approval":
@@ -93,6 +96,19 @@ async def _answer_task(
     if body.deny:
         raise svc.QuestionError("deny_not_offered", "Answer the question, or write why not", 422)
     result = await svc.answer_task_question(
+        async_session, tenant_id, ref,
+        option=body.option, text=body.text, by=resolver(request), decided_by=who,
+    )  # fmt: skip
+    return {**result, "approval_id": None}
+
+
+async def _answer_failed(
+    ref: str, body: AnswerBody, request: Request, tenant_id: str, who: str
+) -> dict[str, Any]:
+    owner_only(request, "Deciding a failed change")
+    if body.deny:
+        raise svc.QuestionError("deny_not_offered", "Pick an option instead", 422)
+    result = await svc.answer_failed_change(
         async_session, tenant_id, ref,
         option=body.option, text=body.text, by=resolver(request), decided_by=who,
     )  # fmt: skip

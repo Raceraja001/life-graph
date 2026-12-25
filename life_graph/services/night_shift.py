@@ -117,6 +117,7 @@ async def report(
             # Parked by the triage gate with one question for the owner.
             waiting.append({**item, "reason": f"asks you: {t['question']['text']}"})
         elif t["stage"] in WAITING:
+            item["failed_checks"] = t["stage"] == "needs_review"
             waiting.append({**item, "reason": await _waiting_reason(session, tenant_id, t)})
         elif t["stage"] == DISMISSED:
             continue  # acknowledged by the owner: neither waiting nor news
@@ -137,6 +138,17 @@ async def report(
     }
 
 
+def failed_checks(rep: dict[str, Any]) -> int:
+    """How many of the waiting tasks wait because their checks failed."""
+    return sum(1 for t in rep["waiting"] if t.get("failed_checks"))
+
+
+def waiting_note(rep: dict[str, Any]) -> str:
+    """ " (4 failed their checks)", so "0 failed" next to it is not read as all well."""
+    n = failed_checks(rep)
+    return f" ({n} failed {'its' if n == 1 else 'their'} checks)" if n else ""
+
+
 def lines(rep: dict[str, Any]) -> list[str]:
     """The brief section's lines; [] when nothing settled and nothing waits."""
     merged, waiting, failed, queued = rep["merged"], rep["waiting"], rep["failed"], rep["queued"]
@@ -144,7 +156,8 @@ def lines(rep: dict[str, Any]) -> list[str]:
     if not (merged or waiting or failed or queued or unchanged):
         return []
     head = (
-        f"{len(merged)} merged, {len(waiting)} waiting for you, {len(failed)} failed, "
+        f"{len(merged)} merged, {len(waiting)} waiting for you{waiting_note(rep)}, "
+        f"{len(failed)} failed, "
         f"{queued} queued"
     )
     if unchanged:

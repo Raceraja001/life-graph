@@ -13,6 +13,8 @@ Apache-2.0, ideas only: options, free text, evidence, deny with a reason).
   no runnable copy in the unified feed (those already show as approval
   cards). Allow once, or deny with a reason. Never a standing grant: there is
   no "allow for session" and no command-prefix rule here.
+  A change that failed its checks is a ``question`` about its task instead
+  (services/dev/failed_change.py): try again or drop it.
 * ``reason`` -- an approval whose push Reject was tapped
   (``payload.reject_requested``, services/notifications/push_actions.py):
   it waits for the owner's reason before anything is rejected.
@@ -42,7 +44,7 @@ from life_graph.autonomy.models import ApprovalQueueEntry
 from life_graph.core.redaction import redact_secrets
 from life_graph.models.db import AgentTask, Approval
 from life_graph.runtime import get_approval_service
-from life_graph.services.dev import task_events, triage
+from life_graph.services.dev import failed_change, task_events, triage
 from life_graph.services.dev import tasks as dev_tasks
 from life_graph.services.dev.continuation import ContinueError, continue_task
 
@@ -345,7 +347,12 @@ async def list_questions(session: AsyncSession, tenant_id: str) -> list[dict[str
         copies = await get_approval_service().pending_feed_copies(
             tenant_id, [e.id for e in entries]
         )
-        items += [permission_item(e) for e in entries if e.id not in copies]
+        failed = await failed_change.tasks_of(session, tenant_id, entries)
+        for e in entries:
+            if e.id in copies:
+                continue
+            task = failed.get(str(e.id))
+            items.append(_item(**failed_change.card(e, task)) if task else permission_item(e))
     items.sort(key=lambda i: str(i.get("asked_at") or ""), reverse=True)
     return items
 
@@ -488,6 +495,35 @@ async def answer_task_question(
         data={"outcome": outcome, "option": option, "decided_by": decided_by}, source="api",
     )  # fmt: skip
     return {"outcome": outcome, "task_id": task_id}
+
+
+async def answer_failed_change(
+    session_factory: Any,
+    tenant_id: str,
+    entry_id: str,
+    *,
+    option: str | None,
+    text: str | None,
+    by: str,
+    decided_by: str,
+) -> dict[str, Any]:
+    """The answer to a failed change's card, as a :class:`QuestionError` when refused."""
+    text = redact_secrets(_clip(text, MAX_TEXT_CHARS)) if text and text.strip() else None
+    if option not in (None, failed_change.RETRY, failed_change.DROP):
+        raise QuestionError("bad_option", "That option is not offered", 422)
+    if not option and not text:
+        raise QuestionError("empty", "Pick an option or write an answer", 422)
+    try:
+        return await failed_change.answer(
+            session_factory, tenant_id, entry_id,
+            option=option, text=text, by=by, decided_by=decided_by,
+        )  # fmt: skip
+    except LookupError:
+        raise QuestionError("not_found", "This was already decided", 404) from None
+    except failed_change.NotPossibleError as exc:
+        raise QuestionError("not_dismissable", str(exc)) from exc
+    except ContinueError as exc:
+        raise QuestionError(exc.code, str(exc), exc.http_status) from exc
 
 
 async def _drop(

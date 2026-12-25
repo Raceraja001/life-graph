@@ -43,8 +43,11 @@ def _need(kind: str, label: str, target_id: str | None = None) -> dict[str, str]
 
 def _night_shift(facts: dict[str, Any], lines: list[str], needs: list[dict]) -> None:
     ns = facts["night_shift"]
+    unchecked = int(ns.get("failed_checks") or 0)
+    why = f" ({unchecked} failed {'its' if unchecked == 1 else 'their'} checks)"
     night = (
-        f"Night shift: {ns['merged']} merged, {ns['waiting']} waiting, "
+        f"Night shift: {ns['merged']} merged, {ns['waiting']} waiting"
+        f"{why if unchecked else ''}, "
         f"{ns['failed']} failed, {ns['dismissed']} dismissed"
     )
     extras = []
