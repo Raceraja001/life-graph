@@ -6,7 +6,7 @@ old facts, the brief and the API show the changes. GitHub is replaced by
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
@@ -122,7 +122,7 @@ async def test_tool_watch_reports_changes_once_and_the_brief_shows_them(monkeypa
 
     # A week later the brief no longer shows them.
     async with async_session() as s:
-        later = await tw.brief_lines(s, TENANT, now=datetime(2027, 1, 1, tzinfo=UTC))
+        later = await tw.brief_lines(s, TENANT, now=datetime.now(UTC) + timedelta(days=8))
     assert later == []
 
     from life_graph.core.events import event_bus
