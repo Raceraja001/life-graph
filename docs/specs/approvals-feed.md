@@ -16,7 +16,7 @@
 
 **In (this phase):**
 - `approvals` table + `Approval` model + migration `026`.
-- `GET /approvals`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/reject`.
+- `GET /approvals`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/reject`. Pending `driver_pr` / `driver_merge` / `driver_deploy` rows carry `decision_hash`; a client sends it back as `expected_hash`, and a change made since is refused (409 `stale_diff`).
 - `APPROVAL_REQUESTED` / `APPROVAL_RESOLVED` events + WebSocket fan-out.
 - **One producer**: enqueue an approval when a `self_improving` optimization run enters `needs_review`; approving activates the candidate prompt version, rejecting marks the run rejected.
 - Reconcile-on-list backfill so pre-existing `needs_review` runs appear (idempotent by `source` + `source_ref`).
