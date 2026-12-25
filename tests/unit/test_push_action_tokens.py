@@ -52,8 +52,10 @@ class FakeSession:
             self.db["tokens"][row.token_hash] = row
 
     async def execute(self, stmt):
-        # Only claim() selects: the token by its hash.
+        # Only claim() selects: the token by its hash, then the device it was sent to.
         wanted = stmt.whereclause.right.value
+        if stmt.whereclause.left.table.name == "push_subscriptions":
+            return _Result(wanted if wanted in self.db.get("devices", ()) else None)
         return _Result(self.db["tokens"].get(wanted))
 
     async def get(self, _model, pk, **_kw):
@@ -92,7 +94,7 @@ def _factory(db):
     return make
 
 
-def _mint(db, decision="approve", *, now=NOW, ttl=TTL, diff=HASH, task=TASK):
+def _mint(db, decision="approve", *, now=NOW, ttl=TTL, diff=HASH, task=TASK, device=None):
     s = FakeSession(db)
     return action_tokens.mint(
         s,
@@ -103,6 +105,7 @@ def _mint(db, decision="approve", *, now=NOW, ttl=TTL, diff=HASH, task=TASK):
         decision=decision,
         now=now,
         ttl=ttl,
+        subscription_id=device,
     )
 
 
@@ -137,6 +140,22 @@ async def test_claim_is_single_use(db):
     with pytest.raises(TokenRefusedError) as exc:
         await action_tokens.claim(s, raw, tenant_id="t1", action="approve", now=NOW)
     assert exc.value.reason == "used"
+
+
+@pytest.mark.asyncio
+async def test_claim_is_refused_once_the_device_is_removed(db):
+    device = uuid.uuid4()
+    db["devices"] = {device}
+    kept = _mint(db, device=device)
+    later = _mint(db, device=device)
+    s = FakeSession(db)
+    row = await action_tokens.claim(s, kept, tenant_id="t1", action="approve", now=NOW)
+    assert row.used_at == NOW
+    db["devices"].clear()
+    with pytest.raises(TokenRefusedError) as exc:
+        await action_tokens.claim(s, later, tenant_id="t1", action="approve", now=NOW)
+    assert exc.value.reason == "device_removed"
+    assert db["tokens"][action_tokens.hash_token(later)].used_at is None
 
 
 @pytest.mark.asyncio

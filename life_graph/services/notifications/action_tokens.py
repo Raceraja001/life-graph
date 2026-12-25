@@ -11,7 +11,9 @@ push for a pending approval carries one token per button. Each token is:
   is locked, checked and marked used in one transaction, so a second tap (or
   a replay) is refused;
 * **never stored or logged**: only its SHA-256 is kept, it travels in a
-  request body (never a URL), and refusals name a reason, never the token.
+  request body (never a URL), and refusals name a reason, never the token;
+* **gone with its device**: once the subscription it was sent to is removed
+  (the device was signed out), its buttons are refused.
 
 Redeeming it (api/push.py ``POST /push/actions``) decides as ``owner``: the
 token was minted only into the owner's own device subscriptions.
@@ -26,7 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 
-from life_graph.models.db import PushActionToken
+from life_graph.models.db import PushActionToken, PushSubscription
 
 if TYPE_CHECKING:
     import uuid
@@ -104,7 +106,7 @@ async def claim(
     """Lock, check and spend the token (``used_at`` = *now*); the caller commits.
 
     Raises :class:`TokenRefusedError` (``invalid`` / ``used`` / ``expired`` /
-    ``wrong_action``). A malformed token is ``invalid`` without a lookup.
+    ``wrong_action`` / ``device_removed``). A malformed token is ``invalid`` without a lookup.
     """
     if not raw or len(raw) > MAX_TOKEN_CHARS or action not in DECISIONS:
         raise TokenRefusedError("invalid")
@@ -116,6 +118,12 @@ async def claim(
         )
     ).scalar_one_or_none()
     check(row, tenant_id=tenant_id, action=action, now=now)
+    if row.subscription_id is not None:
+        device = await session.execute(
+            select(PushSubscription.id).where(PushSubscription.id == row.subscription_id)
+        )
+        if device.scalar_one_or_none() is None:
+            raise TokenRefusedError("device_removed")
     row.used_at = now
     return row
 
