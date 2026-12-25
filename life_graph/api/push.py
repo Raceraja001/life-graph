@@ -5,6 +5,7 @@
 frontend the public VAPID key; `POST /push/test` sends a test notification
 to every subscription on the caller's tenant; `POST /push/actions` redeems
 an Approve / Reject tap on an approval push (services/notifications/push_actions.py);
+`POST /push/notice` tells the owner about trouble (phones and Telegram);
 `POST /push/missed` returns the unexpired pushes a device missed (push_policy.py).
 See docs/specs/web-push-notifications.md.
 """
@@ -25,6 +26,7 @@ from life_graph.services.notifications import push_actions
 from life_graph.services.notifications.decision_hash import STALE_DIFF
 from life_graph.services.notifications.webpush import PushService
 from life_graph.storage.database import async_session
+from life_graph.watchers.channels.telegram_channel import TelegramChannel
 
 router = APIRouter(prefix="/push", tags=["push"])
 
@@ -74,6 +76,37 @@ async def test_push(tenant_id: str = Depends(get_current_tenant_id)):
         tenant_id, "Life Graph", "Test notification \U0001f389", "/m"
     )
     return success_response(data={"delivered": delivered})
+
+
+class NoticeBody(BaseModel):
+    """Trouble seen by another of the owner's apps (race-app: a version that did not go live)."""
+
+    model_config = {"extra": "forbid"}
+
+    title: str = Field(..., min_length=1, max_length=200)
+    body: str = Field("", max_length=1500)
+    url: str = Field("/", max_length=500, pattern=r"^/")
+
+
+@router.post("/notice", summary="Tell the owner about trouble, on phones and Telegram")
+async def notice(
+    body: NoticeBody, tenant_id: str = Depends(get_current_tenant_id)
+) -> dict[str, Any]:
+    """``delivered`` counts devices, ``telegram`` says whether a paired chat got it.
+    race-app is opened over plain http, where browsers allow no Web Push, so
+    Telegram is often the only way to the owner's phone."""
+    delivered = await _service().send_to_tenant(
+        tenant_id, body.title, body.body, body.url, kind="report"
+    )
+    telegram = await TelegramChannel(session_factory=async_session).send(
+        config={},
+        tenant_id=tenant_id,
+        severity="important",
+        title=body.title,
+        details=body.body,
+        watcher_name=None,
+    )
+    return success_response(data={"delivered": delivered, "telegram": telegram})
 
 
 class ActionBody(BaseModel):
