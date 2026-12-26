@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-25 12:31 UTC` from `master` @ `1757441`
+Generated `2026-12-26 09:17 UTC` from `master` @ `0325693`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-25 12:31 UTC` from `master` @ `1757441`
 | Built-in personas | **16** |
 | Agent tools | **15** |
 | Scheduled jobs | **50** |
-| Config settings | **506** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8683** in 855 files |
+| Config settings | **508** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8690** in 856 files |
 | Dashboard pages | **23** |
-| Python | 760 files, 221,760 lines |
+| Python | 762 files, 221,926 lines |
 
 ---
 
@@ -1248,16 +1248,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 675 | 7541 |
+| `tests/unit/` | 676 | 7548 |
 | `tests/integration/` | 179 | 1130 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **855** | **8683** |
+| **total** | **856** | **8690** |
 
 ---
 
 ## Configuration
 
-506 settings, all overridable by environment variable.
+508 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1349,6 +1349,8 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_WRITE_FOLD_ENABLED` | `True` |
 | `LIFE_GRAPH_WRITE_FOLD_THRESHOLD` | `—` |
 | `LIFE_GRAPH_WRITE_FOLD_WINDOW_HOURS` | `24` |
+| `LIFE_GRAPH_NOVELTY_SOURCES` | `'developer_activity'` |
+| `LIFE_GRAPH_NOVELTY_THRESHOLD` | `0.8` |
 | `LIFE_GRAPH_MICRO_CONSOLIDATION_DEDUP` | `False` |
 | `LIFE_GRAPH_CAPTURE_LLM_CLEAN` | `True` |
 | `LIFE_GRAPH_EXTRACTION_LANGUAGE_GUARD` | `True` |
