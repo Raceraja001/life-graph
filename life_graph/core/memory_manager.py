@@ -48,7 +48,11 @@ logger = logging.getLogger(__name__)
 
 
 async def _link_said_together(memories: list[Memory]) -> None:
-    """Facts from one message are linked (services/memory/associations.py)."""
+    """Facts from one message are linked (services/memory/associations.py).
+
+    A repeat of something the owner rejected comes back as that memory; it stays out.
+    """
+    memories = [m for m in memories if getattr(m, "status", None) != "rejected"]
     tenant = next(
         (t for m in memories if isinstance(t := getattr(m, "tenant_id", None), str)), None
     )
@@ -558,6 +562,15 @@ class MemoryManager:
                 updated = await self._store.update(existing_memory.id, update)
                 await self._store.touch(existing_memory.id)
                 return updated
+
+        # Step 3c: a report writer's fact must be new, also compared with what
+        # the owner already rejected (services/memory/novelty.py).
+        if settings.dedup_enabled and not skip_dedup:
+            from life_graph.services.memory import novelty  # it needs runtime, which needs us
+
+            repeated = await novelty.find_repeat(fact.content, source, trust_tier, embedding)
+            if repeated is not None:
+                return repeated
 
         # Step 4: Check for contradictions, derived from the same candidate
         # pool fetched above (active memories only — candidates also include

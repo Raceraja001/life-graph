@@ -230,6 +230,10 @@ class MemorySettings(BaseModel):
     write_fold_enabled: bool = True
     write_fold_threshold: float | None = None  # None = dedup_threshold
     write_fold_window_hours: int = 24  # how far back "a recent memory" reaches
+    # Report writers (comma-separated source types) whose facts are stored only when
+    # they say something new (services/memory/novelty.py). Empty = off.
+    novelty_sources: str = "developer_activity"
+    novelty_threshold: float = 0.80  # measured 2026-12-26; the first false pair was 0.787
     micro_consolidation_dedup: bool = False
     """Let the post-session micro-consolidation supersede near-duplicates.
 
