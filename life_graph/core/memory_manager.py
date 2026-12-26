@@ -35,7 +35,7 @@ from life_graph.services.contradiction import (
     differs_in_detail,
     differs_in_scope,
 )
-from life_graph.services.memory import supersession, typed_links, world_time
+from life_graph.services.memory import novelty, supersession, typed_links, world_time
 
 if TYPE_CHECKING:
     from life_graph.extraction.pipeline import ExtractionPipeline
@@ -566,8 +566,6 @@ class MemoryManager:
         # Step 3c: a report writer's fact must be new, also compared with what
         # the owner already rejected (services/memory/novelty.py).
         if settings.dedup_enabled and not skip_dedup:
-            from life_graph.services.memory import novelty  # it needs runtime, which needs us
-
             repeated = await novelty.find_repeat(fact.content, source, trust_tier, embedding)
             if repeated is not None:
                 return repeated

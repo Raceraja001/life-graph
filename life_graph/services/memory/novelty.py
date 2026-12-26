@@ -37,7 +37,7 @@ from life_graph.config import settings
 from life_graph.core.tenant import get_current_tenant_id
 from life_graph.models.db import Memory
 from life_graph.services.contradiction import differs_by_negation
-from life_graph.services.memory.write_guard import folded_properties, is_owner_write, source_key
+from life_graph.services.memory.write_source import folded_properties, is_owner_write, source_key
 from life_graph.storage.database import async_session
 
 logger = logging.getLogger(__name__)

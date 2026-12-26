@@ -39,9 +39,13 @@ from sqlalchemy import select, text
 
 from life_graph.config import settings
 from life_graph.core.tenant import get_current_tenant_id
-from life_graph.core.trust import TrustTier
 from life_graph.models.db import Memory
 from life_graph.services.dev.automation.wiring import EventNotifier
+from life_graph.services.memory.write_source import (
+    folded_properties,
+    is_owner_write,
+    source_key,
+)
 from life_graph.storage.database import async_session
 
 if TYPE_CHECKING:
@@ -54,8 +58,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: References kept in ``properties.folded`` (the count keeps going).
-FOLDED_KEEP = 20
 NOTICE_KIND = "memory_write_cap"
 
 
@@ -70,16 +72,6 @@ class Screen:
     target: str | None = None
     similarity: float | None = None
     embedding: list[float] | None = None
-
-
-def source_key(source_type: str | None) -> str:
-    """The cap/fold key for a write: its declared source, normalised."""
-    return (source_type or "unknown").strip().lower()[:64] or "unknown"
-
-
-def is_owner_write(tier: str) -> bool:
-    """Owner-authored = the server gave it the ``self`` tier (owner ingress + owner surface)."""
-    return tier == TrustTier.SELF.value
 
 
 def limits_for(source: str) -> tuple[int, int]:
@@ -103,17 +95,6 @@ def over_cap(in_hour: int, in_day: int, limits: tuple[int, int]) -> str | None:
 def fold_threshold() -> float:
     value = settings.write_fold_threshold
     return float(settings.dedup_threshold if value is None else value)
-
-
-def folded_properties(
-    props: dict[str, Any] | None, ref: dict[str, Any], keep: int = FOLDED_KEEP
-) -> dict[str, Any]:
-    """*props* with *ref* appended to ``folded`` (last *keep*) and ``folded_count`` + 1."""
-    out = dict(props or {})
-    refs = [*list(out.get("folded") or []), ref][-keep:]
-    out["folded"] = refs
-    out["folded_count"] = int(out.get("folded_count") or 0) + 1
-    return out
 
 
 def held_properties(
