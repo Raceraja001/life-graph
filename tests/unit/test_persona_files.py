@@ -147,3 +147,45 @@ def test_a_fragment_cannot_shadow_a_contract(tmp_path: Path) -> None:
     )
     with pytest.raises(PersonaFileError, match="already exists"):
         load_fragments(tmp_path)
+
+
+def test_erp_pm_is_local_only_and_read_only() -> None:
+    """Company work never leaves the machine (owner 2026-12-27): erp-pm is
+    pinned local, holds no web, shell, write or delegation tool, and does not
+    carry the agent-task contract (a code task could run on a cloud driver)."""
+    from life_graph.kernel.personas import HOST_TOOLS, LOCAL_ONLY_PERSONAS
+    from life_graph.services.lead import CLOUD_WORKER_TOOLS
+
+    erp = next(p for p in _BUILTIN_PERSONAS if p["name"] == "erp-pm")
+    assert "erp-pm" in LOCAL_ONLY_PERSONAS
+    tools = set(erp["allowed_tools"])
+    forbidden = {
+        "web_search",
+        "browse_web",
+        "research_web",
+        "run_browser_errand",
+        "run_command",
+        "file_write",
+        "code_edit",
+        "delegate_to_persona",
+        *CLOUD_WORKER_TOOLS,
+    }
+    assert not tools & forbidden
+    assert "propose" not in erp["system_prompt"].lower()
+    assert {"company", "erp"} <= set(erp["intent_tags"])
+    assert tools & HOST_TOOLS <= {
+        "code_read",
+        "code_search",
+        "code_list",
+        "git_log",
+        "git_status",
+        "git_diff",
+    }
+
+
+def test_ops_holds_fleet_health_and_jarvis_does_not() -> None:
+    by_name = {p["name"]: p for p in _BUILTIN_PERSONAS}
+    assert "fleet_health" in by_name["ops"]["allowed_tools"]
+    assert COMMAND_PROPOSE_CONTRACT in by_name["ops"]["system_prompt"]
+    assert "fleet_health" not in by_name["jarvis"]["allowed_tools"]
+    assert "erp-pm" in by_name["jarvis"]["system_prompt"]

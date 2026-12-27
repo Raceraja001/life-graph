@@ -729,6 +729,13 @@ class ProcessManager:
         # rather than loading a second LLM beside the resident.
         wanted_tools = tool_override if tool_override is not None else persona.get("allowed_tools")
         effective_model = persona.get("model") or settings.agent_llm_model
+        # A local-only persona (LOCAL_ONLY_PERSONAS: company work) never runs
+        # on a cloud model, whatever its row says: the lead's local model
+        # instead, and the run is pinned to local models below.
+        local_only = lead.local_only_model(agent_name, effective_model)
+        if local_only is not None:
+            persona = {**persona, "model": local_only}
+            effective_model = local_only
         fitted = vram_budget.persona_run_model(
             agent_name, effective_model, None if wanted_tools is None else list(wanted_tools)
         )
@@ -748,11 +755,16 @@ class ProcessManager:
         # other persona is pinned to its own local model -- or, when it has
         # none, refused here, before its model sees a word.
         inherited_personal = bool(input_data.get(PERSONAL_INPUT_KEY))
+        always_local = agent_name in lead.LOCAL_ONLY_PERSONAS
         pinned = lead_route.pinned if lead_route is not None else None
-        if inherited_personal and lead_route is None:
+        if (inherited_personal or always_local) and lead_route is None:
             pinned = lead.personal_pin(agent_name, orchestrator.model)
         # Marks this run's own delegations (tools/delegate.py).
-        personal = inherited_personal or (lead_route is not None and lead_route.kind == "personal")
+        personal = (
+            inherited_personal
+            or always_local
+            or (lead_route is not None and lead_route.kind == "personal")
+        )
 
         # Earlier turns of this conversation, oldest first, as the caller
         # assembled them. Every chat turn used to be a single-message run, so a

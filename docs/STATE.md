@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-26 09:17 UTC` from `master` @ `0325693`
+Generated `2026-12-27 03:50 UTC` from `feat/team-erp-fleet` @ `2c199a68`
 
 ---
 
@@ -20,13 +20,13 @@ Generated `2026-12-26 09:17 UTC` from `master` @ `0325693`
 | Database tables | **114** |
 | Migrations | **83** (head: `083_approval_delegations`) |
 | Event types | **98** |
-| Built-in personas | **16** |
+| Built-in personas | **17** |
 | Agent tools | **15** |
 | Scheduled jobs | **50** |
-| Config settings | **508** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8690** in 856 files |
+| Config settings | **512** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8707** in 858 files |
 | Dashboard pages | **23** |
-| Python | 762 files, 221,926 lines |
+| Python | 764 files, 222,352 lines |
 
 ---
 
@@ -1031,14 +1031,14 @@ Generated `2026-12-26 09:17 UTC` from `master` @ `0325693`
 
 ## Built-in personas
 
-16 active personas seeded at startup, plus 7 retired (seeded switched off; docs/design/11_persona_roster_plan.md).
+17 active personas seeded at startup, plus 7 retired (seeded switched off; docs/design/11_persona_roster_plan.md).
 
 | Persona | Driver | Task types | Verifiers | Tools |
 |---|---|---|---|---:|
 | ~~chief~~ (retired) — Classifies user intent and routes to the best specialist agent. | `—` | — | — | 0 |
 | **cody** — Writes, reviews, debugs, and refactors code. | `—` | — | — | 7 |
 | ~~rex~~ (retired) — Researches topics, answers questions, and synthesizes information. | `—` | — | — | 2 |
-| **ops** — Manages deployments, infrastructure, and monitoring. | `—` | — | — | 1 |
+| **ops** — Manages deployments, infrastructure, and monitoring. | `—` | — | — | 2 |
 | ~~penny~~ (retired) — Analyzes data, queries databases, and builds analytics. | `—` | — | — | 3 |
 | ~~scribe~~ (retired) — Writes and maintains documentation, READMEs, and guides. | `—` | — | — | 3 |
 | ~~uzhavu-ops~~ (retired) — Operates the Uzhavu platform — deploy checks, incident diagnosis, and fixes. | `claude_code` | `deploy_check`, `incident_fix` | `build_ok_diff`, `tests_pass` | 6 |
@@ -1058,6 +1058,7 @@ Generated `2026-12-26 09:17 UTC` from `master` @ `0325693`
 | **code-fixer-codex** — Code Fixer on OpenAI's Codex CLI (the owner's ChatGPT plan, through a codex agent account). Same prompt, verification and PR approval as Code Fixer; needs driver_codex_enabled. | `codex` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `names_resolve`, `fixtures_resolve` | 3 |
 | **code-fixer-gemini** — Code Fixer on Google's Gemini CLI (Login with Google, through a gemini agent account). Same prompt, verification and PR approval as Code Fixer; needs driver_gemini_enabled. | `gemini` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `names_resolve`, `fixtures_resolve` | 3 |
 | **code-fixer-qwen** — Code Fixer on Qwen Code, Qwen's open-source coding agent, with the local model: the code never leaves the machine. The default code engine since 2026-12-21 (harness benchmark: 16/16 hard tasks). Same verification and PR approval as Code Fixer; needs driver_qwen_code_enabled, otherwise its tasks fall through to driver selection. | `qwen_code` | `code_change` | `build_ok_diff`, `lint_clean_diff`, `names_resolve`, `fixtures_resolve`, `diff_within_scope`, `tests_exercise_code` | 5 |
+| **erp-pm** — The owner's company work: ERP questions, project plans, status, risks and people's workload, read from memory, tasks, calendar and the company code. Always on a local model: company code and data never leave the machine. | `—` | — | — | 12 |
 
 ---
 
@@ -1248,16 +1249,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 676 | 7548 |
+| `tests/unit/` | 678 | 7565 |
 | `tests/integration/` | 179 | 1130 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **856** | **8690** |
+| **total** | **858** | **8707** |
 
 ---
 
 ## Configuration
 
-508 settings, all overridable by environment variable.
+512 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1707,6 +1708,10 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_TOOL_SHELL_MODE` | `'allowlist'` |
 | `LIFE_GRAPH_TOOL_PRIVILEGED_TENANTS` | `'default'` |
 | `LIFE_GRAPH_TOOL_FS_ROOTS` | `''` |
+| `LIFE_GRAPH_FLEET_SSH_HOSTS` | `''` |
+| `LIFE_GRAPH_FLEET_WINDOWS_HOST` | `'race-home-pc'` |
+| `LIFE_GRAPH_FLEET_LOCAL_NAME` | `''` |
+| `LIFE_GRAPH_FLEET_PROBE_TIMEOUT_SECONDS` | `8.0` |
 | `LIFE_GRAPH_DURABLE_AUTHORIZATION` | `True` |
 | `LIFE_GRAPH_WHISPER_MODEL` | `'small'` |
 | `LIFE_GRAPH_STT_BASE_URL` | `''` |

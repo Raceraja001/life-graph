@@ -105,6 +105,12 @@ class TestIntentClassification:
         intent, conf = router.classify("Update the README with API documentation")
         assert intent == "docs"
 
+    def test_classify_company_intent(self, router):
+        """Company ERP/PM messages classify as 'company'."""
+        intent, conf = router.classify("Update the sprint backlog and the ERP purchase orders")
+        assert intent == "company"
+        assert conf >= 0.4
+
     def test_classify_question_intent(self, router):
         """Questions classify as 'question'."""
         intent, conf = router.classify("How do I reset my password?")
@@ -141,6 +147,7 @@ class TestDefaultRouting:
             "monitor",
             "data",
             "docs",
+            "company",
             "question",
             "general",
         }
@@ -153,6 +160,39 @@ class TestDefaultRouting:
 
         # Jarvis is the only lead (docs/design/11_persona_roster_plan.md).
         assert set(DEFAULT_ROUTING.values()) == {"jarvis"}
+
+    @pytest.mark.asyncio
+    async def test_company_goes_to_jarvis_while_the_lead_is_on(self):
+        """Company work reaches erp-pm through Jarvis (delegate_to_persona),
+        so a "company" message routes to the lead like every other intent."""
+        from unittest.mock import AsyncMock, MagicMock
+
+        from life_graph.kernel.chief_router import ChiefRouter
+
+        svc = MagicMock()
+        svc.get_by_name = AsyncMock(return_value={"name": "jarvis"})
+        svc.get_by_intent = AsyncMock(return_value={"name": "erp-pm"})
+        router = ChiefRouter(session_factory=None, persona_service=svc, process_manager=None)  # type: ignore
+        assert await router._resolve_agent("t1", "company") == "jarvis"
+        svc.get_by_intent.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_company_goes_to_erp_pm_when_the_lead_is_off(self):
+        """With Jarvis switched off, the intent mapping picks erp-pm, whose
+        intent_tags carry "company"."""
+        from unittest.mock import AsyncMock, MagicMock
+
+        from life_graph.kernel.chief_router import ChiefRouter
+        from life_graph.kernel.personas import _BUILTIN_PERSONAS
+
+        erp = next(p for p in _BUILTIN_PERSONAS if p["name"] == "erp-pm")
+        assert "company" in erp["intent_tags"]
+        svc = MagicMock()
+        svc.get_by_name = AsyncMock(return_value=None)
+        svc.get_by_intent = AsyncMock(return_value={"name": "erp-pm"})
+        router = ChiefRouter(session_factory=None, persona_service=svc, process_manager=None)  # type: ignore
+        assert await router._resolve_agent("t1", "company") == "erp-pm"
+        svc.get_by_intent.assert_awaited_once_with("t1", "company")
 
 
 # ── Classify Endpoint ────────────────────────────────────────

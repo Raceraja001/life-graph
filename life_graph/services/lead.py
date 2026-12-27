@@ -33,6 +33,13 @@ from life_graph.core.personal_run import PERSONAL_INPUT_KEY
 
 LEAD = "jarvis"
 
+# Personas whose every run stays on local models, whatever their row's model
+# and whoever asked: company code and data never leave the machine (owner
+# 2026-12-27). kernel/process_manager._run_agent swaps a non-local model for
+# local_model() and pins the run to local models (local_only_model,
+# personal_pin); a run that still cannot be local is refused.
+LOCAL_ONLY_PERSONAS: frozenset[str] = frozenset({"erp-pm"})
+
 # Tools that read or change the owner's own data, or hand work to personas
 # that do (delegation); never offered to a model that leaves the machine.
 PERSONAL_TOOLS = frozenset(
@@ -128,6 +135,19 @@ _PERSONAL = re.compile(
     r"|\b(?:what|where|when|which|who|how)(?:'s|\s+is|\s+are|\s+was|\s+were|\s+do)\s+my\b",
     re.IGNORECASE,
 )
+# Company work (ERP, project management, the office's code and clients):
+# the owner's rule (2026-12-27) is that company prompts, code and data stay
+# on local models, like personal ones. Errs towards local, as is_personal does.
+_COMPANY = re.compile(
+    r"\b(?:erp|crm|sprints?|backlog|standups?|timesheets?|payroll|purchase orders?"
+    r"|sales orders?|inventory|stock levels?|vendors?|suppliers?|gst returns?"
+    r"|work orders?|quotations?|milestones?|roadmap|okrs?|kpis?|appraisals?"
+    r"|leave requests?|headcount|employees?|staff|tickets?\s+(?:assigned|for|in)\b)"
+    r"|\b(?:my|our|the)\s+(?:company|office|team|client|customer|project manager"
+    r"|org|organi[sz]ation)(?:'s|s)?\b"
+    r"|\b(?:at|for|in)\s+(?:work|the office)\b",
+    re.IGNORECASE,
+)
 _SWITCH = re.compile(r"^\s*(personal|private|local|cloud)\s*:\s*", re.IGNORECASE)
 
 
@@ -158,7 +178,15 @@ def is_personal(text: str) -> str | None:
         return f"mentions {m.group(0).strip().lower()!r}"
     if scrub(text) != text:
         return "carries a personal detail"
+    c = _COMPANY.search(text)
+    if c:
+        return f"company work ({c.group(0).strip().lower()!r}): stays on your PC"
     return None
+
+
+def is_company(text: str) -> bool:
+    """Whether *text* is about the owner's company work (ERP, PM, clients)."""
+    return bool(text and _COMPANY.search(text))
 
 
 def local_model() -> str:
@@ -227,6 +255,18 @@ def route(persona: dict[str, Any], input_data: dict[str, Any]) -> Route:
         scrub(message),
         clean,
     )
+
+
+def local_only_model(agent_name: str, model: str | None) -> str | None:
+    """The model a LOCAL_ONLY_PERSONAS run must use instead of *model*, or None.
+
+    None when *agent_name* is not local-only or *model* is already local;
+    otherwise the lead's local model (local_model()). The run is then pinned
+    with personal_pin(), which refuses it if even that is not local.
+    """
+    if agent_name not in LOCAL_ONLY_PERSONAS or model_is_local(model):
+        return None
+    return local_model()
 
 
 class LocalOnlyRefusedError(RuntimeError):
