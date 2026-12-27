@@ -24,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from life_graph.config import settings
 from life_graph.kernel.persona_files import load_builtin_personas, load_fragments
 from life_graph.models.db import AgentPersona
+from life_graph.services.lead import LOCAL_ONLY_PERSONAS, local_model
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -51,6 +52,9 @@ RETIRED_PERSONAS: frozenset[str] = frozenset(
     {"assistant", "chief", "penny", "swe-lead", "rex", "scribe", "uzhavu-ops"}
 )
 
+# LOCAL_ONLY_PERSONAS (company work: never on a cloud model) is defined in
+# services/lead.py, beside the other locality rules, and re-exported here.
+
 # Tools that read or change files, run commands or inspect the host. Jarvis
 # holds none of them (see its allowed_tools); the workers it delegates to do.
 HOST_TOOLS: frozenset[str] = frozenset(
@@ -68,6 +72,7 @@ HOST_TOOLS: frozenset[str] = frozenset(
         "git_diff",
         "git_branch",
         "inspect_system",
+        "fleet_health",
     }
 )
 
@@ -75,7 +80,10 @@ HOST_TOOLS: frozenset[str] = frozenset(
 def _seed_model(defn: dict[str, Any]) -> str:
     """The model a built-in persona is first seeded with: the configured agent
     model, except a cloud-driver persona, which must start on a free cloud
-    model (drivers/cloud.py refuses anything else)."""
+    model (drivers/cloud.py refuses anything else), and a local-only persona,
+    which starts on the lead's local model."""
+    if defn.get("name") in LOCAL_ONLY_PERSONAS:
+        return local_model()
     if defn.get("driver") == "cloud" and settings.dev_cloud_models_list:
         return settings.dev_cloud_models_list[0]
     return settings.agent_llm_model

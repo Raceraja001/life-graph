@@ -25,6 +25,7 @@ AMBIENT_ACTION: frozenset[str] = frozenset({"ops", "cody"})
 # reinforce or touch the memories it returns).
 AMBIENT_ACTION_READONLY_TOOLS: list[str] = [
     "inspect_system",
+    "fleet_health",
     "git_status",
     "git_log",
     "git_diff",

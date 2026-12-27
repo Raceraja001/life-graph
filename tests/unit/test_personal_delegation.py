@@ -281,3 +281,15 @@ def test_personal_pin_keeps_only_local_models():
         lead.personal_pin("scout", CLOUD)
     with pytest.raises(lead.LocalOnlyRefusedError):
         lead.personal_pin("scout", None)
+
+
+# ── a local-only persona (company work, LOCAL_ONLY_PERSONAS) ──
+
+
+@pytest.mark.asyncio
+async def test_erp_pm_on_a_cloud_model_runs_on_the_local_model_pinned():
+    """Unmarked, from a general run, with a cloud model on its row: still local."""
+    await _run("erp-pm", CLOUD, "what is left in the sprint?")
+    assert seen["model"] == LOCAL
+    assert seen["pinned"] == (LOCAL, LOCAL_2)
+    assert seen["personal"] is True

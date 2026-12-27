@@ -163,6 +163,20 @@ class AgentSettings(BaseModel):
     # directory only. Comma-separated absolute paths.
     tool_fs_roots: str = ""
 
+    # ── Fleet health (services/fleet_health.py, the ops tool fleet_health) ──
+    # Read-only. Extra hosts reached over SSH, comma-separated
+    # ``name=user@host`` (e.g. ``raja-lap=raceraja001@100.75.42.30``). SSH runs
+    # in batch mode: a host that needs a password or a browser approval is
+    # reported as "could not check", never waited on.
+    fleet_ssh_hosts: str = ""
+    # The Windows machine this WSL runs on, read through powershell.exe
+    # (RAM) and nvidia-smi (VRAM). Empty = skip it.
+    fleet_windows_host: str = "race-home-pc"
+    # What this machine is called in the report. Empty = its hostname (under
+    # WSL that is the Windows host's name, so set e.g. ``race-wsl``).
+    fleet_local_name: str = ""
+    fleet_probe_timeout_seconds: float = 8.0
+
     # ── Durable authorisation (autonomy/approvals/durable_store.py) ─────────
     # Keep issued capabilities and the owner's standing rules in Postgres
     # (migration 059) instead of in one process's memory. On, because the

@@ -136,6 +136,23 @@ _INTENT_PATTERNS: list[tuple[str, list[str]]] = [
         ],
     ),
     (
+        "company",
+        [
+            r"\berp\b",
+            r"\bcrm\b",
+            r"\bsprints?\b",
+            r"\bbacklog\b",
+            r"\bmilestones?\b",
+            r"\btimesheets?\b",
+            r"\bpayroll\b",
+            r"\bpurchase\s+orders?\b",
+            r"\binventory\b",
+            r"\bvendors?\b",
+            r"\bproject\s+(?:plan|status|manager)\b",
+            r"\b(?:my|our)\s+(?:company|office|team|client)\b",
+        ],
+    ),
+    (
         "question",
         [
             r"^(?:what|how|why|when|where|who)\s",
@@ -151,7 +168,17 @@ _INTENT_PATTERNS: list[tuple[str, list[str]]] = [
 LEAD_PERSONA = "jarvis"
 DEFAULT_ROUTING: dict[str, str] = {
     intent: LEAD_PERSONA
-    for intent in ("code", "research", "deploy", "monitor", "data", "docs", "question", "general")
+    for intent in (
+        "code",
+        "research",
+        "deploy",
+        "monitor",
+        "data",
+        "docs",
+        "company",
+        "question",
+        "general",
+    )
 }
 
 
