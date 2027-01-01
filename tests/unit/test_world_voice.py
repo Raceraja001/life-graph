@@ -97,6 +97,7 @@ def test_voice_status_endpoint_healthy_and_unhealthy(server_url):
     for healthy in (False, True):
         with (
             mock.patch.object(mod, "speaches_healthy", return_value=healthy),
+            mock.patch.object(mod, "warm_tts"),
             urllib.request.urlopen(f"{base}/voice/status", timeout=5) as r,
         ):
             assert r.status == 200
@@ -278,3 +279,44 @@ def test_voice_commands_parse():
     )
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout) == list(cases.values())
+
+
+def test_warm_up_runs_once_and_retries_after_a_failure():
+    mod = _load_world_server()
+    with mock.patch.object(mod, "synthesize_speech", side_effect=OSError("down")) as synth:
+        mod.warm_tts()
+        mod.warm_tts()
+        assert synth.call_count == 2  # a failure is not remembered as warm
+    with mock.patch.object(mod, "synthesize_speech", return_value=b"ID3") as synth:
+        mod.warm_tts()
+        mod.warm_tts()
+        assert synth.call_count == 1
+    assert not mod._tts_lock.locked()
+
+
+def test_relay_answers_only_to_its_own_host_names():
+    spec = importlib.util.spec_from_file_location("world_relay_hosts", SCRIPTS / "world_relay.py")
+    relay = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(relay)
+    handler = relay.make_handler("http://page", "relay:8498", "world.example:8496")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def status(**headers):
+        url = f"http://127.0.0.1:{srv.server_address[1]}/status"
+        try:
+            with urllib.request.urlopen(
+                urllib.request.Request(url, headers=headers), timeout=5
+            ) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    try:
+        assert status(Host="relay:8498") == 200
+        assert status(Host="world.example:8496") == 200
+        assert status(Host="evil.example") == 421
+        assert status(Host="world.example:8496", Origin="http://evil.example") == 403
+    finally:
+        srv.shutdown()
+        srv.server_close()

@@ -66,6 +66,8 @@ life-graph /ws ──► world_relay.py ──SSE────┘      │ POST /
 
 Services (systemd user units, all bound to the tailnet IP, none to all interfaces):
 `life-graph-world` :8497, `life-graph-world-relay` :8498, and `life-graph-world-data.timer` (04:30 UTC nightly).
+The mic needs HTTPS, so `tailscale serve` (tailnet only) also serves the pages at :8496 and the relay at :8496`/feed`;
+the relay answers to that name through `--also-host`.
 Each unit sees only the files it needs (`ProtectHome=tmpfs` + `BindReadOnlyPaths`); the file server cannot see
 the relay key.
 

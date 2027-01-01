@@ -42,6 +42,10 @@ ALLOWED_AUDIO_CT = (
     "audio/mp4",
 )
 _voice_lock = threading.Lock()
+_tts_lock = threading.Lock()
+TTS_TIMEOUT = 120  # Kokoro's first reply after speaches starts takes about a minute
+WARM_EVERY = 600  # when warm it costs ~0.1 s, so a restarted speaches is soon noticed
+_warmed_at = float("-inf")
 STOP = set(
     [
         "the",
@@ -270,6 +274,20 @@ def clean_for_speech(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()[:2000]
 
 
+def warm_tts() -> None:
+    """Load Kokoro before anyone waits for it. Does nothing if it spoke recently or is busy."""
+    global _warmed_at
+    if time.monotonic() - _warmed_at < WARM_EVERY or not _tts_lock.acquire(blocking=False):
+        return
+    try:
+        synthesize_speech("Ready.")
+        _warmed_at = time.monotonic()
+    except Exception:  # noqa: BLE001 - a real request will report the problem
+        pass
+    finally:
+        _tts_lock.release()
+
+
 def _audio_ext(content_type: str) -> str:
     if "ogg" in content_type:
         return "ogg"
@@ -330,7 +348,7 @@ def synthesize_speech(text: str) -> bytes:
         payload,
         {"Content-Type": "application/json"},
     )
-    with _LOCAL_OPENER.open(req, timeout=60) as r:  # noqa: S310 - loopback only
+    with _LOCAL_OPENER.open(req, timeout=TTS_TIMEOUT) as r:  # noqa: S310 - loopback only
         data = r.read(MAX_TTS_RESPONSE_BYTES + 1)
         if len(data) > MAX_TTS_RESPONSE_BYTES:
             raise RuntimeError("TTS response exceeded size limit")
@@ -358,6 +376,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
         if self.path == "/voice/status":
             ok = speaches_healthy()
+            if ok:
+                threading.Thread(target=warm_tts, daemon=True).start()
             return self._json(
                 200,
                 {
@@ -414,7 +434,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(400, {"error": "empty text"})
         except (ValueError, TypeError, OSError):
             return self._json(400, {"error": "bad request"})
-        if not _voice_lock.acquire(timeout=30):
+        if not _tts_lock.acquire(timeout=TTS_TIMEOUT):
             return self._json(503, {"error": "busy, try again"})
         try:
             audio = synthesize_speech(text)
@@ -423,7 +443,7 @@ class Handler(SimpleHTTPRequestHandler):
                 502, {"error": f"local speech server not reachable ({type(e).__name__})"}
             )
         finally:
-            _voice_lock.release()
+            _tts_lock.release()
         try:
             self.send_response(200)
             self.send_header("Content-Type", "audio/mpeg")

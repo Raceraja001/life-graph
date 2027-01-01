@@ -153,7 +153,10 @@ export function initVoice(actions) {
     if (serverVoice.tts) {
       const ac = new AbortController();
       speakAbort = ac;
-      const timer = setTimeout(() => ac.abort(), 45000);
+      const timer = setTimeout(() => ac.abort(), 150000);
+      const slow = setTimeout(() => {
+        if (mySeq === speakSeq) setStatus('Loading the local voice. The first time takes about a minute…');
+      }, 4000);
       try {
         setStatus('Synthesizing (local Kokoro)…');
         const r = await fetch('../voice/speak', {
@@ -163,6 +166,7 @@ export function initVoice(actions) {
           body: JSON.stringify({ text: clean }),
         });
         clearTimeout(timer);
+        clearTimeout(slow);
         if (mySeq !== speakSeq) return;
         if (r.ok) {
           const blob = await r.blob();
@@ -185,7 +189,11 @@ export function initVoice(actions) {
         }
       } catch (err) {
         clearTimeout(timer);
-        if (mySeq !== speakSeq || err?.name === 'AbortError') return;
+        if (mySeq !== speakSeq) return;
+        if (err?.name === 'AbortError') {
+          setStatus('The local voice took too long. Try Read aloud again.', true);
+          return;
+        }
         // Clean up any leaked URL if audio.play() rejected
         if (currentAudioUrl) {
           URL.revokeObjectURL(currentAudioUrl);
@@ -194,6 +202,7 @@ export function initVoice(actions) {
         }
         // Fall through honestly to browser speech synthesis
       } finally {
+        clearTimeout(slow);
         if (speakAbort === ac) speakAbort = null;
       }
     }
@@ -390,7 +399,10 @@ export function initVoice(actions) {
     autoSpeak = !autoSpeak;
     safeStorageSet(AUTO_KEY, autoSpeak ? '1' : '0');
     syncSpeakBtn();
-    if (!autoSpeak) stopSpeaking();
+    if (!autoSpeak) {
+      stopSpeaking();
+      setStatus('');
+    }
     else if (lastAnswerText) speakText(lastAnswerText);
   });
 

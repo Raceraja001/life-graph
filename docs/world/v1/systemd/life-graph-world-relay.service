@@ -3,7 +3,7 @@ Description=Life Graph world relay (live events, content stripped), tailnet only
 After=network-online.target
 
 [Service]
-ExecStart=/usr/bin/python3 -I %h/life-graph/scripts/world_relay.py --host 100.104.207.76 --port 8498 --key-file %h/.config/life-graph-world/relay.key --origin http://100.104.207.76:8497 --history %h/.local/state/life-graph-world/events.db
+ExecStart=/usr/bin/python3 -I %h/life-graph/scripts/world_relay.py --host 100.104.207.76 --port 8498 --key-file %h/.config/life-graph-world/relay.key --origin http://100.104.207.76:8497 --also-host race-wsl.tailcdbd87.ts.net:8496 --history %h/.local/state/life-graph-world/events.db
 Restart=on-failure
 RestartSec=5
 # sees only its own script and its key; nothing else under $HOME
