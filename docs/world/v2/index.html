@@ -37,7 +37,7 @@ ul.defs{margin:0;padding:0;list-style:none;font-size:12px}ul.defs li{display:fle
 <canvas id="c" tabindex="0" aria-label="3D world of the life-graph code"></canvas><div id="fade"></div><div id="labels"></div>
 <div id="top" class="card"><h1>Life Graph</h1><div id="sub"></div><input id="q" placeholder="Find a house: recall, approvals…" autocomplete="off" aria-label="Find a house"><div id="res"></div><div id="live"><i></i><span>live feed: not connected</span></div></div>
 <div id="panel" class="card"><button id="pmin" title="Hide or show this panel">–</button><div id="body"></div>
-<div id="ask"><div id="scope" class="dim"></div><div id="ans"></div><form id="askf"><input id="askq" placeholder="Ask about the code" autocomplete="off" aria-label="Ask about the code"><button id="askb">Ask</button></form></div></div>
+<div id="ask"><div id="scope" class="dim"></div><div id="vstat" class="dim" style="display:none;font-size:11px;margin:4px 0"></div><div id="ans"></div><form id="askf"><input id="askq" placeholder="Ask or press M to speak" autocomplete="off" aria-label="Ask about the code"><button id="askm" type="button" title="Speak a question or command (M)">🎤</button><button id="askv" type="button" title="Toggle spoken answers">🔊</button><button id="askb">Ask</button></form></div></div>
 <div id="legend" class="card"><b>Changes in the last 30 days</b><br><span style="color:#e4dfd2">■</span> none <span style="color:#f5d491">■</span> 1 <span style="color:#eeae49">■</span> 2–3 <span style="color:#e2764f">■</span> 4–8 <span style="color:#c62f2a">■</span> 9+</div>
 <div id="mapw" class="card"><canvas id="map" title="Click to go there"></canvas></div>
 <div id="hint"></div><div id="prompt" class="card"></div><div id="stick"><i></i></div>

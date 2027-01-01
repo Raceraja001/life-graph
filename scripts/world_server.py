@@ -11,10 +11,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
+import uuid
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,6 +27,21 @@ WEB = ROOT / "docs" / "world" / "v1"
 DATA = WEB / "data.js"
 LLM_URL = "http://127.0.0.1:11435/v1/chat/completions"
 MODEL = "qwen4"
+SPEACHES_URL = os.environ.get("LIFE_GRAPH_STT_BASE_URL", "http://127.0.0.1:8010").rstrip("/")
+STT_MODEL = os.environ.get("LIFE_GRAPH_STT_MODEL", "deepdml/faster-whisper-large-v3-turbo-ct2")
+TTS_MODEL = os.environ.get("LIFE_GRAPH_TTS_MODEL", "speaches-ai/Kokoro-82M-v1.0-ONNX")
+TTS_VOICE = os.environ.get("LIFE_GRAPH_TTS_VOICE", "af_heart")
+MAX_AUDIO_BYTES = 8 * 1024 * 1024
+MAX_TTS_RESPONSE_BYTES = 10 * 1024 * 1024
+ALLOWED_AUDIO_CT = (
+    "audio/webm",
+    "audio/ogg",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/mpeg",
+    "audio/mp4",
+)
+_voice_lock = threading.Lock()
 STOP = set(
     [
         "the",
@@ -217,12 +235,117 @@ def ask_llm(question: str, context: str) -> str:
     return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirects disabled", headers, fp)
+
+
+_LOCAL_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _is_loopback_url(url: str) -> bool:
+    p = urllib.parse.urlparse(url)
+    return (
+        p.scheme == "http"
+        and p.hostname in ("127.0.0.1", "localhost", "::1")
+        and p.username is None
+        and p.password is None
+    )
+
+
+def speaches_healthy() -> bool:
+    if not _is_loopback_url(SPEACHES_URL):
+        return False
+    try:
+        with _LOCAL_OPENER.open(f"{SPEACHES_URL}/health", timeout=0.8) as r:  # noqa: S310
+            return r.status == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def clean_for_speech(text: str) -> str:
+    t = re.sub(r"`([^`]+)`", r"\1", text)
+    t = re.sub(r"\*\*(.+?)\*\*", r"\1", t)
+    t = re.sub(r"[#*_~]+", " ", t)
+    return re.sub(r"\s+", " ", t).strip()[:2000]
+
+
+def _audio_ext(content_type: str) -> str:
+    if "ogg" in content_type:
+        return "ogg"
+    if "wav" in content_type:
+        return "wav"
+    if "mpeg" in content_type:
+        return "mp3"
+    if "mp4" in content_type:
+        return "m4a"
+    return "webm"
+
+
+def _build_transcribe_multipart(audio_bytes: bytes, content_type: str, boundary: str) -> bytes:
+    ext = _audio_ext(content_type)
+    return (
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="clip.{ext}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n"
+        ).encode()
+        + audio_bytes
+        + (
+            f"\r\n--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="model"\r\n\r\n'
+            f"{STT_MODEL}\r\n"
+            f"--{boundary}--\r\n"
+        ).encode()
+    )
+
+
+def transcribe_audio(audio_bytes: bytes, content_type: str) -> str:
+    if not _is_loopback_url(SPEACHES_URL):
+        raise RuntimeError("speaches URL must be loopback")
+    boundary = f"----lgworld{uuid.uuid4().hex}"
+    body = _build_transcribe_multipart(audio_bytes, content_type, boundary)
+    req = urllib.request.Request(
+        f"{SPEACHES_URL}/v1/audio/transcriptions",
+        body,
+        {"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    with _LOCAL_OPENER.open(req, timeout=60) as r:  # noqa: S310 - loopback only
+        return (json.load(r).get("text") or "").strip()
+
+
+def synthesize_speech(text: str) -> bytes:
+    if not _is_loopback_url(SPEACHES_URL):
+        raise RuntimeError("speaches URL must be loopback")
+    payload = json.dumps(
+        {
+            "model": TTS_MODEL,
+            "voice": TTS_VOICE,
+            "input": clean_for_speech(text),
+            "response_format": "mp3",
+        }
+    ).encode()
+    req = urllib.request.Request(
+        f"{SPEACHES_URL}/v1/audio/speech",
+        payload,
+        {"Content-Type": "application/json"},
+    )
+    with _LOCAL_OPENER.open(req, timeout=60) as r:  # noqa: S310 - loopback only
+        data = r.read(MAX_TTS_RESPONSE_BYTES + 1)
+        if len(data) > MAX_TTS_RESPONSE_BYTES:
+            raise RuntimeError("TTS response exceeded size limit")
+        return data
+
+
 class Handler(SimpleHTTPRequestHandler):
     timeout = 10  # per-connection socket timeout: no slow-client thread pile-up
 
-    def log_message(self, fmt, *a):  # status + timing only; never the question text
-        if self.path == "/ask":
-            print(f"ask {self.log_date_time_string()} {a[1] if len(a) > 1 else ''}", flush=True)
+    def log_message(self, fmt, *a):  # status + timing only; never the question or transcript text
+        if self.path in ("/ask", "/voice/transcribe", "/voice/speak"):
+            print(
+                f"{self.path.lstrip('/')} {self.log_date_time_string()} {a[1] if len(a) > 1 else ''}",
+                flush=True,
+            )
 
     def _json(self, code: int, obj: dict) -> None:
         raw = json.dumps(obj).encode()
@@ -232,7 +355,91 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def do_GET(self):  # noqa: N802
+        if self.path == "/voice/status":
+            ok = speaches_healthy()
+            return self._json(
+                200,
+                {
+                    "speaches": ok,
+                    "stt": ok,
+                    "tts": ok,
+                    "stt_model": STT_MODEL,
+                    "tts_model": TTS_MODEL,
+                    "tts_voice": TTS_VOICE,
+                },
+            )
+        return super().do_GET()
+
+    def _handle_transcribe(self) -> None:
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return self._json(400, {"error": "bad content length"})
+        if n <= 0 or n > MAX_AUDIO_BYTES:
+            return self._json(400, {"error": "audio empty or exceeds 8 MB limit"})
+        raw_ct = (self.headers.get("Content-Type") or "audio/webm").split(";")[0].strip().lower()
+        if raw_ct not in ALLOWED_AUDIO_CT:
+            return self._json(415, {"error": f"unsupported audio type ({raw_ct[:64]})"})
+        try:
+            audio = self.rfile.read(n)
+        except OSError:
+            return self._json(400, {"error": "failed to read audio body"})
+        if len(audio) != n:
+            return self._json(400, {"error": "truncated audio upload"})
+        if not _voice_lock.acquire(timeout=30):
+            return self._json(503, {"error": "busy, try again"})
+        try:
+            t = time.time()
+            text = transcribe_audio(audio, raw_ct)
+            ms = int((time.time() - t) * 1000)
+        except Exception as e:  # noqa: BLE001
+            return self._json(
+                502, {"error": f"local speech server not reachable ({type(e).__name__})"}
+            )
+        finally:
+            _voice_lock.release()
+        self._json(200, {"text": text, "engine": "speaches", "ms": ms})
+
+    def _handle_speak(self) -> None:
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+            if n <= 0 or n > 16000:  # 2000 characters, whatever the script
+                return self._json(400, {"error": "text empty or too long"})
+            req = json.loads(self.rfile.read(n))
+            if not isinstance(req, dict) or not isinstance(req.get("text"), str):
+                return self._json(400, {"error": "bad request"})
+            text = clean_for_speech(req["text"])
+            if not text:
+                return self._json(400, {"error": "empty text"})
+        except (ValueError, TypeError, OSError):
+            return self._json(400, {"error": "bad request"})
+        if not _voice_lock.acquire(timeout=30):
+            return self._json(503, {"error": "busy, try again"})
+        try:
+            audio = synthesize_speech(text)
+        except Exception as e:  # noqa: BLE001
+            return self._json(
+                502, {"error": f"local speech server not reachable ({type(e).__name__})"}
+            )
+        finally:
+            _voice_lock.release()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(audio)))
+            self.end_headers()
+            self.wfile.write(audio)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+
     def do_POST(self):  # noqa: N802
+        if self.path == "/voice/transcribe":
+            return self._handle_transcribe()
+        if self.path == "/voice/speak":
+            return self._handle_speak()
         if self.path != "/ask":
             return self._json(404, {"error": "not found"})
         try:

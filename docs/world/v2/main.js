@@ -8,6 +8,8 @@ import { OutputPass } from './vendor/postprocessing/OutputPass.js';
 import { makeEnv, rng } from './env.js';
 import { planTown, buildTown } from './town.js';
 import { makePerson } from './people.js';
+import { initVoice } from './voice.js';
+let voice = null;
 import { buildInterior } from './interior.js';
 
 const W = window.WORLD, $ = (id) => document.getElementById(id), P = new URLSearchParams(location.search);
@@ -169,7 +171,7 @@ const quizCard = () => { const q = quiz.q; if (!q) return '<h3>Quiz</h3><p>No qu
 
 // ---------- ask ----------
 let asking = false; const ansFmt = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/^#+\s*(.*)$/gm, '<b>$1</b>').replace(/\n/g, '<br>');
-$('askf').onsubmit = async (e) => { e.preventDefault(); const q = $('askq').value.trim(); if (!q || asking) return; asking = true; $('askb').disabled = true; $('ans').innerHTML = '<p class="dim">Thinking…</p>'; const about = sel != null ? W.buildings[sel].name : 'the whole code'; try { const r = await fetch('../ask', { method: 'POST', signal: AbortSignal.timeout(130000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, bid: sel }) }), j = await r.json().catch(() => ({ error: 'unexpected reply (' + r.status + ')' })); if (!r.ok) throw new Error(j.error || r.status); const src = [...new Map(j.sources.map((x) => [x[1], x])).values()]; $('ans').innerHTML = `<p class="dim">${esc(q)} (about ${esc(about)})</p><p>${ansFmt(j.answer)}</p><p class="dim">${esc(j.model)}, ${(j.ms / 1000).toFixed(1)} s. It can be wrong, so check the file.</p>${src.map((x) => chip(x, '')).join('')}`; bindAll($('ans')); } catch (err) { $('ans').innerHTML = `<p class="sim">No answer: ${esc(err.message)}. Check that the world server and qwen4 are running, then ask again.</p>`; } asking = false; $('askb').disabled = false; };
+$('askf').onsubmit = async (e) => { e.preventDefault(); const q = $('askq').value.trim(); if (!q || asking) return; asking = true; $('askb').disabled = true; $('ans').innerHTML = '<p class="dim">Thinking…</p>'; const about = sel != null ? W.buildings[sel].name : 'the whole code'; try { const r = await fetch('../ask', { method: 'POST', signal: AbortSignal.timeout(130000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, bid: sel }) }), j = await r.json().catch(() => ({ error: 'unexpected reply (' + r.status + ')' })); if (!r.ok) throw new Error(j.error || r.status); const src = [...new Map(j.sources.map((x) => [x[1], x])).values()]; $('ans').innerHTML = `<p class="dim">${esc(q)} (about ${esc(about)})</p><p>${ansFmt(j.answer)}</p><p class="dim">${esc(j.model)}, ${(j.ms / 1000).toFixed(1)} s. It can be wrong, so check the file.</p>${src.map((x) => chip(x, '')).join('')}`; bindAll($('ans')); voice?.onAnswer(j.answer); } catch (err) { $('ans').innerHTML = `<p class="sim">No answer: ${esc(err.message)}. Check that the world server and qwen4 are running, then ask again.</p>`; } asking = false; $('askb').disabled = false; };
 
 // ---------- walking ----------
 const me = { p: V(0, 0, plan.hz - 7), yaw: Math.PI, v: 0, vy: 0, g: makePerson({ coat: '#f1e6cf', cape: '#d9a531', hair: '#4a3020', scale: 1 }) }, cam = { yaw: 0, pitch: 0.24, dist: 6.5 }, keys = new Set(), joy = { x: 0, y: 0 }; scene.add(me.g); me.g.visible = false;
@@ -270,3 +272,19 @@ if (P.get('walk')) setMode('walk'); if (P.get('open')) { const b = byName(P.get(
 if (!P.get('selftest') && location.hostname && (P.get('away') || (!['open', 'tour', 'enter', 'walk'].some((k) => P.get(k)) && Date.now() - lastVisit > 18e5))) loadAway(P.get('away') ? Date.now() - +P.get('away') * 36e5 : lastVisit);
 window.__world = { smoke: () => [...missed].map((h) => h.b.name), W, town, plan, me, cam, camera, orbit, select, enter, leave, act, setMode, startTour, step, feed, okAt, env, setHour: (h) => { hour = h; applyHour(); }, state: () => ({ mode, inside: inside?.bid ?? null, sel, near: near && { kind: near.kind, bid: near.bid, name: near.name }, frames, fps, quality, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 requestAnimationFrame(frame);
+
+// ---------- voice ----------
+voice = initVoice({
+  setMode: (m) => setMode(m),
+  overview: () => $('bHome')?.click(),
+  startQuiz: () => startQuiz(),
+  toggleHeat: () => $('bHeat')?.click(),
+  startTour: (id) => startTour(id),
+  findAndGo: (q) => {
+    const ql = q.toLowerCase();
+    const b = W.buildings.find((x) => x.name.toLowerCase().includes(ql) || x.mod.toLowerCase().includes(ql));
+    if (!b) return false;
+    select(b.id, true);
+    return true;
+  },
+});
