@@ -19,7 +19,9 @@ import re
 
 import httpx
 
+from life_graph.services import web_reader
 from life_graph.services.safe_fetch import FetchBlockedError, fetch
+from life_graph.services.web_reader import page_text  # noqa: F401 - re-exported for callers
 from life_graph.tools.registry import tool
 
 logger = logging.getLogger(__name__)
@@ -27,17 +29,6 @@ logger = logging.getLogger(__name__)
 MAX_TEXT_CHARS = 6000
 _TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 _HREF = re.compile(r'href=["\']([^"\']+)["\']')
-_SCRIPTS = re.compile(r"<(script|style|noscript)[^>]*>.*?</\1>", re.DOTALL | re.IGNORECASE)
-_TAGS = re.compile(r"<[^>]+>")
-
-
-def page_text(markup: str) -> str:
-    """Readable text of an HTML page: scripts and styles dropped, tags stripped."""
-    import html
-
-    clean = _SCRIPTS.sub(" ", markup)
-    clean = _TAGS.sub(" ", clean)
-    return re.sub(r"\s+", " ", html.unescape(clean)).strip()
 
 
 @tool(
@@ -46,7 +37,7 @@ def page_text(markup: str) -> str:
         "Browse a web page and extract its text content. "
         "Use for: reading documentation, checking release notes, "
         "scraping articles, checking GitHub repos. "
-        "Returns the page text content (no JavaScript execution). "
+        "Returns the page text content. "
         "Private and local network addresses cannot be fetched."
     ),
     parameters_schema={
@@ -66,9 +57,16 @@ def page_text(markup: str) -> str:
     },
 )
 async def browse_web(url: str, extract: str = "text") -> str:
-    """Fetch a web page and extract its title, links or text (JSON)."""
+    """Fetch a web page and extract its title, links or text (JSON).
+
+    Text goes through services/web_reader.py (plain fetch, or Blood Browser
+    in its box when LIFE_GRAPH_WEB_READER=blood); title and links stay plain.
+    """
     try:
-        page = await fetch(url)
+        if extract in ("title", "links"):
+            page = await fetch(url)
+        else:
+            read = await web_reader.read(url)
     except FetchBlockedError as exc:
         return json.dumps({"error": f"Not fetched: {exc}", "url": url})
     except httpx.HTTPStatusError as exc:
@@ -86,9 +84,14 @@ async def browse_web(url: str, extract: str = "text") -> str:
         links = _HREF.findall(page.text)
         return json.dumps({"url": page.url, "links": links[:50], "total": len(links)})
 
-    clean = page_text(page.text)
+    clean = read.text
     if len(clean) > MAX_TEXT_CHARS:
         clean = clean[:MAX_TEXT_CHARS] + f"\n\n[... truncated, {len(clean)} total chars]"
     return json.dumps(
-        {"url": page.url, "content_type": page.content_type, "text": clean, "length": len(clean)}
+        {
+            "url": read.url,
+            "content_type": read.content_type or "text/markdown",
+            "text": clean,
+            "length": len(clean),
+        }
     )

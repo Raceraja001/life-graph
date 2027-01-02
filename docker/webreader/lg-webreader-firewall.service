@@ -1,0 +1,14 @@
+# life-graph web reader box: no private-network access (Blood Browser trial 2027-01-02)
+[Unit]
+Description=life-graph web reader box: internet only, not this PC or the LAN
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lg-webreader-firewall start
+ExecStop=/usr/local/sbin/lg-webreader-firewall stop
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# life-graph web reader box (Blood Browser trial, 2027-01-02): containers on br-lg-web may reach
+# the public internet only — not this PC, the LAN, the tailnet, Docker networks or link-local.
+set -euo pipefail
+BR="br-lg-web"; SUBNET="10.211.0.0/24"
+flush() { local c=$1 l; while l=$(iptables -S "$c" | grep -E "($BR|$SUBNET)" | head -n1) && [ -n "$l" ]; do eval "iptables ${l/-A /-D }"; done; }
+iptables -N DOCKER-USER 2>/dev/null || true
+flush INPUT; flush DOCKER-USER
+[ "${1:-start}" = stop ] && exit 0
+iptables -I INPUT 1 -i "$BR" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -I INPUT 2 -i "$BR" -j DROP
+pos=1
+for d in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 127.0.0.0/8 0.0.0.0/8 224.0.0.0/4 240.0.0.0/4; do
+  iptables -I DOCKER-USER $pos -i "$BR" -d "$d" -j DROP; pos=$((pos+1))
+done

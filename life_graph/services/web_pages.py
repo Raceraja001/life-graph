@@ -13,6 +13,8 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+from life_graph.services import web_reader
+
 logger = logging.getLogger(__name__)
 
 PAGE_CHARS = 12_000
@@ -113,17 +115,14 @@ async def candidates(
 
 async def read(urls: list[str], chars: int = PAGE_CHARS) -> dict[str, str]:
     """The readable text of each page that could be fetched (url -> text)."""
-    from life_graph.services import safe_fetch
-    from life_graph.tools.browser import page_text
-
     pages: dict[str, str] = {}
     for url in urls:
         try:
-            page = await safe_fetch.fetch(url)
+            page = await web_reader.read(url)
         except Exception as exc:  # noqa: BLE001 - one unreadable page skips that page
             logger.info("page %s skipped: %s", url, exc)
             continue
-        text = page_text(page.text)[:chars]
+        text = page.text[:chars]
         if text.strip():
             pages[url] = text
     return pages
