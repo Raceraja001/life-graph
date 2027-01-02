@@ -8,6 +8,10 @@ each event as Server-Sent Events at http://<host>:<port>/events carrying ONLY {t
 With --history FILE the same few fields are kept for 14 days, so /history?since=<ms> can say what happened
 while nobody was looking, and also when the relay itself was not listening.
 
+/jobs lists recent coding jobs and what waits for the owner; /jobs/<id> gives one job's steps. They are
+read from life-graph's API and cut down here to a job's number, title, project, times, and results from a
+fixed list of words (:func:`job_steps`). Instructions, output, errors, notes and code never leave.
+
     python3 -I scripts/world_relay.py --host 100.104.207.76 --port 8498 \
         --key-file ~/.config/life-graph-world/relay.key --origin http://100.104.207.76:8497
 """
@@ -28,6 +32,10 @@ import sqlite3
 import struct
 import threading
 import time
+import urllib.error
+import urllib.request
+import uuid
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -231,6 +239,203 @@ class Recorder:
 
 recorder: Recorder | None = None
 
+# ---------- one coding job, as steps ----------
+TITLE_CHARS = 90
+TASKS = "/api/v1/kernel/drivers/tasks"
+ENDED = {
+    "merged": "merged",
+    "no_changes": "report",
+    "completed": "report",
+    "failed": "failed",
+    "timeout": "failed",
+    "cancelled": "cancelled",
+    "dismissed": "closed",
+    "pr_rejected": "closed",
+    "closed": "closed",
+    "parked": "parked",
+}
+CLASH = re.compile(r"clash|newer code|feedback round")
+CHECK_NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
+
+
+def _seconds(iso: str | None) -> float:
+    try:
+        return datetime.fromisoformat(str(iso)).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _title(text: object) -> str:
+    line = " ".join(str(text or "").split("\n")[0].split())
+    return line if len(line) <= TITLE_CHARS else line[: TITLE_CHARS - 1].rsplit(" ", 1)[0] + "…"
+
+
+def _check(steps: list[dict], at: str) -> dict:
+    """The inspection under way, or a new one."""
+    if not steps or steps[-1]["k"] != "check":
+        steps.append({"k": "check", "at": at, "passed": 0, "total": 0, "failed": []})
+    return steps[-1]
+
+
+def _run_steps(events: list[dict]) -> list[dict]:
+    steps: list[dict] = []
+    driver = ""
+    for e in events:
+        kind, text, at = e.get("kind"), str(e.get("content") or ""), str(e.get("at") or "")
+        last = steps[-1]["k"] if steps else ""
+        if kind == "status" and text == "running":
+            steps.append({"k": "start", "at": at})
+        elif kind == "driver":
+            driver = text.removeprefix("driver ").strip()[:30]
+            for s in steps[-1:]:
+                s["driver"] = driver
+        elif (kind == "stage" and text == "budget_checked") or kind in (
+            "agent_start",
+            "escalation",
+        ):
+            if last != "make":
+                steps.append({"k": "make", "at": at, "driver": driver})
+        elif kind == "stage" and text in ("driver_executed", "worktree_verified"):
+            if last == "make":
+                steps[-1]["done"] = at
+        elif kind == "stage" and text == "files_checked":
+            if last == "make":
+                _check(steps, at)
+        elif kind == "verify":
+            name, _, verdict = text.partition(": ")
+            c = _check(steps, at)
+            c["at"] = at
+            c["total"] += 1
+            if verdict.startswith("passed"):
+                c["passed"] += 1
+            elif CHECK_NAME.fullmatch(name):
+                c["failed"].append(name)
+        elif kind == "pr_watch" and last != "clash" and CLASH.search(text):
+            steps.append({"k": "clash", "at": at})
+    return steps
+
+
+def _answer_steps(approvals: list[dict], filed: dict[str, str]) -> list[dict]:
+    """Questions about the job. *filed*: when each one still open was asked, by id."""
+    steps = []
+    for a in approvals:
+        status, by = a.get("status"), str(a.get("resolved_by") or "")
+        what = str(a.get("kind") or "")[:30]
+        if status == "pending":
+            steps.append({"k": "wait", "at": filed.get(str(a.get("id")), ""), "what": what})
+        elif by.startswith("system:"):
+            continue  # replaced by a newer question, nobody answered it
+        else:
+            steps.append(
+                {
+                    "k": "answer",
+                    "at": str(a.get("resolved_at") or ""),
+                    "what": what,
+                    "yes": status == "approved",
+                    "by": "rule" if by.startswith("auto") else "you",
+                }
+            )
+    return steps
+
+
+def job_steps(task: dict, events: list[dict], filed: dict[str, str] | None = None) -> dict:
+    """One coding job for the page: codes, times and counts. No text of the job but its title."""
+    steps = _run_steps(events) + _answer_steps(task.get("approvals") or [], filed or {})
+    latest = max((s["at"] for s in steps if s["at"]), key=_seconds, default="")
+    for s in steps:
+        s["at"] = s["at"] or latest
+    steps.sort(key=lambda s: _seconds(s["at"]))
+    out = job_line(task)
+    if out["state"] not in (
+        "running",
+        "queued",
+    ):  # a job that changes no files has nothing to inspect
+        steps = [s for s in steps if s["k"] != "check" or s["total"]]
+    if out["state"] in ENDED.values():
+        ends = [s.get("done") or s["at"] for s in steps] + [str(task.get("completed_at") or "")]
+        steps.append({"k": "end", "at": max(ends, key=_seconds), "how": out["state"]})
+    return {**out, "steps": steps}
+
+
+def job_line(task: dict) -> dict:
+    """One line of the list: number, title, project, and how it stands."""
+    stage, status = str(task.get("stage") or ""), str(task.get("status") or "")
+    if status in ("running", "queued", "pending"):
+        state = "running" if status == "running" else "queued"
+    elif any(a.get("status") == "pending" for a in task.get("approvals") or []):
+        state = "waiting"
+    else:
+        # "completed" only says the run is over; its change may still be waiting to be merged
+        still_open = stage in ("needs_review", "awaiting_pr")
+        state = "open" if still_open else ENDED.get(stage) or ENDED.get(status) or "open"
+    return {
+        "id": str(task.get("id") or ""),
+        "title": _title(task.get("title")),
+        "project": str(task.get("project_name") or "")[:40],
+        "at": str(task.get("started_at") or task.get("created_at") or ""),
+        "state": state,
+    }
+
+
+class Jobs:
+    """Reads jobs from life-graph's API, each answer kept a few seconds so that many pages cost one read."""
+
+    def __init__(self, base: str, key: str, tenant: str, keep: float = 3.0) -> None:
+        self.base, self.keep = base, keep
+        self.headers = {"X-API-Key": key, "X-Tenant-ID": tenant}
+        self.lock = threading.Lock()
+        self.cache: dict[str, tuple[float, dict]] = {}
+
+    def _get(self, path: str):
+        req = urllib.request.Request(self.base + path, headers=self.headers)
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.load(r)["data"]
+
+    def _pending(self) -> list[dict]:
+        return self._get("/api/v1/approvals?status=pending&limit=100")
+
+    def _list(self) -> dict:
+        tasks = self._get(f"{TASKS}?limit=40")
+        names = {str(t.get("id")): _title(t.get("title")) for t in tasks}
+        waiting = []
+        for a in self._pending():
+            job = str((a.get("payload") or {}).get("task_id") or "")
+            item = {"kind": str(a.get("kind") or "")[:30], "at": str(a.get("created_at") or "")}
+            if job in names:
+                item.update(job=job, title=names[job])
+            waiting.append(item)
+        return {
+            "now": int(time.time() * 1000),
+            "jobs": [job_line(t) for t in tasks],
+            "waiting": waiting,
+        }
+
+    def _one(self, job: str) -> dict:
+        task = self._get(f"{TASKS}/{job}")
+        events, after = [], 0
+        for _ in range(12):  # a job keeps at most 5,000 events
+            page = self._get(f"{TASKS}/{job}/events?limit=500&after={after}")
+            events += page["events"]
+            if len(page["events"]) < 500:
+                break
+            after = page["next_after"]
+        asked = any(a.get("status") == "pending" for a in task.get("approvals") or [])
+        filed = {str(a["id"]): str(a["created_at"]) for a in self._pending()} if asked else {}
+        return job_steps(task, events, filed)
+
+    def read(self, job: str | None = None) -> dict:
+        with self.lock:  # one read at a time: a page that asks often cannot pile work on life-graph
+            at, got = self.cache.get(job or "", (0.0, {}))
+            if time.monotonic() - at > self.keep or not got:
+                got = self._one(job) if job else self._list()
+                if len(self.cache) > 60:
+                    self.cache.clear()
+                self.cache[job or ""] = (time.monotonic(), got)
+            return got
+
+
+jobs: Jobs | None = None
+
 
 class IdleError(Exception):
     """No frame started within the read timeout (a clean place to send a ping)."""
@@ -394,6 +599,21 @@ def make_handler(origin: str, *hosts: str):
             self.end_headers()
             self.wfile.write(raw)
 
+        def _jobs(self, job: str) -> None:
+            if jobs is None:
+                return self._refuse(404)
+            try:
+                wanted = str(uuid.UUID(job)) if job else None
+            except ValueError:
+                return self._refuse(400)
+            try:
+                got = jobs.read(wanted)
+            except urllib.error.HTTPError as e:
+                return self._refuse(404 if e.code == 404 else 502)
+            except (OSError, ValueError, KeyError, TypeError):
+                return self._refuse(502)
+            return self._json(got)
+
         def do_GET(self):  # noqa: N802
             # DNS-rebinding guard: only our own host names, and only the one page origin
             if self.headers.get("Host", "") not in hosts:
@@ -425,6 +645,8 @@ def make_handler(origin: str, *hosts: str):
                 except sqlite3.Error:
                     got = None
                 return self._refuse(503) if got is None else self._json(got)
+            if url.path == "/jobs" or url.path.startswith("/jobs/"):
+                return self._jobs(url.path[len("/jobs/") :])
             if self.path != "/events":
                 return self._refuse(404)
             c = Client()
@@ -495,6 +717,8 @@ def main() -> None:
     if a.history:
         global recorder
         recorder = Recorder(Path(a.history).expanduser())
+    global jobs
+    jobs = Jobs(f"http://{a.ws_host}:{a.ws_port}", key, a.tenant)
     threading.Thread(
         target=ws_loop, args=(a.ws_host, a.ws_port, f"/ws?tenant_id={a.tenant}", key), daemon=True
     ).start()
