@@ -78,7 +78,12 @@ the relay key.
   digest to `LIFE_GRAPH_SERVICE_KEY_TENANTS` in the production `.env` (backup `.env.bak-20261222-world-relay`).
   **It is not read-only** — life-graph has no read-only scope; a service key can call every endpoint. Revoke by
   removing both entries and restarting `life-graph.service`.
-- **Content never leaves the relay.** Only `{type, ts, src}` is forwarded; the payload is dropped (tested).
+- **Content never leaves the relay.** On `/events` and `/history` only `{type, ts, src}` is forwarded; the payload is dropped (tested).
+- **Jobs by number and title (2027-01-02, owner's yes).** `/jobs` lists recent coding jobs and what waits for the
+  owner; `/jobs/<id>` gives one job's steps. The relay reads them from life-graph's own API (the events alone do not
+  say which job they belong to, and a merge by rule sends none). Out go only: number, title, project, times, and
+  results from a fixed list of words. Instructions, output, errors, notes and code are dropped (tested). Nothing in
+  life-graph itself changed.
 - **Relay HTTP**: refuses a wrong `Host` (DNS rebinding) and a foreign `Origin`, max 20 stream clients, 10 s request
   timeout, 30 s write timeout.
 - **Ask server**: only integer house ids (bool rejected), 4 KB request cap, one question at a time, excerpts only
