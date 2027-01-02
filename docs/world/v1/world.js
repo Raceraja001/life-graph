@@ -440,7 +440,7 @@ setInterval(() => { // errors fade after 60 s; with no events for 5 min a status
   people.forEach((p, i) => { if (p && p.bad && p.badUntil && now > p.badUntil) { p.bad = false; p.badUntil = 0; setAgentLabel(aLabels[i]); paintHouses(); } });
 }, 2000);
 const liveParam = new URLSearchParams(location.search).get('live');
-const liveDefault = location.hostname && !new URLSearchParams(location.search).get('selftest') ? `${location.protocol}//${location.hostname}:8498/events` : null;
+const liveDefault = location.hostname && !new URLSearchParams(location.search).get('selftest') ? (location.protocol === 'https:' ? `${location.origin}/feed` : `http://${location.hostname}:8498`) + '/events' : null;
 let liveUrl = liveDefault;
 if (liveParam) { try { liveUrl = new URL(liveParam, location.href).hostname === location.hostname ? liveParam : null; } catch { liveUrl = null; } if (!liveUrl) { $('live').textContent = 'live feed: blocked (other host)'; } }
 if (new URLSearchParams(location.search).get('selftest')) { // developer check only: fake events, clearly labelled

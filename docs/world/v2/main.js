@@ -8,6 +8,8 @@ import { OutputPass } from './vendor/postprocessing/OutputPass.js';
 import { makeEnv, rng } from './env.js';
 import { planTown, buildTown } from './town.js';
 import { makePerson } from './people.js';
+import { initVoice } from './voice.js';
+let voice = null;
 import { buildInterior } from './interior.js';
 
 const W = window.WORLD, $ = (id) => document.getElementById(id), P = new URLSearchParams(location.search);
@@ -129,7 +131,7 @@ function step(i) { if (!tour || i < 0 || i >= tour.t.steps.length) return; tour.
 const tourCard = () => { const { t, i } = tour, s = t.steps[i], b = W.buildings[s.b], n = t.steps.length, f = s.frm != null ? W.buildings[t.steps[s.frm].b] : null; return `<div class="dim">${esc(t.title)}, stop ${i + 1} of ${n}</div><h3>${esc(b.d)}/${esc(b.name)}</h3><p style="font-size:14px">${esc(s.why)}</p>${f ? `<p class="dim">Reached from ${esc(f.name)}. ${LINK[s.link] || ''}</p>` : ''}<p class="dim">${esc(b.doc || '')}</p><p><button id="tprev" ${i ? '' : 'disabled'}>Back</button> <button id="tnext" class="on" ${i === n - 1 ? 'disabled' : ''}>Next stop</button> ${inside ? '<button id="leave">Leave the house</button>' : '<button id="tenter">Go inside</button>'} <button id="tend">End tour</button></p><code>${esc(b.path)}</code>`; };
 
 // ---------- while you were away: what the relay heard, and what git changed, since your last visit ----------
-const FEED = `${location.protocol}//${location.hostname}:8498`, store2 = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* private window */ } }, num = (k) => { try { return +localStorage.getItem(k) || 0; } catch { return 0; } };
+const FEED = location.protocol === 'https:' ? `${location.origin}/feed` : `http://${location.hostname}:8498`, store2 = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* private window */ } }, num = (k) => { try { return +localStorage.getItem(k) || 0; } catch { return 0; } };
 let lastVisit = num('lgworld.seen') || Date.now() - 864e5, seenAt = Date.now(); const jobHouse = {}; W.buildings.filter((b) => b.d === 'workers').forEach((b) => b.defs.forEach((d) => (jobHouse[d[0]] = b.id)));
 // you count as here only while the page is visible; coming back to an old tab, or waking the computer, is a new visit
 function here() { if (document.hidden) return; const now = Date.now(); if (now - seenAt > 18e5 && !P.get('selftest')) { lastVisit = seenAt; if (!tour && !quiz && !inside) select(null); loadAway(lastVisit); } seenAt = now; store2('lgworld.seen', now); }
@@ -169,7 +171,7 @@ const quizCard = () => { const q = quiz.q; if (!q) return '<h3>Quiz</h3><p>No qu
 
 // ---------- ask ----------
 let asking = false; const ansFmt = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/^#+\s*(.*)$/gm, '<b>$1</b>').replace(/\n/g, '<br>');
-$('askf').onsubmit = async (e) => { e.preventDefault(); const q = $('askq').value.trim(); if (!q || asking) return; asking = true; $('askb').disabled = true; $('ans').innerHTML = '<p class="dim">Thinking…</p>'; const about = sel != null ? W.buildings[sel].name : 'the whole code'; try { const r = await fetch('../ask', { method: 'POST', signal: AbortSignal.timeout(130000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, bid: sel }) }), j = await r.json().catch(() => ({ error: 'unexpected reply (' + r.status + ')' })); if (!r.ok) throw new Error(j.error || r.status); const src = [...new Map(j.sources.map((x) => [x[1], x])).values()]; $('ans').innerHTML = `<p class="dim">${esc(q)} (about ${esc(about)})</p><p>${ansFmt(j.answer)}</p><p class="dim">${esc(j.model)}, ${(j.ms / 1000).toFixed(1)} s. It can be wrong, so check the file.</p>${src.map((x) => chip(x, '')).join('')}`; bindAll($('ans')); } catch (err) { $('ans').innerHTML = `<p class="sim">No answer: ${esc(err.message)}. Check that the world server and qwen4 are running, then ask again.</p>`; } asking = false; $('askb').disabled = false; };
+$('askf').onsubmit = async (e) => { e.preventDefault(); const q = $('askq').value.trim(); if (!q || asking) return; asking = true; $('askb').disabled = true; $('ans').innerHTML = '<p class="dim">Thinking…</p>'; const about = sel != null ? W.buildings[sel].name : 'the whole code'; try { const r = await fetch('../ask', { method: 'POST', signal: AbortSignal.timeout(130000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, bid: sel }) }), j = await r.json().catch(() => ({ error: 'unexpected reply (' + r.status + ')' })); if (!r.ok) throw new Error(j.error || r.status); const src = [...new Map(j.sources.map((x) => [x[1], x])).values()]; $('ans').innerHTML = `<p class="dim">${esc(q)} (about ${esc(about)})</p><p>${ansFmt(j.answer)}</p><p class="dim">${esc(j.model)}, ${(j.ms / 1000).toFixed(1)} s. It can be wrong, so check the file.</p>${src.map((x) => chip(x, '')).join('')}`; bindAll($('ans')); voice?.onAnswer(j.answer); } catch (err) { $('ans').innerHTML = `<p class="sim">No answer: ${esc(err.message)}. Check that the world server and qwen4 are running, then ask again.</p>`; } asking = false; $('askb').disabled = false; };
 
 // ---------- walking ----------
 const me = { p: V(0, 0, plan.hz - 7), yaw: Math.PI, v: 0, vy: 0, g: makePerson({ coat: '#f1e6cf', cape: '#d9a531', hair: '#4a3020', scale: 1 }) }, cam = { yaw: 0, pitch: 0.24, dist: 6.5 }, keys = new Set(), joy = { x: 0, y: 0 }; scene.add(me.g); me.g.visible = false;
@@ -237,7 +239,7 @@ function feed(ev) { if (!ev || typeof ev.type !== 'string') return; const name =
 setInterval(() => { const now = Date.now(); people.forEach((p) => { if (!p) return; if (p.bad && p.badUntil && now > p.badUntil) { p.bad = false; p.badUntil = 0; paintPerson(p); syncFires(); } if (p.lastEvent && !p.bad && !p.stale && now - p.lastEvent > 300000) { p.stale = true; p.status = 'quiet for 5+ min'; paintPerson(p); } }); }, 2000);
 const live = (t, c = '') => { $('live').className = c; $('live').lastElementChild.textContent = t; };
 if (P.get('selftest')) { live('SELF-TEST: fake events', 'sim'); setTimeout(() => { feed({ type: 'watcher:completed', src: 'pr_watch' }); feed({ type: 'driver:verification:failed', src: 'dispatcher' }); }, 600); }
-else if (location.hostname) { live('live feed: connecting'); const es = new EventSource(`${location.protocol}//${location.hostname}:8498/events`); es.onopen = () => live('live feed: connected', 'live'); es.onerror = () => { live('live feed: lost, trying again'); people.forEach((p) => { if (p && p.lastEvent && !p.sim) { p.stale = true; p.bad = false; p.status = 'feed lost'; paintPerson(p); } }); syncFires(); }; es.onmessage = (m) => { try { feed(JSON.parse(m.data)); } catch { /* ignore a malformed line */ } }; }
+else if (location.hostname) { live('live feed: connecting'); const es = new EventSource(`${FEED}/events`); es.onopen = () => live('live feed: connected', 'live'); es.onerror = () => { live('live feed: lost, trying again'); people.forEach((p) => { if (p && p.lastEvent && !p.sim) { p.stale = true; p.bad = false; p.status = 'feed lost'; paintPerson(p); } }); syncFires(); }; es.onmessage = (m) => { try { feed(JSON.parse(m.data)); } catch { /* ignore a malformed line */ } }; }
 
 // ---------- loop ----------
 camera.position.set(HOME.pos.x + 160, 300, HOME.pos.z + 170); orbit.target.copy(HOME.tgt); if (P.get('still')) camera.position.copy(HOME.pos); else fly = { t: 0, a: HOME.tgt.clone(), b: HOME.tgt.clone(), ca: camera.position.clone(), cb: HOME.pos.clone(), dur: 4 };
@@ -270,3 +272,19 @@ if (P.get('walk')) setMode('walk'); if (P.get('open')) { const b = byName(P.get(
 if (!P.get('selftest') && location.hostname && (P.get('away') || (!['open', 'tour', 'enter', 'walk'].some((k) => P.get(k)) && Date.now() - lastVisit > 18e5))) loadAway(P.get('away') ? Date.now() - +P.get('away') * 36e5 : lastVisit);
 window.__world = { smoke: () => [...missed].map((h) => h.b.name), W, town, plan, me, cam, camera, orbit, select, enter, leave, act, setMode, startTour, step, feed, okAt, env, setHour: (h) => { hour = h; applyHour(); }, state: () => ({ mode, inside: inside?.bid ?? null, sel, near: near && { kind: near.kind, bid: near.bid, name: near.name }, frames, fps, quality, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
 requestAnimationFrame(frame);
+
+// ---------- voice ----------
+voice = initVoice({
+  setMode: (m) => setMode(m),
+  overview: () => $('bHome')?.click(),
+  startQuiz: () => startQuiz(),
+  toggleHeat: () => $('bHeat')?.click(),
+  startTour: (id) => startTour(id),
+  findAndGo: (q) => {
+    const ql = q.toLowerCase();
+    const b = W.buildings.find((x) => x.name.toLowerCase().includes(ql) || x.mod.toLowerCase().includes(ql));
+    if (!b) return false;
+    select(b.id, true);
+    return true;
+  },
+});

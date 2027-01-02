@@ -369,7 +369,7 @@ def ws_loop(host: str, port: int, path: str, key: str) -> None:
         backoff = min(backoff * 2, 60)
 
 
-def make_handler(origin: str, host_header: str):
+def make_handler(origin: str, *hosts: str):
     class H(BaseHTTPRequestHandler):
         timeout = 10  # request line/headers must arrive promptly
 
@@ -395,8 +395,8 @@ def make_handler(origin: str, host_header: str):
             self.wfile.write(raw)
 
         def do_GET(self):  # noqa: N802
-            # DNS-rebinding guard: only our own host name, and only the one page origin
-            if self.headers.get("Host", "") != host_header:
+            # DNS-rebinding guard: only our own host names, and only the one page origin
+            if self.headers.get("Host", "") not in hosts:
                 return self._refuse(421)
             og = self.headers.get("Origin")
             if og is not None and og != origin:
@@ -468,6 +468,12 @@ def main() -> None:
     ap.add_argument(
         "--origin", required=True, help="the one page origin allowed to read the stream"
     )
+    ap.add_argument(
+        "--also-host",
+        action="append",
+        default=[],
+        help="another Host to answer to, e.g. the HTTPS name that serves this at /feed",
+    )
     ap.add_argument("--history", help="keep type, source and time of events in this file")
     ap.add_argument("--ws-host", default="127.0.0.1")
     ap.add_argument("--ws-port", type=int, default=8080)
@@ -492,7 +498,9 @@ def main() -> None:
     threading.Thread(
         target=ws_loop, args=(a.ws_host, a.ws_port, f"/ws?tenant_id={a.tenant}", key), daemon=True
     ).start()
-    srv = ThreadingHTTPServer((a.host, a.port), make_handler(a.origin, f"{a.host}:{a.port}"))
+    srv = ThreadingHTTPServer(
+        (a.host, a.port), make_handler(a.origin, f"{a.host}:{a.port}", *a.also_host)
+    )
     print(
         f"relay on http://{a.host}:{a.port}/events -> life-graph ws {a.ws_host}:{a.ws_port} (content stripped)",
         flush=True,
