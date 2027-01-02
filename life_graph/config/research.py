@@ -42,6 +42,18 @@ class ResearchSettings(BaseModel):
     # Hosts agent fetches may reach even though they resolve to a private
     # address (services/safe_fetch.py). Comma-separated host names.
     fetch_allow_hosts: str = ""
+    # How agent and research fetches read a page (services/web_reader.py).
+    # "plain" = one HTTP request, tags stripped, no JavaScript (the default).
+    # "blood" = Blood Browser in a throwaway container on the lg-webreader
+    # Docker network (deploy/webreader: internet only, not this PC or the LAN),
+    # falling back to "plain" when it fails or returns nothing. Owner trial
+    # 2027-01-02 → 2027-01-16.
+    web_reader: str = "plain"
+    web_reader_image: str = "lg-webreader:0.1.14"
+    web_reader_network: str = "lg-webreader"
+    web_reader_timeout_s: int = 45
+    # One JSON line per page read (reader, ok, ms, chars); empty = no log.
+    web_reader_log: str = ""
     # Personas whose answers must cite URLs a tool returned in the same run
     # (services/sources.py). Comma-separated persona names.
     require_sources_personas: str = "scout,rex"
