@@ -8,7 +8,7 @@
 >
 > This file deliberately contains **no rationale** — for why any of it exists, read [CHARTER.md](../CHARTER.md).
 
-Generated `2026-12-27 13:56 UTC` from `master` @ `516a1bf`
+Generated `2027-01-02 00:49 UTC` from `master` @ `4449ac2`
 
 ---
 
@@ -23,10 +23,10 @@ Generated `2026-12-27 13:56 UTC` from `master` @ `516a1bf`
 | Built-in personas | **17** |
 | Agent tools | **15** |
 | Scheduled jobs | **50** |
-| Config settings | **512** (prefix `LIFE_GRAPH_`) |
-| Test functions | **8710** in 858 files |
+| Config settings | **517** (prefix `LIFE_GRAPH_`) |
+| Test functions | **8717** in 859 files |
 | Dashboard pages | **23** |
-| Python | 764 files, 222,352 lines |
+| Python | 765 files, 222,541 lines |
 
 ---
 
@@ -1068,7 +1068,7 @@ Generated `2026-12-27 13:56 UTC` from `master` @ `516a1bf`
 
 | Tool | Description |
 |---|---|
-| `browse_web` | Browse a web page and extract its text content. Use for: reading documentation, checking release notes, scraping articles, checking GitHub repos. Returns the page text content (no JavaScript execution). Private and local network addresses cannot be fetched. |
+| `browse_web` | Browse a web page and extract its text content. Use for: reading documentation, checking release notes, scraping articles, checking GitHub repos. Returns the page text content. Private and local network addresses cannot be fetched. |
 | `calculator` | Evaluate a mathematical expression safely |
 | `delegate_to_persona` | Delegate a sub-task to another persona and get their result back. Use this when part of the request is better handled by a specialist persona than by you. |
 | `file_read` | Read the contents of a file on the host system. Provide an absolute path. Returns the file's text content, truncated if very large. |
@@ -1249,16 +1249,16 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 
 | Suite | Files | Functions |
 |---|---:|---:|
-| `tests/unit/` | 678 | 7565 |
+| `tests/unit/` | 679 | 7572 |
 | `tests/integration/` | 179 | 1133 |
 | `tests/ (root)` | 1 | 12 |
-| **total** | **858** | **8710** |
+| **total** | **859** | **8717** |
 
 ---
 
 ## Configuration
 
-512 settings, all overridable by environment variable.
+517 settings, all overridable by environment variable.
 
 | Environment variable | Default |
 |---|---|
@@ -1441,6 +1441,11 @@ Counts `def test_*` declarations. pytest collects more cases than this — `@pyt
 | `LIFE_GRAPH_SEARXNG_URL` | `''` |
 | `LIFE_GRAPH_WEB_SEARCH_MAX_RESULTS` | `6` |
 | `LIFE_GRAPH_FETCH_ALLOW_HOSTS` | `''` |
+| `LIFE_GRAPH_WEB_READER` | `'plain'` |
+| `LIFE_GRAPH_WEB_READER_IMAGE` | `'lg-webreader:0.1.14'` |
+| `LIFE_GRAPH_WEB_READER_NETWORK` | `'lg-webreader'` |
+| `LIFE_GRAPH_WEB_READER_TIMEOUT_S` | `45` |
+| `LIFE_GRAPH_WEB_READER_LOG` | `''` |
 | `LIFE_GRAPH_REQUIRE_SOURCES_PERSONAS` | `'scout,rex'` |
 | `LIFE_GRAPH_RESEARCH_MAX_PAGES` | `5` |
 | `LIFE_GRAPH_RESEARCH_PAGE_CHARS` | `8000` |
